@@ -1,6 +1,10 @@
 import { Queue } from 'bullmq';
 import { pool } from '../db/pool.js';
-import { createRedisConnection, webhookJobOptions, webhookQueueName } from '../modules/webhooks/webhookQueue.js';
+import {
+  createRedisConnection,
+  webhookJobOptions,
+  webhookQueueName,
+} from '../modules/webhooks/webhookQueue.js';
 import {
   claimDeliveryJobForQueue,
   claimOutboxEvent,

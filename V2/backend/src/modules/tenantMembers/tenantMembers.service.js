@@ -21,7 +21,11 @@ export class TenantMemberError extends Error {
 function normalizeRole(role) {
   const value = role.trim();
   if (reservedRoles.has(value.toLowerCase())) {
-    throw new TenantMemberError(400, 'Choose a custom role name; reserved roles cannot be assigned here', 'RESERVED_ROLE');
+    throw new TenantMemberError(
+      400,
+      'Choose a custom role name; reserved roles cannot be assigned here',
+      'RESERVED_ROLE'
+    );
   }
   return value;
 }
@@ -38,7 +42,13 @@ export async function createTenantMember({ tenantId, email, password, role, req 
       passwordHash: await argon2.hash(password, passwordOptions),
       role: normalizeRole(role),
     });
-    await auditRequest(req, { event: 'TENANT_MEMBER_CREATED', tenantId, targetMemberId: member.id, targetEmail: member.email, metadata: { role: member.role, mustChangePassword: true } });
+    await auditRequest(req, {
+      event: 'TENANT_MEMBER_CREATED',
+      tenantId,
+      targetMemberId: member.id,
+      targetEmail: member.email,
+      metadata: { role: member.role, mustChangePassword: true },
+    });
     return { member };
   } catch (error) {
     if (error.code === '23505') {
@@ -50,14 +60,28 @@ export async function createTenantMember({ tenantId, email, password, role, req 
 
 export async function changeTenantMemberRole({ tenantId, memberId, role, req }) {
   const result = await updateTenantMemberRole({ tenantId, memberId, role: normalizeRole(role) });
-  if (!result) throw new TenantMemberError(404, 'Member not found or cannot be changed', 'MEMBER_NOT_FOUND');
-  await auditRequest(req, { event: 'TENANT_MEMBER_ROLE_CHANGED', tenantId, targetMemberId: result.member.id, targetEmail: result.member.email, metadata: { previousRole: result.previousRole, role: result.member.role } });
+  if (!result)
+    throw new TenantMemberError(404, 'Member not found or cannot be changed', 'MEMBER_NOT_FOUND');
+  await auditRequest(req, {
+    event: 'TENANT_MEMBER_ROLE_CHANGED',
+    tenantId,
+    targetMemberId: result.member.id,
+    targetEmail: result.member.email,
+    metadata: { previousRole: result.previousRole, role: result.member.role },
+  });
   return { member: result.member };
 }
 
 export async function removeTenantMember({ tenantId, memberId, req }) {
   const removed = await deleteTenantMember({ tenantId, memberId });
-  if (!removed) throw new TenantMemberError(404, 'Member not found or cannot be removed', 'MEMBER_NOT_FOUND');
-  await auditRequest(req, { event: 'TENANT_MEMBER_REMOVED', tenantId, targetMemberId: removed.id, targetEmail: removed.email, metadata: { role: removed.role } });
+  if (!removed)
+    throw new TenantMemberError(404, 'Member not found or cannot be removed', 'MEMBER_NOT_FOUND');
+  await auditRequest(req, {
+    event: 'TENANT_MEMBER_REMOVED',
+    tenantId,
+    targetMemberId: removed.id,
+    targetEmail: removed.email,
+    metadata: { role: removed.role },
+  });
   return null;
 }

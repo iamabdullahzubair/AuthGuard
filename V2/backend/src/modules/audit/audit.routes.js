@@ -1,5 +1,10 @@
 import { Router } from 'express';
-import { requirePasswordChangeComplete, requireSession, requireSuperAdmin, requireTenantOwner } from '../auth/auth.middleware.js';
+import {
+  requirePasswordChangeComplete,
+  requireSession,
+  requireSuperAdmin,
+  requireTenantOwner,
+} from '../auth/auth.middleware.js';
 import { auditController } from './audit.controller.js';
 
 const router = Router();

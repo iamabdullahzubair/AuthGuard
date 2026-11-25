@@ -15,9 +15,18 @@ import { postWebhook } from '../modules/webhooks/webhookTransport.js';
 
 function buildHeaders(customHeaders, secret, payload, event, tenantId, timestamp, eventId) {
   const reserved = new Set([
-    'content-type', 'user-agent', 'x-authguard-signature', 'x-authguard-event',
-    'x-authguard-tenant', 'x-authguard-timestamp', 'x-authguard-event-id', 'idempotency-key',
-    'host', 'content-length', 'connection', 'transfer-encoding',
+    'content-type',
+    'user-agent',
+    'x-authguard-signature',
+    'x-authguard-event',
+    'x-authguard-tenant',
+    'x-authguard-timestamp',
+    'x-authguard-event-id',
+    'idempotency-key',
+    'host',
+    'content-length',
+    'connection',
+    'transfer-encoding',
   ]);
   const safeCustomHeaders = Object.fromEntries(
     Object.entries(customHeaders).filter(([name]) => !reserved.has(name.toLowerCase()))
@@ -65,7 +74,13 @@ async function deliver(job) {
       data: context.payload.data,
     });
     const headers = buildHeaders(
-      JSON.parse(customHeadersText), secret, payload, context.event, context.tenant_id, timestamp, context.outbox_id
+      JSON.parse(customHeadersText),
+      secret,
+      payload,
+      context.event,
+      context.tenant_id,
+      timestamp,
+      context.outbox_id
     );
     response = await postWebhook(context.url, headers, payload);
     response.durationMs = Date.now() - startedAt;
@@ -73,11 +88,16 @@ async function deliver(job) {
   } catch (caught) {
     const error = caught instanceof Error ? caught : new Error(String(caught));
     response ??= { durationMs: Date.now() - startedAt };
-    const retryable = response.status == null || [408, 425, 429].includes(response.status) || response.status >= 500;
+    const retryable =
+      response.status == null ||
+      [408, 425, 429].includes(response.status) ||
+      response.status >= 500;
     const configuredAttempts = Number(job.opts.attempts || 1);
     const terminal = !retryable || context.attempts >= configuredAttempts;
     await recordFailedDelivery(context, error, response, terminal);
-    console.error(`[v2 webhook worker] delivery failed (${context.id}, attempt ${context.attempts}): ${error.message}`);
+    console.error(
+      `[v2 webhook worker] delivery failed (${context.id}, attempt ${context.attempts}): ${error.message}`
+    );
     if (terminal) throw new UnrecoverableError(error.message);
     throw error;
   }
@@ -92,7 +112,9 @@ const worker = new Worker(webhookQueueName, deliver, {
 });
 let stopping = false;
 
-worker.on('ready', () => console.log(`[v2 webhook worker] ready with concurrency ${env.V2_WEBHOOK_WORKER_CONCURRENCY}`));
+worker.on('ready', () =>
+  console.log(`[v2 webhook worker] ready with concurrency ${env.V2_WEBHOOK_WORKER_CONCURRENCY}`)
+);
 worker.on('error', (error) => console.error('[v2 webhook worker] queue error', error));
 worker.on('failed', async (job, error) => {
   if (!job) return;

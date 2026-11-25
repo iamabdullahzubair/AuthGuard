@@ -2,7 +2,9 @@ import crypto from 'node:crypto';
 import { env } from '../../config/env.js';
 
 if (!env.V2_ENCRYPTION_KEY) {
-  throw new Error('V2_ENCRYPTION_KEY is required by the webhook worker; generate a dedicated 32-byte key');
+  throw new Error(
+    'V2_ENCRYPTION_KEY is required by the webhook worker; generate a dedicated 32-byte key'
+  );
 }
 const key = Buffer.from(env.V2_ENCRYPTION_KEY, 'hex');
 

@@ -34,7 +34,7 @@ export function makeRateLimitKey(value) {
 
 export async function isRateLimited(keyHash, limit) {
   return runRedis(async (redis) => {
-    const count = Number(await redis.get(redisKey(keyHash)) || 0);
+    const count = Number((await redis.get(redisKey(keyHash))) || 0);
     return count >= limit;
   });
 }
@@ -50,4 +50,3 @@ export async function consumeAttempt(keyHash, windowSeconds) {
 export async function clearRateLimit(keyHash) {
   return runRedis((redis) => redis.del(redisKey(keyHash)));
 }
-

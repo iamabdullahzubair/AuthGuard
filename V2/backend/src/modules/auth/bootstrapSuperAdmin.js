@@ -19,7 +19,9 @@ async function bootstrap() {
 
     if (existing.rows.length) {
       if (existing.rows[0].email.toLowerCase() !== email) {
-        throw new Error(`A Super Admin already exists (${existing.rows[0].email}); refusing to create a second one.`);
+        throw new Error(
+          `A Super Admin already exists (${existing.rows[0].email}); refusing to create a second one.`
+        );
       }
       await client.query('COMMIT');
       console.log(`Super Admin already bootstrapped: ${email}`);

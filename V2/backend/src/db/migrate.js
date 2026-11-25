@@ -51,7 +51,9 @@ async function run(direction) {
       `);
     }
 
-    const historyExists = await client.query("SELECT to_regclass($1) AS table_name", [historyTable]);
+    const historyExists = await client.query('SELECT to_regclass($1) AS table_name', [
+      historyTable,
+    ]);
     const appliedResult = historyExists.rows[0].table_name
       ? await client.query(`SELECT name, checksum FROM ${historyTable} ORDER BY name`)
       : { rows: [] };
@@ -61,7 +63,8 @@ async function run(direction) {
     for (const [name, checksum] of applied) {
       if (!knownNames.has(name)) throw new Error(`Applied migration file is missing: ${name}`);
       const migration = migrations.find((item) => item.name === name);
-      if (migration.checksum !== checksum) throw new Error(`Applied migration was modified: ${name}`);
+      if (migration.checksum !== checksum)
+        throw new Error(`Applied migration was modified: ${name}`);
     }
 
     if (direction === 'status') {
@@ -78,7 +81,10 @@ async function run(direction) {
       if (applied.has(migration.name)) continue;
       console.log(`Applying ${migration.name}`);
       await migration.up(client);
-      await client.query(`INSERT INTO ${historyTable} (name, checksum) VALUES ($1, $2)`, [migration.name, migration.checksum]);
+      await client.query(`INSERT INTO ${historyTable} (name, checksum) VALUES ($1, $2)`, [
+        migration.name,
+        migration.checksum,
+      ]);
     }
     await client.query('COMMIT');
     console.log('V2 database migrations are up to date.');

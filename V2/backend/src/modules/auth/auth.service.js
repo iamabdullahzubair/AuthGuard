@@ -98,25 +98,44 @@ function tenantResponse(tenant) {
 function responseForMember(member) {
   return {
     member: memberResponse(member),
-    tenant: member.tenant_id ? tenantResponse({
-      id: member.tenant_id,
-      name: member.tenant_name,
-      slug: member.tenant_slug,
-      tier: member.tier,
-      branding: member.branding,
-    }) : null,
+    tenant: member.tenant_id
+      ? tenantResponse({
+          id: member.tenant_id,
+          name: member.tenant_name,
+          slug: member.tenant_slug,
+          tier: member.tier,
+          branding: member.branding,
+        })
+      : null,
   };
 }
 
-export async function registerTenantOwner({ companyName, slug, email, password, deviceName, deviceType, req }) {
+export async function registerTenantOwner({
+  companyName,
+  slug,
+  email,
+  password,
+  deviceName,
+  deviceType,
+  req,
+}) {
   const normalizedEmail = email.trim().toLowerCase();
   const registrationKey = makeRateLimitKey(`registration\0${req.ip || 'unknown'}`);
   const registrationAttempts = await consumeAttempt(registrationKey, env.V2_LOGIN_WINDOW_SECONDS);
   if (registrationAttempts > env.V2_REGISTER_MAX_ATTEMPTS) {
-    throw new AuthError(429, 'Too many registration attempts. Try again later.', 'REGISTRATION_THROTTLED');
+    throw new AuthError(
+      429,
+      'Too many registration attempts. Try again later.',
+      'REGISTRATION_THROTTLED'
+    );
   }
-  const baseSlug = (slug || companyName)
-    .trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'workspace';
+  const baseSlug =
+    (slug || companyName)
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 48) || 'workspace';
   const tenantSlug = slug ? baseSlug : `${baseSlug}-${crypto.randomBytes(3).toString('hex')}`;
   const tenant = { id: crypto.randomUUID(), name: companyName.trim(), slug: tenantSlug };
   const member = {
@@ -137,9 +156,15 @@ export async function registerTenantOwner({ companyName, slug, email, password, 
     throw error;
   }
   await recordAuditEvent({
-    tenantId: tenant.id, actorId: member.id, actorEmail: member.email, actorRole: 'owner',
-    event: 'TENANT_OWNER_REGISTERED', sessionId: session.record.id, ipAddress: req.ip,
-    userAgent: req.get('user-agent'), metadata: { tenantName: tenant.name, tenantSlug: tenant.slug },
+    tenantId: tenant.id,
+    actorId: member.id,
+    actorEmail: member.email,
+    actorRole: 'owner',
+    event: 'TENANT_OWNER_REGISTERED',
+    sessionId: session.record.id,
+    ipAddress: req.ip,
+    userAgent: req.get('user-agent'),
+    metadata: { tenantName: tenant.name, tenantSlug: tenant.slug },
   });
 
   return {
@@ -154,8 +179,10 @@ export async function loginMember({ email, password, deviceName, deviceType, req
   const normalizedEmail = email.trim().toLowerCase();
   const attemptKey = loginAttemptKey(normalizedEmail, req.ip);
   const ipAttemptKey = loginIpAttemptKey(req.ip);
-  if (await isRateLimited(attemptKey, env.V2_LOGIN_MAX_ATTEMPTS) ||
-      await isRateLimited(ipAttemptKey, env.V2_LOGIN_IP_MAX_ATTEMPTS)) {
+  if (
+    (await isRateLimited(attemptKey, env.V2_LOGIN_MAX_ATTEMPTS)) ||
+    (await isRateLimited(ipAttemptKey, env.V2_LOGIN_IP_MAX_ATTEMPTS))
+  ) {
     throw new AuthError(429, 'Too many login attempts. Try again later.', 'LOGIN_THROTTLED');
   }
 
@@ -165,7 +192,15 @@ export async function loginMember({ email, password, deviceName, deviceType, req
     : await argon2.verify(await getDummyPasswordHash(), password).catch(() => false);
 
   if (!member || !passwordValid) {
-    await recordAuditEvent({ tenantId: member?.tenant_id, actorEmail: normalizedEmail, event: 'AUTH_LOGIN_FAILED', outcome: 'failure', ipAddress: req.ip, userAgent: req.get('user-agent'), metadata: { reason: 'invalid_credentials' } });
+    await recordAuditEvent({
+      tenantId: member?.tenant_id,
+      actorEmail: normalizedEmail,
+      event: 'AUTH_LOGIN_FAILED',
+      outcome: 'failure',
+      ipAddress: req.ip,
+      userAgent: req.get('user-agent'),
+      metadata: { reason: 'invalid_credentials' },
+    });
     await Promise.all([
       recordFailedAttempt(attemptKey, env.V2_LOGIN_WINDOW_SECONDS),
       recordFailedAttempt(ipAttemptKey, env.V2_LOGIN_WINDOW_SECONDS),
@@ -174,7 +209,17 @@ export async function loginMember({ email, password, deviceName, deviceType, req
   }
 
   if (member.tenant_status && member.tenant_status !== 'active' && !member.is_super_admin) {
-    await recordAuditEvent({ tenantId: member.tenant_id, actorId: member.id, actorEmail: member.email, actorRole: member.role, event: 'AUTH_LOGIN_BLOCKED', outcome: 'failure', ipAddress: req.ip, userAgent: req.get('user-agent'), metadata: { reason: 'tenant_suspended' } });
+    await recordAuditEvent({
+      tenantId: member.tenant_id,
+      actorId: member.id,
+      actorEmail: member.email,
+      actorRole: member.role,
+      event: 'AUTH_LOGIN_BLOCKED',
+      outcome: 'failure',
+      ipAddress: req.ip,
+      userAgent: req.get('user-agent'),
+      metadata: { reason: 'tenant_suspended' },
+    });
     throw new AuthError(403, 'Tenant workspace is suspended', 'TENANT_SUSPENDED');
   }
 
@@ -189,7 +234,18 @@ export async function loginMember({ email, password, deviceName, deviceType, req
     deviceName: session.record.deviceName,
     deviceType: session.record.deviceType,
   });
-  await recordAuditEvent({ tenantId: member.tenant_id, actorId: member.id, actorEmail: member.email, actorRole: member.is_super_admin ? 'super_admin' : member.role, actorIsSuperAdmin: Boolean(member.is_super_admin), event: 'AUTH_LOGIN_SUCCEEDED', sessionId, ipAddress: req.ip, userAgent: req.get('user-agent'), metadata: { deviceType: session.record.deviceType, deviceName: session.record.deviceName } });
+  await recordAuditEvent({
+    tenantId: member.tenant_id,
+    actorId: member.id,
+    actorEmail: member.email,
+    actorRole: member.is_super_admin ? 'super_admin' : member.role,
+    actorIsSuperAdmin: Boolean(member.is_super_admin),
+    event: 'AUTH_LOGIN_SUCCEEDED',
+    sessionId,
+    ipAddress: req.ip,
+    userAgent: req.get('user-agent'),
+    metadata: { deviceType: session.record.deviceType, deviceName: session.record.deviceName },
+  });
   return {
     token: session.token,
     expiresAt: session.expiresAt.toISOString(),
@@ -234,7 +290,10 @@ export async function getActiveSessions(memberId, currentSessionId) {
 export async function revokeOneSession(memberId, currentSessionId, targetSessionId, req) {
   const revoked = await revokeMemberSession(memberId, targetSessionId);
   if (!revoked) throw new AuthError(404, 'Active session not found', 'SESSION_NOT_FOUND');
-  await auditRequest(req, { event: 'AUTH_SESSION_REVOKED', metadata: { revokedSessionId: targetSessionId } });
+  await auditRequest(req, {
+    event: 'AUTH_SESSION_REVOKED',
+    metadata: { revokedSessionId: targetSessionId },
+  });
   return { currentSession: targetSessionId === currentSessionId };
 }
 
@@ -244,7 +303,11 @@ export async function changePassword({ memberId, sessionId, currentPassword, new
   const valid = await argon2.verify(member.password_hash, currentPassword).catch(() => false);
   if (!valid) throw new AuthError(400, 'Current password is incorrect', 'INVALID_CURRENT_PASSWORD');
   if (currentPassword === newPassword) {
-    throw new AuthError(400, 'New password must differ from the current password', 'PASSWORD_UNCHANGED');
+    throw new AuthError(
+      400,
+      'New password must differ from the current password',
+      'PASSWORD_UNCHANGED'
+    );
   }
   const passwordHash = await argon2.hash(newPassword, passwordOptions);
   await changeMemberPassword({ memberId, currentSessionId: sessionId, passwordHash });
@@ -258,7 +321,12 @@ export async function impersonateTenant(sessionId, tenantId, req) {
   const token = crypto.randomBytes(32).toString('base64url');
   const updated = await setImpersonationTenant(sessionId, tenantId, tokenHash(token));
   if (!updated) throw new AuthError(401, 'Session is no longer valid', 'SESSION_INVALID');
-  await auditRequest(req, { event: 'SUPER_ADMIN_IMPERSONATION_STARTED', tenantId: tenant.id, impersonatedTenantId: tenant.id, metadata: { tenantName: tenant.name, tenantSlug: tenant.slug } });
+  await auditRequest(req, {
+    event: 'SUPER_ADMIN_IMPERSONATION_STARTED',
+    tenantId: tenant.id,
+    impersonatedTenantId: tenant.id,
+    metadata: { tenantName: tenant.name, tenantSlug: tenant.slug },
+  });
   return { token, tenant: tenantResponse(tenant) };
 }
 
@@ -266,6 +334,11 @@ export async function exitTenantImpersonation(sessionId, req) {
   const token = crypto.randomBytes(32).toString('base64url');
   const updated = await clearImpersonationTenant(sessionId, tokenHash(token));
   if (!updated) throw new AuthError(401, 'Session is no longer valid', 'SESSION_INVALID');
-  await auditRequest(req, { event: 'SUPER_ADMIN_IMPERSONATION_ENDED', tenantId: req.tenant?.id, impersonatedTenantId: req.tenant?.id, metadata: { tenantName: req.tenant?.name, tenantSlug: req.tenant?.slug } });
+  await auditRequest(req, {
+    event: 'SUPER_ADMIN_IMPERSONATION_ENDED',
+    tenantId: req.tenant?.id,
+    impersonatedTenantId: req.tenant?.id,
+    metadata: { tenantName: req.tenant?.name, tenantSlug: req.tenant?.slug },
+  });
   return { token, tenant: null };
 }

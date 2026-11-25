@@ -19,12 +19,9 @@ export async function listEndUsers(tenantId, { search, limit, offset }) {
        WHERE ${where}
        ORDER BY u.created_at DESC, u.id DESC
        LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
-      listParams,
+      listParams
     ),
-    pool.query(
-      `SELECT COUNT(*)::int AS total FROM end_users WHERE ${where}`,
-      params,
-    ),
+    pool.query(`SELECT COUNT(*)::int AS total FROM end_users WHERE ${where}`, params),
   ]);
 
   return { users: rows.rows, total: count.rows[0].total };
@@ -36,7 +33,7 @@ export async function findEndUser(tenantId, userId) {
      FROM end_users u
      JOIN tenants t ON t.id = u.tenant_id
      WHERE u.tenant_id = $1 AND u.id = $2`,
-    [tenantId, userId],
+    [tenantId, userId]
   );
   return result.rows[0] || null;
 }
@@ -47,23 +44,19 @@ export async function createEndUser({ tenantId, email, externalId }) {
     `INSERT INTO end_users (id, tenant_id, email, external_id)
      VALUES ($1, $2, $3, $4)
      RETURNING id, tenant_id, external_id, email, status, two_factor_enabled, created_at, updated_at`,
-    [id, tenantId, email, externalId || null],
+    [id, tenantId, email, externalId || null]
   );
   return result.rows[0];
 }
 
-export async function findOrCreateExternalUser({
-  tenantId,
-  email,
-  externalId,
-}) {
+export async function findOrCreateExternalUser({ tenantId, email, externalId }) {
   const id = crypto.randomUUID();
   const result = await pool.query(
     `INSERT INTO end_users (id, tenant_id, email, external_id)
      VALUES ($1, $2, $3, $4)
      ON CONFLICT DO NOTHING
      RETURNING id, tenant_id, external_id, email, status, two_factor_enabled, created_at, updated_at`,
-    [id, tenantId, email, externalId || null],
+    [id, tenantId, email, externalId || null]
   );
 
   if (result.rowCount) return { ...result.rows[0], inserted: true };
@@ -73,7 +66,7 @@ export async function findOrCreateExternalUser({
      FROM end_users
      WHERE tenant_id = $1 AND (lower(email) = lower($2) OR ($3::text IS NOT NULL AND external_id = $3))
      LIMIT 1`,
-    [tenantId, email, externalId || null],
+    [tenantId, email, externalId || null]
   );
 
   return existing.rows[0] ? { ...existing.rows[0], inserted: false } : null;
@@ -89,7 +82,7 @@ export async function setUserStatus(tenantId, userId, status) {
        SET status = $3, updated_at = NOW()
        WHERE tenant_id = $1 AND id = $2
        RETURNING id, external_id, email, status, two_factor_enabled, created_at, updated_at`,
-      [tenantId, userId, status],
+      [tenantId, userId, status]
     );
 
     if (!result.rowCount) {
@@ -102,7 +95,7 @@ export async function setUserStatus(tenantId, userId, status) {
         `UPDATE end_user_devices
          SET status = 'revoked', revoked_at = NOW()
          WHERE end_user_id = $1 AND revoked_at IS NULL`,
-        [userId],
+        [userId]
       );
     }
 
@@ -119,7 +112,7 @@ export async function setUserStatus(tenantId, userId, status) {
 export async function deleteEndUser(tenantId, userId) {
   const result = await pool.query(
     `DELETE FROM end_users WHERE tenant_id = $1 AND id = $2 RETURNING id, email`,
-    [tenantId, userId],
+    [tenantId, userId]
   );
   return result.rows[0] || null;
 }
@@ -142,7 +135,7 @@ export async function createEnrollment({
 
     const user = await client.query(
       `SELECT id FROM end_users WHERE tenant_id = $1 AND id = $2 FOR UPDATE`,
-      [tenantId, userId],
+      [tenantId, userId]
     );
     if (!user.rowCount) {
       await client.query('ROLLBACK');
@@ -153,7 +146,7 @@ export async function createEnrollment({
       `UPDATE end_user_enrollments
        SET completed_at = COALESCE(completed_at, NOW())
        WHERE end_user_id = $1 AND completed_at IS NULL`,
-      [userId],
+      [userId]
     );
 
     await client.query(
@@ -174,7 +167,7 @@ export async function createEnrollment({
         expiresAt,
         memberId || null,
         lastVerifiedCounter,
-      ],
+      ]
     );
 
     await client.query('COMMIT');
@@ -198,16 +191,12 @@ export async function getEnrollment(tenantId, userId, enrollmentId) {
        AND e.completed_at IS NULL
        AND e.expires_at > NOW()
        AND e.attempts < 10`,
-    [tenantId, userId, enrollmentId],
+    [tenantId, userId, enrollmentId]
   );
   return result.rows[0] || null;
 }
 
-export async function completeAuthenticatorEnrollment({
-  enrollment,
-  counter,
-  device,
-}) {
+export async function completeAuthenticatorEnrollment({ enrollment, counter, device }) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -218,7 +207,7 @@ export async function completeAuthenticatorEnrollment({
        JOIN tenants t ON t.id = u.tenant_id
        WHERE u.id = $1 AND u.tenant_id = $2
        FOR UPDATE OF u, t`,
-      [enrollment.end_user_id, enrollment.tenant_id],
+      [enrollment.end_user_id, enrollment.tenant_id]
     );
 
     if (
@@ -234,7 +223,7 @@ export async function completeAuthenticatorEnrollment({
       `SELECT id FROM end_user_enrollments
        WHERE id = $1 AND completed_at IS NULL AND expires_at > NOW()
        FOR UPDATE`,
-      [enrollment.id],
+      [enrollment.id]
     );
 
     if (!locked.rowCount) {
@@ -248,7 +237,7 @@ export async function completeAuthenticatorEnrollment({
          SET last_verified_counter = $2
          WHERE end_user_id = $1 AND (last_verified_counter IS NULL OR last_verified_counter < $2)
          RETURNING end_user_id`,
-        [enrollment.end_user_id, counter],
+        [enrollment.end_user_id, counter]
       );
       if (!advanced.rowCount) {
         await client.query('ROLLBACK');
@@ -272,25 +261,22 @@ export async function completeAuthenticatorEnrollment({
           enrollment.iv,
           enrollment.tag,
           counter,
-        ],
+        ]
       );
     }
 
-    const deviceId = device
-      ? await insertDevice(client, enrollment, device)
-      : null;
+    const deviceId = device ? await insertDevice(client, enrollment, device) : null;
 
     await client.query(
       `UPDATE end_users SET two_factor_enabled = true, updated_at = NOW() WHERE id = $1`,
-      [enrollment.end_user_id],
+      [enrollment.end_user_id]
     );
-    await client.query(
-      `UPDATE end_user_enrollments SET completed_at = NOW() WHERE id = $1`,
-      [enrollment.id],
-    );
+    await client.query(`UPDATE end_user_enrollments SET completed_at = NOW() WHERE id = $1`, [
+      enrollment.id,
+    ]);
     await client.query(
       `UPDATE end_user_enrollments SET completed_at = NOW() WHERE end_user_id = $1 AND id <> $2 AND completed_at IS NULL`,
-      [enrollment.end_user_id, enrollment.id],
+      [enrollment.end_user_id, enrollment.id]
     );
 
     await client.query('COMMIT');
@@ -315,7 +301,7 @@ async function insertDevice(client, enrollment, device) {
       device.name,
       JSON.stringify(device.subscription),
       JSON.stringify(device.publicKey),
-    ],
+    ]
   );
   return id;
 }
@@ -333,7 +319,7 @@ export async function findEnrollmentByToken(tokenHash) {
        AND e.attempts < 10
        AND u.status = 'active'
        AND t.status = 'active'`,
-    [tokenHash],
+    [tokenHash]
   );
   return result.rows[0] || null;
 }
@@ -345,7 +331,7 @@ export async function incrementEnrollmentAttempt(enrollmentId) {
          completed_at = CASE WHEN attempts >= 9 THEN NOW() ELSE completed_at END
      WHERE id = $1 AND completed_at IS NULL
      RETURNING attempts`,
-    [enrollmentId],
+    [enrollmentId]
   );
   return result.rows[0]?.attempts ?? 10;
 }
@@ -356,7 +342,7 @@ export async function findActiveTotp(tenantId, userId) {
      FROM end_users u
      JOIN end_user_totp t ON t.end_user_id = u.id
      WHERE u.tenant_id = $1 AND u.id = $2`,
-    [tenantId, userId],
+    [tenantId, userId]
   );
   return result.rows[0] || null;
 }
@@ -378,7 +364,7 @@ export async function acceptTotpCounter(tenantId, userId, counter) {
        AND tenant.status = 'active'
        AND (t.last_verified_counter IS NULL OR t.last_verified_counter < $3)
      RETURNING t.end_user_id`,
-    [tenantId, userId, counter],
+    [tenantId, userId, counter]
   );
   return result.rowCount === 1;
 }
@@ -389,7 +375,7 @@ export async function listDevices(tenantId, userId) {
      FROM end_user_devices
      WHERE tenant_id = $1 AND end_user_id = $2 AND revoked_at IS NULL
      ORDER BY created_at DESC`,
-    [tenantId, userId],
+    [tenantId, userId]
   );
   return result.rows;
 }
@@ -400,7 +386,7 @@ export async function revokeDevice(tenantId, userId, deviceId) {
      SET status = 'revoked', revoked_at = NOW()
      WHERE tenant_id = $1 AND end_user_id = $2 AND id = $3 AND revoked_at IS NULL
      RETURNING id`,
-    [tenantId, userId, deviceId],
+    [tenantId, userId, deviceId]
   );
   return Boolean(result.rowCount);
 }

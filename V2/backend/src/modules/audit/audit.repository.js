@@ -9,10 +9,24 @@ export async function insertAuditLog(entry, db = pool) {
         actor_email, actor_role, actor_is_super_admin, target_member_id, target_email,
         session_id, request_id, impersonated_tenant_id, outcome)
      VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
-    [id, entry.tenantId, entry.actorId, entry.event, entry.ipAddress, entry.userAgent,
-      JSON.stringify(entry.metadata), entry.actorEmail, entry.actorRole, entry.actorIsSuperAdmin,
-      entry.targetMemberId, entry.targetEmail, entry.sessionId, entry.requestId,
-      entry.impersonatedTenantId, entry.outcome]
+    [
+      id,
+      entry.tenantId,
+      entry.actorId,
+      entry.event,
+      entry.ipAddress,
+      entry.userAgent,
+      JSON.stringify(entry.metadata),
+      entry.actorEmail,
+      entry.actorRole,
+      entry.actorIsSuperAdmin,
+      entry.targetMemberId,
+      entry.targetEmail,
+      entry.sessionId,
+      entry.requestId,
+      entry.impersonatedTenantId,
+      entry.outcome,
+    ]
   );
   return id;
 }
@@ -20,7 +34,10 @@ export async function insertAuditLog(entry, db = pool) {
 const filtersSql = ({ tenantId, search, event, startDate, endDate }) => {
   const params = [];
   const where = [];
-  const add = (value) => { params.push(value); return `$${params.length}`; };
+  const add = (value) => {
+    params.push(value);
+    return `$${params.length}`;
+  };
   if (tenantId) where.push(`a.tenant_id = ${add(tenantId)}`);
   if (search) {
     const p = add(`%${search}%`);

@@ -9,12 +9,21 @@ export async function findMemberForLogin(email) {
             t.status AS tenant_status, t.tier, t.branding
        FROM tenant_members m
        LEFT JOIN tenants t ON t.id = m.tenant_id
-      WHERE lower(m.email) = $1`, [email]
+      WHERE lower(m.email) = $1`,
+    [email]
   );
   return result.rows[0] || null;
 }
 
-export async function createSession({ memberId, token, expiresAt, ipAddress, userAgent, deviceName, deviceType }) {
+export async function createSession({
+  memberId,
+  token,
+  expiresAt,
+  ipAddress,
+  userAgent,
+  deviceName,
+  deviceType,
+}) {
   const session = {
     id: crypto.randomUUID(),
     tokenHash: crypto.createHash('sha256').update(token).digest('hex'),
@@ -23,8 +32,16 @@ export async function createSession({ memberId, token, expiresAt, ipAddress, use
     `INSERT INTO auth_sessions
        (id, member_id, token_hash, expires_at, ip_address, user_agent, device_name, device_type)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-    [session.id, memberId, session.tokenHash, expiresAt, ipAddress || null,
-      userAgent?.slice(0, 500) || null, deviceName, deviceType]
+    [
+      session.id,
+      memberId,
+      session.tokenHash,
+      expiresAt,
+      ipAddress || null,
+      userAgent?.slice(0, 500) || null,
+      deviceName,
+      deviceType,
+    ]
   );
   return session.id;
 }
@@ -36,7 +53,12 @@ export async function registerTenantMember({ tenant, member, session }) {
     await client.query(
       `INSERT INTO tenants (id, name, slug, status, tier, branding)
        VALUES ($1, $2, $3, 'active', 'developer', $4::jsonb)`,
-      [tenant.id, tenant.name, tenant.slug, JSON.stringify({ issuerName: tenant.name, primaryColor: '#3b82f6' })]
+      [
+        tenant.id,
+        tenant.name,
+        tenant.slug,
+        JSON.stringify({ issuerName: tenant.name, primaryColor: '#3b82f6' }),
+      ]
     );
     await client.query(
       `INSERT INTO tenant_members (id, tenant_id, email, password_hash, role, is_super_admin)
@@ -47,8 +69,16 @@ export async function registerTenantMember({ tenant, member, session }) {
       `INSERT INTO auth_sessions
          (id, member_id, token_hash, expires_at, ip_address, user_agent, device_name, device_type)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-      [session.id, member.id, session.tokenHash, session.expiresAt, session.ipAddress || null,
-        session.userAgent?.slice(0, 500) || null, session.deviceName, session.deviceType]
+      [
+        session.id,
+        member.id,
+        session.tokenHash,
+        session.expiresAt,
+        session.ipAddress || null,
+        session.userAgent?.slice(0, 500) || null,
+        session.deviceName,
+        session.deviceType,
+      ]
     );
     await client.query('COMMIT');
   } catch (error) {
@@ -81,18 +111,23 @@ export async function findSession(tokenHash) {
 export async function touchSession(sessionId) {
   await pool.query(
     `UPDATE auth_sessions SET last_seen_at = NOW()
-      WHERE id = $1 AND last_seen_at < NOW() - INTERVAL '5 minutes'`, [sessionId]
+      WHERE id = $1 AND last_seen_at < NOW() - INTERVAL '5 minutes'`,
+    [sessionId]
   );
 }
 
 export async function revokeSession(sessionId) {
-  await pool.query(`UPDATE auth_sessions SET revoked_at = NOW() WHERE id = $1 AND revoked_at IS NULL`, [sessionId]);
+  await pool.query(
+    `UPDATE auth_sessions SET revoked_at = NOW() WHERE id = $1 AND revoked_at IS NULL`,
+    [sessionId]
+  );
 }
 
 export async function revokeAllMemberSessions(memberId) {
   const result = await pool.query(
     `UPDATE auth_sessions SET revoked_at = NOW()
-      WHERE member_id = $1 AND revoked_at IS NULL`, [memberId]
+      WHERE member_id = $1 AND revoked_at IS NULL`,
+    [memberId]
   );
   return result.rowCount;
 }
@@ -103,7 +138,8 @@ export async function listActiveMemberSessions(memberId, currentSessionId) {
             user_agent, (id = $2) AS is_current
        FROM auth_sessions
       WHERE member_id = $1 AND revoked_at IS NULL AND expires_at > NOW()
-      ORDER BY last_seen_at DESC`, [memberId, currentSessionId]
+      ORDER BY last_seen_at DESC`,
+    [memberId, currentSessionId]
   );
   return result.rows;
 }
@@ -112,7 +148,8 @@ export async function revokeMemberSession(memberId, sessionId) {
   const result = await pool.query(
     `UPDATE auth_sessions SET revoked_at = NOW()
       WHERE member_id = $1 AND id = $2 AND revoked_at IS NULL AND expires_at > NOW()
-      RETURNING id`, [memberId, sessionId]
+      RETURNING id`,
+    [memberId, sessionId]
   );
   return result.rowCount > 0;
 }
@@ -129,7 +166,8 @@ export async function changeMemberPassword({ memberId, currentSessionId, passwor
     );
     await client.query(
       `UPDATE auth_sessions SET revoked_at = NOW()
-        WHERE member_id = $1 AND id <> $2 AND revoked_at IS NULL`, [memberId, currentSessionId]
+        WHERE member_id = $1 AND id <> $2 AND revoked_at IS NULL`,
+      [memberId, currentSessionId]
     );
     await client.query('COMMIT');
   } catch (error) {
@@ -142,7 +180,8 @@ export async function changeMemberPassword({ memberId, currentSessionId, passwor
 
 export async function getMemberPassword(memberId) {
   const result = await pool.query(
-    `SELECT id, email, password_hash FROM tenant_members WHERE id = $1`, [memberId]
+    `SELECT id, email, password_hash FROM tenant_members WHERE id = $1`,
+    [memberId]
   );
   return result.rows[0] || null;
 }
@@ -154,7 +193,8 @@ export async function setImpersonationTenant(sessionId, tenantId, tokenHash) {
       WHERE s.id = $1 AND s.member_id = m.id
         AND m.is_super_admin = true AND s.revoked_at IS NULL
         AND s.expires_at > NOW()
-      RETURNING s.id`, [sessionId, tenantId, tokenHash]
+      RETURNING s.id`,
+    [sessionId, tenantId, tokenHash]
   );
   return result.rowCount > 0;
 }
@@ -165,21 +205,24 @@ export async function clearImpersonationTenant(sessionId, tokenHash) {
       FROM tenant_members m
       WHERE s.id = $1 AND s.member_id = m.id AND m.is_super_admin = true
         AND s.revoked_at IS NULL AND s.expires_at > NOW()
-      RETURNING s.id`, [sessionId, tokenHash]
+      RETURNING s.id`,
+    [sessionId, tokenHash]
   );
   return result.rowCount > 0;
 }
 
 export async function findTenantById(tenantId) {
   const result = await pool.query(
-    `SELECT id, name, slug, status, tier, branding FROM tenants WHERE id = $1`, [tenantId]
+    `SELECT id, name, slug, status, tier, branding FROM tenants WHERE id = $1`,
+    [tenantId]
   );
   return result.rows[0] || null;
 }
 
 export async function findActiveTenantBySlug(slug) {
   const result = await pool.query(
-    `SELECT name, slug FROM tenants WHERE lower(slug) = lower($1) AND status = 'active'`, [slug]
+    `SELECT name, slug FROM tenants WHERE lower(slug) = lower($1) AND status = 'active'`,
+    [slug]
   );
   return result.rows[0] || null;
 }

@@ -13,7 +13,7 @@ app.use(helmet());
 const corsOrigins = new Set(
   env.V2_CORS_ORIGINS.split(',')
     .map((origin) => origin.trim())
-    .filter(Boolean),
+    .filter(Boolean)
 );
 
 app.use((req, res, next) => {
@@ -36,7 +36,7 @@ app.get('/api/v2/health', (_req, res) => {
   APIResponse.success(
     res,
     { service: 'AuthGuard', timestamp: new Date().toISOString() },
-    { message: 'Service healthy' },
+    { message: 'Service healthy' }
   );
 });
 
@@ -63,9 +63,7 @@ app.use((error, _req, res, _next) => {
 
   APIResponse.error(res, {
     statusCode: status,
-    code:
-      error.code ||
-      (status === 500 ? 'INTERNAL_SERVER_ERROR' : 'REQUEST_FAILED'),
+    code: error.code || (status === 500 ? 'INTERNAL_SERVER_ERROR' : 'REQUEST_FAILED'),
     message: status === 500 ? 'Internal Server Error' : error.message,
   });
 });

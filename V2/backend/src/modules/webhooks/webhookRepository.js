@@ -71,7 +71,13 @@ export async function failOutboxEvent(eventRow, error) {
         SET attempts = $2, status = $3, locked_until = NULL,
             available_at = NOW() + ($4 * INTERVAL '1 second'), last_error = $5
       WHERE id = $1`,
-    [eventRow.id, attempts, dead ? 'dead' : 'pending', delaySeconds, String(error.message).slice(0, 500)]
+    [
+      eventRow.id,
+      attempts,
+      dead ? 'dead' : 'pending',
+      delaySeconds,
+      String(error.message).slice(0, 500),
+    ]
   );
 }
 
@@ -97,7 +103,8 @@ export async function claimDeliveryJobForQueue() {
 export async function markDeliveryQueued(id) {
   await pool.query(
     `UPDATE webhook_delivery_jobs SET status = 'queued', locked_until = NULL,
-       last_error = NULL, updated_at = NOW() WHERE id = $1 AND status = 'publishing'`, [id]
+       last_error = NULL, updated_at = NOW() WHERE id = $1 AND status = 'publishing'`,
+    [id]
   );
 }
 
@@ -124,7 +131,8 @@ export async function returnMissingQueueJobToPending(id) {
   await pool.query(
     `UPDATE webhook_delivery_jobs SET status = 'pending', updated_at = NOW(),
        last_error = 'Queue job was missing; scheduled for republish'
-      WHERE id = $1 AND status IN ('queued', 'processing', 'retrying')`, [id]
+      WHERE id = $1 AND status IN ('queued', 'processing', 'retrying')`,
+    [id]
   );
 }
 
@@ -134,7 +142,8 @@ export async function loadDeliveryContext(id) {
     await client.query('BEGIN');
     const claimed = await client.query(
       `UPDATE webhook_delivery_jobs SET status = 'processing', attempts = attempts + 1,
-         updated_at = NOW() WHERE id = $1 AND status NOT IN ('completed', 'dead') RETURNING *`, [id]
+         updated_at = NOW() WHERE id = $1 AND status NOT IN ('completed', 'dead') RETURNING *`,
+      [id]
     );
     if (!claimed.rows[0]) {
       await client.query('COMMIT');
@@ -147,7 +156,8 @@ export async function loadDeliveryContext(id) {
          FROM webhook_delivery_jobs job
          JOIN webhook_outbox event ON event.id = job.outbox_id
          JOIN tenant_webhooks hook ON hook.id = job.webhook_id
-        WHERE job.id = $1 AND hook.is_active = true`, [id]
+        WHERE job.id = $1 AND hook.is_active = true`,
+      [id]
     );
     await client.query('COMMIT');
     return result.rows[0] || null;
@@ -162,7 +172,8 @@ export async function loadDeliveryContext(id) {
 export async function markDeliverySkipped(id) {
   await pool.query(
     `UPDATE webhook_delivery_jobs SET status = 'completed', locked_until = NULL,
-       last_error = NULL, updated_at = NOW() WHERE id = $1 AND status = 'processing'`, [id]
+       last_error = NULL, updated_at = NOW() WHERE id = $1 AND status = 'processing'`,
+    [id]
   );
 }
 
@@ -172,9 +183,17 @@ async function recordAttempt(client, context, response, error = null) {
        (id, outbox_id, webhook_id, attempt, response_status, response_body, duration_ms, error_code, success)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
      ON CONFLICT (outbox_id, webhook_id, attempt) DO NOTHING`,
-    [crypto.randomUUID(), context.outbox_id, context.webhook_id, context.attempts,
-      response?.status ?? null, response?.body?.slice(0, 4096) ?? null,
-      response?.durationMs ?? null, error ? String(error.message).slice(0, 100) : null, !error]
+    [
+      crypto.randomUUID(),
+      context.outbox_id,
+      context.webhook_id,
+      context.attempts,
+      response?.status ?? null,
+      response?.body?.slice(0, 4096) ?? null,
+      response?.durationMs ?? null,
+      error ? String(error.message).slice(0, 100) : null,
+      !error,
+    ]
   );
 }
 
@@ -185,7 +204,8 @@ export async function recordSuccessfulDelivery(context, response) {
     await recordAttempt(client, context, response);
     await client.query(
       `UPDATE webhook_delivery_jobs SET status = 'completed', locked_until = NULL,
-         last_error = NULL, updated_at = NOW() WHERE id = $1`, [context.id]
+         last_error = NULL, updated_at = NOW() WHERE id = $1`,
+      [context.id]
     );
     await client.query('COMMIT');
   } catch (error) {

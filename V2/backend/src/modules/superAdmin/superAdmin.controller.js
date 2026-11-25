@@ -1,6 +1,11 @@
 import { z } from 'zod';
 import { APIResponse } from '../../common/APIResponse.js';
-import { changeTenant, getTenantDirectory, onboardTenant, resetTenantOwnerPassword } from './superAdmin.service.js';
+import {
+  changeTenant,
+  getTenantDirectory,
+  onboardTenant,
+  resetTenantOwnerPassword,
+} from './superAdmin.service.js';
 import { SuperAdminError } from './superAdmin.service.js';
 
 const querySchema = z.object({
@@ -16,16 +21,23 @@ const tenantCreateSchema = z.object({
   initialPassword: z.string().min(12).max(128),
   tier: z.enum(['developer', 'pro', 'enterprise']),
 });
-const tenantUpdateSchema = z.object({
-  name: z.string().trim().min(2).max(120).optional(),
-  status: z.enum(['active', 'suspended']).optional(),
-  tier: z.enum(['developer', 'pro', 'enterprise']).optional(),
-}).strict();
+const tenantUpdateSchema = z
+  .object({
+    name: z.string().trim().min(2).max(120).optional(),
+    status: z.enum(['active', 'suspended']).optional(),
+    tier: z.enum(['developer', 'pro', 'enterprise']).optional(),
+  })
+  .strict();
 const resetPasswordSchema = z.object({ newPassword: z.string().min(12).max(128) });
 
 function parse(schema, input) {
   const result = schema.safeParse(input);
-  if (!result.success) throw new SuperAdminError(400, result.error.issues[0]?.message || 'Invalid request', 'INVALID_INPUT');
+  if (!result.success)
+    throw new SuperAdminError(
+      400,
+      result.error.issues[0]?.message || 'Invalid request',
+      'INVALID_INPUT'
+    );
   return result.data;
 }
 
@@ -33,7 +45,11 @@ export const superAdminController = {
   async listTenants(req, res) {
     const parsed = querySchema.safeParse(req.query);
     if (!parsed.success) {
-      throw new SuperAdminError(400, parsed.error.issues[0]?.message || 'Invalid query parameters', 'INVALID_QUERY');
+      throw new SuperAdminError(
+        400,
+        parsed.error.issues[0]?.message || 'Invalid query parameters',
+        'INVALID_QUERY'
+      );
     }
     return APIResponse.success(res, await getTenantDirectory(parsed.data));
   },
@@ -46,12 +62,18 @@ export const superAdminController = {
 
   async updateTenant(req, res) {
     const input = parse(tenantUpdateSchema, req.body);
-    return APIResponse.success(res, { tenant: await changeTenant(req.params.id, input, req.member, req) }, { message: 'Tenant updated' });
+    return APIResponse.success(
+      res,
+      { tenant: await changeTenant(req.params.id, input, req.member, req) },
+      { message: 'Tenant updated' }
+    );
   },
 
   async resetTenantOwnerPassword(req, res) {
     const { newPassword } = parse(resetPasswordSchema, req.body);
     const data = await resetTenantOwnerPassword(req.params.id, newPassword, req.member, req);
-    return APIResponse.success(res, data, { message: `Temporary password set for ${data.ownerEmail}; the owner must change it at next login` });
+    return APIResponse.success(res, data, {
+      message: `Temporary password set for ${data.ownerEmail}; the owner must change it at next login`,
+    });
   },
 };

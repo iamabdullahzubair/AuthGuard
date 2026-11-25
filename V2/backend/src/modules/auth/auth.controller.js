@@ -17,7 +17,13 @@ import { AuthError } from './auth.service.js';
 const emailSchema = z.string().trim().email().max(254);
 const registerSchema = z.object({
   companyName: z.string().trim().min(2).max(120),
-  slug: z.string().trim().min(2).max(48).regex(/^[a-z0-9-]+$/).optional(),
+  slug: z
+    .string()
+    .trim()
+    .min(2)
+    .max(48)
+    .regex(/^[a-z0-9-]+$/)
+    .optional(),
   email: emailSchema,
   password: z.string().min(8).max(128),
   deviceName: z.string().trim().min(1).max(80).optional(),
@@ -36,7 +42,8 @@ const changePasswordSchema = z.object({
 
 function parseBody(schema, body) {
   const parsed = schema.safeParse(body);
-  if (!parsed.success) throw new AuthError(400, parsed.error.issues[0]?.message || 'Invalid request');
+  if (!parsed.success)
+    throw new AuthError(400, parsed.error.issues[0]?.message || 'Invalid request');
   return parsed.data;
 }
 
@@ -49,7 +56,9 @@ export const authController = {
 
   async login(req, res) {
     const input = parseBody(loginSchema, req.body);
-    return APIResponse.success(res, await loginMember({ ...input, req }), { message: 'Login successful' });
+    return APIResponse.success(res, await loginMember({ ...input, req }), {
+      message: 'Login successful',
+    });
   },
 
   async resolveTenant(req, res) {
@@ -59,11 +68,15 @@ export const authController = {
   },
 
   async logout(req, res) {
-    return APIResponse.success(res, await logout(req.authSession.id, req), { message: 'Logged out' });
+    return APIResponse.success(res, await logout(req.authSession.id, req), {
+      message: 'Logged out',
+    });
   },
 
   async logoutAll(req, res) {
-    return APIResponse.success(res, await logoutEverywhere(req.member.id, req), { message: 'Logged out from all devices' });
+    return APIResponse.success(res, await logoutEverywhere(req.member.id, req), {
+      message: 'Logged out from all devices',
+    });
   },
 
   async listSessions(req, res) {
@@ -71,7 +84,11 @@ export const authController = {
   },
 
   async revokeSession(req, res) {
-    return APIResponse.success(res, await revokeOneSession(req.member.id, req.authSession.id, req.params.sessionId, req), { message: 'Session revoked' });
+    return APIResponse.success(
+      res,
+      await revokeOneSession(req.member.id, req.authSession.id, req.params.sessionId, req),
+      { message: 'Session revoked' }
+    );
   },
 
   me(req, res) {
@@ -84,19 +101,29 @@ export const authController = {
 
   async changePassword(req, res) {
     const input = parseBody(changePasswordSchema, req.body);
-    return APIResponse.success(res, await changePassword({
-      memberId: req.member.id,
-      sessionId: req.authSession.id,
-      req,
-      ...input,
-    }), { message: 'Password changed' });
+    return APIResponse.success(
+      res,
+      await changePassword({
+        memberId: req.member.id,
+        sessionId: req.authSession.id,
+        req,
+        ...input,
+      }),
+      { message: 'Password changed' }
+    );
   },
 
   async impersonate(req, res) {
-    return APIResponse.success(res, await impersonateTenant(req.authSession.id, req.params.tenantId, req), { message: 'Tenant impersonation started' });
+    return APIResponse.success(
+      res,
+      await impersonateTenant(req.authSession.id, req.params.tenantId, req),
+      { message: 'Tenant impersonation started' }
+    );
   },
 
   async exitImpersonation(req, res) {
-    return APIResponse.success(res, await exitTenantImpersonation(req.authSession.id, req), { message: 'Tenant impersonation ended' });
+    return APIResponse.success(res, await exitTenantImpersonation(req.authSession.id, req), {
+      message: 'Tenant impersonation ended',
+    });
   },
 };

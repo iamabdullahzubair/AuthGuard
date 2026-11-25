@@ -1,6 +1,10 @@
 import { Router } from 'express';
 import { authController } from './auth.controller.js';
-import { requirePasswordChangeComplete, requireSession, requireSuperAdmin } from './auth.middleware.js';
+import {
+  requirePasswordChangeComplete,
+  requireSession,
+  requireSuperAdmin,
+} from './auth.middleware.js';
 
 const router = Router();
 const wrap = (handler) => (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
