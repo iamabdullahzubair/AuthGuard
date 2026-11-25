@@ -6,7 +6,7 @@ V2 is developed and deployed independently from the existing `backend/` service.
 
 1. Create a dedicated PostgreSQL database named `authenticator_v2` (or choose another name).
 2. Copy `.env.example` to `.env` and set `V2_DATABASE_URL` to that database.
-3. Set `V2_REDIS_URL` to the Redis endpoint. Generate a dedicated encryption key with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` and set `V2_ENCRYPTION_KEY` for the API and webhook worker processes that encrypt or decrypt webhook secrets. Keep the key out of git and do not reuse the v1 key.
+3. Set `V2_REDIS_URL` to the Redis endpoint. Generate a dedicated encryption key with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` and set `V2_ENCRYPTION_KEY` for all V2 backend processes. It is required at startup, must remain stable across API instances, and must be backed up securely; losing it prevents decryption of enrolled factors. Keep it out of git and do not reuse the v1 encryption key. To pair AuthGuard PWA devices, set `V2_PUBLIC_API_BASE_URL` to the externally reachable API origin, set `V2_VAPID_PUBLIC_KEY` and `V2_VAPID_PRIVATE_KEY`, and set `V2_CORS_ORIGINS` to the comma-separated exact origins hosting the PWA.
 4. Install dependencies with `npm install`.
 5. Review pending migrations with `npm run db:status`.
 6. Apply them explicitly with `npm run db:migrate`.
@@ -47,9 +47,16 @@ V2 HTTP responses use the common envelope `{ "success": true, "message": "...", 
 
 - Before scaling relay volume, reduce idle PostgreSQL polling. Consider adaptive backoff or PostgreSQL `LISTEN/NOTIFY` to wake the relay, while keeping a periodic outbox scan as recovery. PostgreSQL remains the source of truth so a missed notification cannot lose an event.
 - Consider a short-lived Redis cache for active-session verification only after metrics show PostgreSQL session lookups are a bottleneck. Keep PostgreSQL authoritative, fall back to it on cache misses/Redis errors, and invalidate cached sessions on logout, password change, impersonation, and session revocation.
-- When the end-user/MFA module is implemented, link each tenant's registering owner to an `end_users` identity so the owner's MFA enrollment and policy can use the same end-user flow.
 - `V2/frontend/` includes controls for listing and revoking multi-device sessions. The backend supports parallel sessions per member and identifies each session by device name/type.
 - Replace owner-provided temporary passwords with an expiring, single-use invitation link delivered through a configured email provider. Keep forced password change as a fallback for accounts provisioned by an administrator.
 - Replace owner-provided temporary passwords with an expiring, single-use invitation link delivered through a configured email provider. Keep forced password change as a fallback for accounts provisioned by an administrator.
 
-Feature API modules, a v1 data import plan, and realtime challenge updates are still later milestones. The legacy `frontend/` remains on v1; `V2/frontend/` targets only the currently available V2 APIs and is deployed independently.
+The v1 data import plan, realtime challenge updates, and push login approval APIs are later milestones. The legacy `frontend/` remains on v1; `V2/frontend/` targets V2 APIs and is deployed independently.
+
+### End-user onboarding and MFA
+
+Run `npm run db:migrate` before deploying this module. Tenant owners manage end users at `/api/v2/end-users`; the owner portal includes TOTP setup, enrollment confirmation, enable/disable, removal, and paired-device revocation. Enrollment QR codes and raw secrets are returned only when setup begins, expire after 10 minutes, and must be treated as sensitive. TOTP follows RFC 6238 (SHA-1, six digits, 30-second step); secrets are encrypted with AES-256-GCM using `V2_ENCRYPTION_KEY`. The last accepted counter is persisted in PostgreSQL to reject replays across API instances.
+
+Owners manage tenant-scoped credentials at `/api/v2/api-keys`. The raw key is shown once; only its SHA-256 digest is stored. `X-API-Key` authenticates `/api/v2/integration/users` (create a user and start TOTP enrollment), `/api/v2/integration/users/:userId/enrollments` (start enrollment), `/api/v2/integration/users/:userId/enrollments/verify` (activate after a code proof), and `/api/v2/integration/users/:userId/totp/verify` (verify a login factor). Tenant scope comes from the key and is enforced in repository queries.
+
+For AuthGuard PWA pairing, choose `authguard_pwa` when starting enrollment. Configure `V2_VAPID_PUBLIC_KEY`, `V2_VAPID_PRIVATE_KEY`, and `V2_CORS_ORIGINS`. While the old PWA remains in use on the same browser origin, share its VAPID key pair with V2 so existing push subscriptions continue to work. The QR contains a short-lived pairing token and the TOTP secret; the PWA posts its Web Push subscription, device public key, and current TOTP proof to `/api/v2/end-users/enrollments/complete`. This pairs the device; push login challenge and approval APIs are a later milestone. OTP endpoints apply a shared Redis limit of 10 attempts per five minutes per user/device/IP key, plus a 10-attempt enrollment limit in PostgreSQL. Never record QR payloads, TOTP secrets/codes, API keys, or access tokens in logs.

@@ -1,0 +1,406 @@
+import crypto from 'node:crypto';
+import { pool } from '../../db/pool.js';
+
+export async function listEndUsers(tenantId, { search, limit, offset }) {
+  const params = [tenantId];
+  let where = 'tenant_id = $1';
+
+  if (search) {
+    params.push(`%${search}%`);
+    where += ` AND (email ILIKE $${params.length} OR COALESCE(external_id, '') ILIKE $${params.length})`;
+  }
+
+  const listParams = [...params, limit, offset];
+  const [rows, count] = await Promise.all([
+    pool.query(
+      `SELECT u.id, u.external_id, u.email, u.status, u.two_factor_enabled, u.created_at, u.updated_at,
+        (SELECT COUNT(*)::int FROM end_user_devices d WHERE d.end_user_id = u.id AND d.status = 'active' AND d.revoked_at IS NULL) AS active_devices
+       FROM end_users u
+       WHERE ${where}
+       ORDER BY u.created_at DESC, u.id DESC
+       LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+      listParams,
+    ),
+    pool.query(
+      `SELECT COUNT(*)::int AS total FROM end_users WHERE ${where}`,
+      params,
+    ),
+  ]);
+
+  return { users: rows.rows, total: count.rows[0].total };
+}
+
+export async function findEndUser(tenantId, userId) {
+  const result = await pool.query(
+    `SELECT u.id, u.tenant_id, u.external_id, u.email, u.status, u.two_factor_enabled, u.created_at, u.updated_at, t.name AS tenant_name
+     FROM end_users u
+     JOIN tenants t ON t.id = u.tenant_id
+     WHERE u.tenant_id = $1 AND u.id = $2`,
+    [tenantId, userId],
+  );
+  return result.rows[0] || null;
+}
+
+export async function createEndUser({ tenantId, email, externalId }) {
+  const id = crypto.randomUUID();
+  const result = await pool.query(
+    `INSERT INTO end_users (id, tenant_id, email, external_id)
+     VALUES ($1, $2, $3, $4)
+     RETURNING id, tenant_id, external_id, email, status, two_factor_enabled, created_at, updated_at`,
+    [id, tenantId, email, externalId || null],
+  );
+  return result.rows[0];
+}
+
+export async function findOrCreateExternalUser({
+  tenantId,
+  email,
+  externalId,
+}) {
+  const id = crypto.randomUUID();
+  const result = await pool.query(
+    `INSERT INTO end_users (id, tenant_id, email, external_id)
+     VALUES ($1, $2, $3, $4)
+     ON CONFLICT DO NOTHING
+     RETURNING id, tenant_id, external_id, email, status, two_factor_enabled, created_at, updated_at`,
+    [id, tenantId, email, externalId || null],
+  );
+
+  if (result.rowCount) return { ...result.rows[0], inserted: true };
+
+  const existing = await pool.query(
+    `SELECT id, tenant_id, external_id, email, status, two_factor_enabled, created_at, updated_at
+     FROM end_users
+     WHERE tenant_id = $1 AND (lower(email) = lower($2) OR ($3::text IS NOT NULL AND external_id = $3))
+     LIMIT 1`,
+    [tenantId, email, externalId || null],
+  );
+
+  return existing.rows[0] ? { ...existing.rows[0], inserted: false } : null;
+}
+
+export async function setUserStatus(tenantId, userId, status) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const result = await client.query(
+      `UPDATE end_users
+       SET status = $3, updated_at = NOW()
+       WHERE tenant_id = $1 AND id = $2
+       RETURNING id, external_id, email, status, two_factor_enabled, created_at, updated_at`,
+      [tenantId, userId, status],
+    );
+
+    if (!result.rowCount) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+
+    if (status === 'disabled') {
+      await client.query(
+        `UPDATE end_user_devices
+         SET status = 'revoked', revoked_at = NOW()
+         WHERE end_user_id = $1 AND revoked_at IS NULL`,
+        [userId],
+      );
+    }
+
+    await client.query('COMMIT');
+    return result.rows[0];
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function deleteEndUser(tenantId, userId) {
+  const result = await pool.query(
+    `DELETE FROM end_users WHERE tenant_id = $1 AND id = $2 RETURNING id, email`,
+    [tenantId, userId],
+  );
+  return result.rows[0] || null;
+}
+
+export async function createEnrollment({
+  id,
+  tenantId,
+  userId,
+  tokenHash,
+  mode,
+  encrypted,
+  expiresAt,
+  memberId,
+  reusesActiveSecret = false,
+  lastVerifiedCounter = null,
+}) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const user = await client.query(
+      `SELECT id FROM end_users WHERE tenant_id = $1 AND id = $2 FOR UPDATE`,
+      [tenantId, userId],
+    );
+    if (!user.rowCount) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+
+    await client.query(
+      `UPDATE end_user_enrollments
+       SET completed_at = COALESCE(completed_at, NOW())
+       WHERE end_user_id = $1 AND completed_at IS NULL`,
+      [userId],
+    );
+
+    await client.query(
+      `INSERT INTO end_user_enrollments (
+         id, tenant_id, end_user_id, token_hash, mode, reuses_active_secret,
+         encrypted_secret, iv, tag, expires_at, created_by_member_id, last_verified_counter
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+      [
+        id,
+        tenantId,
+        userId,
+        tokenHash,
+        mode,
+        reusesActiveSecret,
+        encrypted.ciphertext,
+        encrypted.iv,
+        encrypted.tag,
+        expiresAt,
+        memberId || null,
+        lastVerifiedCounter,
+      ],
+    );
+
+    await client.query('COMMIT');
+    return true;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function getEnrollment(tenantId, userId, enrollmentId) {
+  const result = await pool.query(
+    `SELECT e.*, u.email, u.status AS user_status
+     FROM end_user_enrollments e
+     JOIN end_users u ON u.id = e.end_user_id
+     WHERE e.tenant_id = $1
+       AND e.end_user_id = $2
+       AND e.id = $3
+       AND e.completed_at IS NULL
+       AND e.expires_at > NOW()
+       AND e.attempts < 10`,
+    [tenantId, userId, enrollmentId],
+  );
+  return result.rows[0] || null;
+}
+
+export async function completeAuthenticatorEnrollment({
+  enrollment,
+  counter,
+  device,
+}) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const scope = await client.query(
+      `SELECT u.status AS user_status, t.status AS tenant_status
+       FROM end_users u
+       JOIN tenants t ON t.id = u.tenant_id
+       WHERE u.id = $1 AND u.tenant_id = $2
+       FOR UPDATE OF u, t`,
+      [enrollment.end_user_id, enrollment.tenant_id],
+    );
+
+    if (
+      !scope.rowCount ||
+      scope.rows[0].user_status !== 'active' ||
+      scope.rows[0].tenant_status !== 'active'
+    ) {
+      await client.query('ROLLBACK');
+      return 'inactive';
+    }
+
+    const locked = await client.query(
+      `SELECT id FROM end_user_enrollments
+       WHERE id = $1 AND completed_at IS NULL AND expires_at > NOW()
+       FOR UPDATE`,
+      [enrollment.id],
+    );
+
+    if (!locked.rowCount) {
+      await client.query('ROLLBACK');
+      return false;
+    }
+
+    if (enrollment.reuses_active_secret) {
+      const advanced = await client.query(
+        `UPDATE end_user_totp
+         SET last_verified_counter = $2
+         WHERE end_user_id = $1 AND (last_verified_counter IS NULL OR last_verified_counter < $2)
+         RETURNING end_user_id`,
+        [enrollment.end_user_id, counter],
+      );
+      if (!advanced.rowCount) {
+        await client.query('ROLLBACK');
+        return false;
+      }
+    } else {
+      await client.query(
+        `INSERT INTO end_user_totp (id, tenant_id, end_user_id, encrypted_secret, iv, tag, last_verified_counter)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         ON CONFLICT (end_user_id) DO UPDATE SET
+           encrypted_secret = EXCLUDED.encrypted_secret,
+           iv = EXCLUDED.iv,
+           tag = EXCLUDED.tag,
+           last_verified_counter = EXCLUDED.last_verified_counter,
+           created_at = NOW()`,
+        [
+          crypto.randomUUID(),
+          enrollment.tenant_id,
+          enrollment.end_user_id,
+          enrollment.encrypted_secret,
+          enrollment.iv,
+          enrollment.tag,
+          counter,
+        ],
+      );
+    }
+
+    const deviceId = device
+      ? await insertDevice(client, enrollment, device)
+      : null;
+
+    await client.query(
+      `UPDATE end_users SET two_factor_enabled = true, updated_at = NOW() WHERE id = $1`,
+      [enrollment.end_user_id],
+    );
+    await client.query(
+      `UPDATE end_user_enrollments SET completed_at = NOW() WHERE id = $1`,
+      [enrollment.id],
+    );
+    await client.query(
+      `UPDATE end_user_enrollments SET completed_at = NOW() WHERE end_user_id = $1 AND id <> $2 AND completed_at IS NULL`,
+      [enrollment.end_user_id, enrollment.id],
+    );
+
+    await client.query('COMMIT');
+    return { deviceId };
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+async function insertDevice(client, enrollment, device) {
+  const id = crypto.randomUUID();
+  await client.query(
+    `INSERT INTO end_user_devices (id, tenant_id, end_user_id, device_name, device_type, push_subscription, public_key, status)
+     VALUES ($1, $2, $3, $4, 'pwa', $5::jsonb, $6::jsonb, 'active')`,
+    [
+      id,
+      enrollment.tenant_id,
+      enrollment.end_user_id,
+      device.name,
+      JSON.stringify(device.subscription),
+      JSON.stringify(device.publicKey),
+    ],
+  );
+  return id;
+}
+
+export async function findEnrollmentByToken(tokenHash) {
+  const result = await pool.query(
+    `SELECT e.*, u.email, u.status AS user_status
+     FROM end_user_enrollments e
+     JOIN end_users u ON u.id = e.end_user_id
+     JOIN tenants t ON t.id = e.tenant_id
+     WHERE e.token_hash = $1
+       AND e.mode = 'authguard_pwa'
+       AND e.completed_at IS NULL
+       AND e.expires_at > NOW()
+       AND e.attempts < 10
+       AND u.status = 'active'
+       AND t.status = 'active'`,
+    [tokenHash],
+  );
+  return result.rows[0] || null;
+}
+
+export async function incrementEnrollmentAttempt(enrollmentId) {
+  const result = await pool.query(
+    `UPDATE end_user_enrollments
+     SET attempts = attempts + 1,
+         completed_at = CASE WHEN attempts >= 9 THEN NOW() ELSE completed_at END
+     WHERE id = $1 AND completed_at IS NULL
+     RETURNING attempts`,
+    [enrollmentId],
+  );
+  return result.rows[0]?.attempts ?? 10;
+}
+
+export async function findActiveTotp(tenantId, userId) {
+  const result = await pool.query(
+    `SELECT u.id, u.email, u.status, u.two_factor_enabled, t.encrypted_secret, t.iv, t.tag, t.last_verified_counter
+     FROM end_users u
+     JOIN end_user_totp t ON t.end_user_id = u.id
+     WHERE u.tenant_id = $1 AND u.id = $2`,
+    [tenantId, userId],
+  );
+  return result.rows[0] || null;
+}
+
+export async function findActiveFactor(tenantId, userId) {
+  return findActiveTotp(tenantId, userId);
+}
+
+export async function acceptTotpCounter(tenantId, userId, counter) {
+  const result = await pool.query(
+    `UPDATE end_user_totp t
+     SET last_verified_counter = $3
+     FROM end_users u
+     JOIN tenants tenant ON tenant.id = u.tenant_id
+     WHERE t.end_user_id = u.id
+       AND u.tenant_id = $1
+       AND u.id = $2
+       AND u.status = 'active'
+       AND tenant.status = 'active'
+       AND (t.last_verified_counter IS NULL OR t.last_verified_counter < $3)
+     RETURNING t.end_user_id`,
+    [tenantId, userId, counter],
+  );
+  return result.rowCount === 1;
+}
+
+export async function listDevices(tenantId, userId) {
+  const result = await pool.query(
+    `SELECT id, device_name, device_type, status, last_used_at, created_at
+     FROM end_user_devices
+     WHERE tenant_id = $1 AND end_user_id = $2 AND revoked_at IS NULL
+     ORDER BY created_at DESC`,
+    [tenantId, userId],
+  );
+  return result.rows;
+}
+
+export async function revokeDevice(tenantId, userId, deviceId) {
+  const result = await pool.query(
+    `UPDATE end_user_devices
+     SET status = 'revoked', revoked_at = NOW()
+     WHERE tenant_id = $1 AND end_user_id = $2 AND id = $3 AND revoked_at IS NULL
+     RETURNING id`,
+    [tenantId, userId, deviceId],
+  );
+  return Boolean(result.rowCount);
+}

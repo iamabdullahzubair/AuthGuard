@@ -58,7 +58,7 @@ export async function requestNotificationPermission() {
  * @param {string} [serverBaseUrl]
  * @returns {Promise<PushSubscriptionJSON>}
  */
-export async function subscribeToPush(serverBaseUrl = '') {
+export async function subscribeToPush(serverBaseUrl = '', apiBaseUrl = null) {
   await requestNotificationPermission();
   const reg = await getSwRegistration();
 
@@ -78,13 +78,15 @@ export async function subscribeToPush(serverBaseUrl = '') {
 
   if (!subscription) {
     // Fetch VAPID public key from backend
-    const vapidEndpoint = `${serverBaseUrl}/api/vapid-public-key`;
+    const vapidEndpoint = apiBaseUrl
+      ? `${apiBaseUrl}/end-users/enrollments/vapid-public-key`
+      : `${serverBaseUrl}/api/vapid-public-key`;
     const res = await fetch(vapidEndpoint);
     if (!res.ok) {
       throw new Error('Failed to fetch VAPID public key from ' + vapidEndpoint);
     }
     const data = await res.json();
-    const vapidPublicKey = data.publicKey;
+    const vapidPublicKey = data.data?.publicKey || data.publicKey;
 
     const convertedVapidKey = urlBase64ToUint8Array(vapidPublicKey);
 

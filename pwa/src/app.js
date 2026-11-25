@@ -359,7 +359,7 @@ async function handleQrEnrollment(qrRawString) {
       throw new Error('Unrecognized QR format. Please scan a standard 2FA (otpauth://) or AuthGuard QR.');
     }
 
-    const { server, enroll_token, secret, account, issuer } = payload;
+    const { server, api_base_url, enroll_token, secret, account, issuer } = payload;
     if (!enroll_token || !secret || !account) {
       throw new Error('Invalid enrollment payload: missing enroll_token or secret.');
     }
@@ -369,7 +369,10 @@ async function handleQrEnrollment(qrRawString) {
 
     // 1. Subscribe to Web Push
     showToast('Subscribing to Push Notifications...', 'info');
-    const pushSubscription = await subscribeToPush(serverUrl);
+    const apiBaseUrl = typeof api_base_url === 'string' && api_base_url.startsWith(serverUrl)
+      ? api_base_url.replace(/\/$/, '')
+      : null;
+    const pushSubscription = await subscribeToPush(serverUrl, apiBaseUrl);
 
     // 2. Get or create ECDSA key pair
     const keyRecord = await getOrCreateEcdsaKeyPair();
@@ -380,7 +383,9 @@ async function handleQrEnrollment(qrRawString) {
 
     // 4. POST to /api/enroll/complete
     showToast('Registering device key with server...', 'info');
-    const enrollRes = await fetch(`${serverUrl}/api/enroll/complete`, {
+    const enrollRes = await fetch(apiBaseUrl
+      ? `${apiBaseUrl}/end-users/enrollments/complete`
+      : `${serverUrl}/api/enroll/complete`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -388,13 +393,15 @@ async function handleQrEnrollment(qrRawString) {
         push_subscription: pushSubscription,
         public_key: keyRecord.jwk,
         device_name: `${navigator.platform || 'Device'} (${navigator.userAgent.slice(0, 30)}...)`,
+        ...(apiBaseUrl ? { totp_code: await generateTotp(secret) } : {}),
       }),
     });
 
     const enrollData = await enrollRes.json();
     if (!enrollRes.ok) {
-      throw new Error(enrollData.error || 'Server rejected enrollment.');
+      throw new Error(enrollData.message || enrollData.error || 'Server rejected enrollment.');
     }
+    const enrollResult = enrollData.data || enrollData;
 
     // 5. Save account in IndexedDB
     const accountRecord = {
@@ -404,7 +411,7 @@ async function handleQrEnrollment(qrRawString) {
       issuer: issuer || 'MyApp',
       encryptedSecret: encrypted.ciphertextB64,
       iv: encrypted.ivB64,
-      deviceId: enrollData.deviceId,
+      deviceId: enrollResult.deviceId,
       type: 'authguard_push',
       createdAt: Date.now(),
     };
