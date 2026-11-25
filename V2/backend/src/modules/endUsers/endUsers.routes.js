@@ -9,7 +9,8 @@ import { limitEndUserTotpAttempts } from './endUserTotpRateLimit.js';
 import { endUsersController } from './endUsers.controller.js';
 
 const router = Router();
-const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+const wrap = (fn) => (req, res, next) =>
+  Promise.resolve(fn(req, res, next)).catch(next);
 
 router.use((_req, res, next) => {
   res.set('Cache-Control', 'no-store');
@@ -19,7 +20,7 @@ router.use((_req, res, next) => {
 router.post(
   '/enrollments/complete',
   limitEndUserTotpAttempts,
-  wrap(endUsersController.completePwa)
+  wrap(endUsersController.completePwa),
 );
 router.get('/enrollments/vapid-public-key', wrap(endUsersController.vapidKey));
 
@@ -33,10 +34,13 @@ router.post('/:userId/enrollments', wrap(endUsersController.enroll));
 router.post(
   '/:userId/enrollments/verify',
   limitEndUserTotpAttempts,
-  wrap(endUsersController.verifyEnrollment)
+  wrap(endUsersController.verifyEnrollment),
 );
 router.get('/:userId/devices', wrap(endUsersController.devices));
-router.delete('/:userId/devices/:deviceId', wrap(endUsersController.revokeDevice));
+router.delete(
+  '/:userId/devices/:deviceId',
+  wrap(endUsersController.revokeDevice),
+);
 
 export const endUserIntegrationRouter = Router();
 
@@ -46,20 +50,23 @@ endUserIntegrationRouter.use((_req, res, next) => {
 });
 endUserIntegrationRouter.use(requireTenantApiKey);
 
-endUserIntegrationRouter.post('/users', wrap(endUsersController.integrationCreate));
+endUserIntegrationRouter.post(
+  '/users',
+  wrap(endUsersController.integrationCreate),
+);
 endUserIntegrationRouter.post(
   '/users/:userId/enrollments',
-  wrap(endUsersController.integrationEnroll)
+  wrap(endUsersController.integrationEnroll),
 );
 endUserIntegrationRouter.post(
   '/users/:userId/enrollments/verify',
   limitEndUserTotpAttempts,
-  wrap(endUsersController.integrationVerifyEnrollment)
+  wrap(endUsersController.integrationVerifyEnrollment),
 );
 endUserIntegrationRouter.post(
   '/users/:userId/totp/verify',
   limitEndUserTotpAttempts,
-  wrap(endUsersController.integrationVerify)
+  wrap(endUsersController.integrationVerify),
 );
 
 export default router;

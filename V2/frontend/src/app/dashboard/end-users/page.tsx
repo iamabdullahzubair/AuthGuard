@@ -1,17 +1,17 @@
-import type { Metadata } from "next";
-import { redirect } from "next/navigation";
-import { EndUsersClient } from "@/components/end-users/EndUsersClient";
-import { getServerProfile, serverApi } from "@/lib/server-api";
+import type { Metadata } from 'next';
+import { redirect } from 'next/navigation';
+import { EndUsersClient } from '@/components/end-users/EndUsersClient';
+import { getServerProfile, serverApi } from '@/lib/server-api';
 
 export const metadata: Metadata = {
-  title: "End users",
+  title: 'End users',
 };
 
 type EndUser = {
   id: string;
   email: string;
   externalId: string | null;
-  status: "active" | "disabled";
+  status: 'active' | 'disabled';
   twoFactorEnabled: boolean;
   activeDevices?: number;
   createdAt: string;
@@ -30,12 +30,12 @@ type Result = {
 
 export default async function EndUsersPage() {
   const profile = await getServerProfile();
-  if (!profile) redirect("/login");
-  if (profile.member.isSuperAdmin || profile.member.role !== "owner") {
-    redirect("/dashboard");
+  if (!profile) redirect('/login');
+  if (profile.member.isSuperAdmin || profile.member.role !== 'owner') {
+    redirect('/dashboard');
   }
 
-  const result = await serverApi<Result>("end-users?limit=50");
+  const result = await serverApi<Result>('end-users?limit=50');
 
   return (
     <EndUsersClient
@@ -50,8 +50,8 @@ export default async function EndUsersPage() {
       }
       initialError={
         result
-          ? ""
-          : "Could not load end users. Check the V2 API connection and reload."
+          ? ''
+          : 'Could not load end users. Check the V2 API connection and reload.'
       }
     />
   );

@@ -55,7 +55,7 @@ function encrypt(secret) {
     throw new EndUserError(
       503,
       'End-user enrollment is not configured: set V2_ENCRYPTION_KEY',
-      'ENCRYPTION_NOT_CONFIGURED'
+      'ENCRYPTION_NOT_CONFIGURED',
     );
   }
 
@@ -63,9 +63,12 @@ function encrypt(secret) {
   const cipher = crypto.createCipheriv(
     'aes-256-gcm',
     Buffer.from(env.V2_ENCRYPTION_KEY, 'hex'),
-    iv
+    iv,
   );
-  const ciphertext = Buffer.concat([cipher.update(secret, 'utf8'), cipher.final()]);
+  const ciphertext = Buffer.concat([
+    cipher.update(secret, 'utf8'),
+    cipher.final(),
+  ]);
 
   return {
     ciphertext: ciphertext.toString('base64'),
@@ -78,7 +81,7 @@ function decrypt(row) {
   const decipher = crypto.createDecipheriv(
     'aes-256-gcm',
     Buffer.from(env.V2_ENCRYPTION_KEY, 'hex'),
-    Buffer.from(row.iv, 'base64')
+    Buffer.from(row.iv, 'base64'),
   );
   decipher.setAuthTag(Buffer.from(row.tag, 'base64'));
   return Buffer.concat([
@@ -92,7 +95,10 @@ function totp(secret, counter) {
   msg.writeBigUInt64BE(BigInt(counter));
   const h = crypto.createHmac('sha1', fromBase32(secret)).update(msg).digest();
   const offset = h[h.length - 1] & 15;
-  return String((h.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, '0');
+  return String((h.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(
+    6,
+    '0',
+  );
 }
 
 function matchTotp(secret, code, now = Date.now(), lastCounter = null) {
@@ -102,7 +108,10 @@ function matchTotp(secret, code, now = Date.now(), lastCounter = null) {
   for (const counter of [current - 1, current, current + 1]) {
     if (
       counter > Number(lastCounter ?? -1) &&
-      crypto.timingSafeEqual(Buffer.from(totp(secret, counter)), Buffer.from(code))
+      crypto.timingSafeEqual(
+        Buffer.from(totp(secret, counter)),
+        Buffer.from(code),
+      )
     ) {
       return counter;
     }
@@ -162,7 +171,7 @@ export async function createUser({ tenantId, email, externalId, req }) {
       throw new EndUserError(
         409,
         'A user with this email or external ID already exists in this tenant',
-        'END_USER_EXISTS'
+        'END_USER_EXISTS',
       );
     }
     throw error;
@@ -196,7 +205,7 @@ export async function onboardViaApi({ tenantId, email, externalId, req }) {
       throw new EndUserError(
         409,
         'This external ID is already linked to another user',
-        'END_USER_EXISTS'
+        'END_USER_EXISTS',
       );
     }
     throw error;
@@ -206,18 +215,22 @@ export async function onboardViaApi({ tenantId, email, externalId, req }) {
     throw new EndUserError(
       409,
       'This user was concurrently removed; retry onboarding',
-      'END_USER_CONFLICT'
+      'END_USER_CONFLICT',
     );
   }
   if (!user.inserted) {
     throw new EndUserError(
       409,
       'This user already exists. Use the existing user ID to start or rotate enrollment.',
-      'END_USER_EXISTS'
+      'END_USER_EXISTS',
     );
   }
   if (user.status !== 'active') {
-    throw new EndUserError(409, 'This end user is disabled', 'END_USER_DISABLED');
+    throw new EndUserError(
+      409,
+      'This end user is disabled',
+      'END_USER_DISABLED',
+    );
   }
 
   await auditRequest(req, {
@@ -242,19 +255,25 @@ export async function onboardViaApi({ tenantId, email, externalId, req }) {
   return { user: cleanUser(user), enrollment };
 }
 
-export async function beginEnrollment({ tenantId, userId, mode, memberId, req }) {
+export async function beginEnrollment({
+  tenantId,
+  userId,
+  mode,
+  memberId,
+  req,
+}) {
   if (mode === 'authguard_pwa' && !env.V2_PUBLIC_API_BASE_URL) {
     throw new EndUserError(
       503,
       'Set V2_PUBLIC_API_BASE_URL before starting PWA pairing',
-      'PWA_URL_NOT_CONFIGURED'
+      'PWA_URL_NOT_CONFIGURED',
     );
   }
   if (mode === 'authguard_pwa' && !env.V2_VAPID_PUBLIC_KEY) {
     throw new EndUserError(
       503,
       'Set V2_VAPID_PUBLIC_KEY before starting PWA pairing',
-      'PUSH_NOT_CONFIGURED'
+      'PUSH_NOT_CONFIGURED',
     );
   }
 
@@ -263,7 +282,11 @@ export async function beginEnrollment({ tenantId, userId, mode, memberId, req })
     throw new EndUserError(404, 'End user not found', 'END_USER_NOT_FOUND');
   }
   if (user.status !== 'active') {
-    throw new EndUserError(409, 'Enable this user before enrolling a factor', 'END_USER_DISABLED');
+    throw new EndUserError(
+      409,
+      'Enable this user before enrolling a factor',
+      'END_USER_DISABLED',
+    );
   }
 
   const active =
@@ -347,13 +370,25 @@ export async function beginEnrollment({ tenantId, userId, mode, memberId, req })
   return data;
 }
 
-async function validateAndActivate({ tenantId, userId, enrollment, code, device, req }) {
+async function validateAndActivate({
+  tenantId,
+  userId,
+  enrollment,
+  code,
+  device,
+  req,
+}) {
   if (enrollment.user_status === 'disabled') {
     throw new EndUserError(403, 'End user is disabled', 'END_USER_DISABLED');
   }
 
   const secret = decrypt(enrollment);
-  const counter = matchTotp(secret, code, Date.now(), enrollment.last_verified_counter);
+  const counter = matchTotp(
+    secret,
+    code,
+    Date.now(),
+    enrollment.last_verified_counter,
+  );
 
   if (counter === null) {
     const attempts = await repo.incrementEnrollmentAttempt(enrollment.id);
@@ -371,7 +406,7 @@ async function validateAndActivate({ tenantId, userId, enrollment, code, device,
       attempts >= 10
         ? 'Enrollment expired after too many invalid codes'
         : 'Invalid or expired authenticator code',
-      attempts >= 10 ? 'ENROLLMENT_ATTEMPTS_EXCEEDED' : 'INVALID_TOTP'
+      attempts >= 10 ? 'ENROLLMENT_ATTEMPTS_EXCEEDED' : 'INVALID_TOTP',
     );
   }
 
@@ -382,10 +417,18 @@ async function validateAndActivate({ tenantId, userId, enrollment, code, device,
   });
 
   if (completed === 'inactive') {
-    throw new EndUserError(403, 'End user or tenant is disabled', 'END_USER_DISABLED');
+    throw new EndUserError(
+      403,
+      'End user or tenant is disabled',
+      'END_USER_DISABLED',
+    );
   }
   if (!completed) {
-    throw new EndUserError(410, 'Enrollment expired or already used', 'ENROLLMENT_EXPIRED');
+    throw new EndUserError(
+      410,
+      'Enrollment expired or already used',
+      'ENROLLMENT_EXPIRED',
+    );
   }
 
   if (req?.totpRateLimitKey) {
@@ -400,10 +443,20 @@ async function validateAndActivate({ tenantId, userId, enrollment, code, device,
   };
 }
 
-export async function verifyEnrollment({ tenantId, userId, enrollmentId, code, req }) {
+export async function verifyEnrollment({
+  tenantId,
+  userId,
+  enrollmentId,
+  code,
+  req,
+}) {
   const enrollment = await repo.getEnrollment(tenantId, userId, enrollmentId);
   if (!enrollment) {
-    throw new EndUserError(410, 'Enrollment expired or no longer active', 'ENROLLMENT_EXPIRED');
+    throw new EndUserError(
+      410,
+      'Enrollment expired or no longer active',
+      'ENROLLMENT_EXPIRED',
+    );
   }
 
   const result = await validateAndActivate({
@@ -438,7 +491,11 @@ export async function completePwaEnrollment({
   const hash = crypto.createHash('sha256').update(token).digest('hex');
   const enrollment = await repo.findEnrollmentByToken(hash);
   if (!enrollment) {
-    throw new EndUserError(410, 'Enrollment QR expired or already used', 'ENROLLMENT_EXPIRED');
+    throw new EndUserError(
+      410,
+      'Enrollment QR expired or already used',
+      'ENROLLMENT_EXPIRED',
+    );
   }
 
   const result = await validateAndActivate({
@@ -464,7 +521,11 @@ export async function completePwaEnrollment({
 export async function verifyTotp({ tenantId, userId, code, req }) {
   const record = await repo.findActiveTotp(tenantId, userId);
   if (!record || !record.two_factor_enabled) {
-    throw new EndUserError(404, 'Active authenticator not found', 'TOTP_NOT_ENROLLED');
+    throw new EndUserError(
+      404,
+      'Active authenticator not found',
+      'TOTP_NOT_ENROLLED',
+    );
   }
   if (record.status !== 'active') {
     throw new EndUserError(403, 'End user is disabled', 'END_USER_DISABLED');
@@ -475,7 +536,12 @@ export async function verifyTotp({ tenantId, userId, code, req }) {
     iv: record.iv,
     tag: record.tag,
   });
-  const counter = matchTotp(secret, code, Date.now(), record.last_verified_counter);
+  const counter = matchTotp(
+    secret,
+    code,
+    Date.now(),
+    record.last_verified_counter,
+  );
 
   if (counter === null) {
     if (req) {

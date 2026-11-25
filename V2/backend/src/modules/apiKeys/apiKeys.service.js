@@ -10,7 +10,12 @@ export class ApiKeyError extends Error {
   }
 }
 
-export async function createApiKey({ tenantId, name, environment = 'live', req }) {
+export async function createApiKey({
+  tenantId,
+  name,
+  environment = 'live',
+  req,
+}) {
   const secret = `agv2_${environment}_${crypto.randomBytes(32).toString('base64url')}`;
   const prefix = secret.slice(0, 16);
   const key = await repo.insertApiKey({

@@ -82,7 +82,9 @@ export function EndUsersClient({
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<EndUser | null>(null);
-  const [mode, setMode] = useState<'authenticator' | 'authguard_pwa'>('authenticator');
+  const [mode, setMode] = useState<'authenticator' | 'authguard_pwa'>(
+    'authenticator',
+  );
   const [enrollment, setEnrollment] = useState<Enrollment | null>(null);
   const [code, setCode] = useState('');
   const [devices, setDevices] = useState<Device[]>([]);
@@ -91,7 +93,7 @@ export function EndUsersClient({
 
   const refreshDevices = async (userId: string) => {
     const result = await apiRequest<{ devices: Device[] }>(
-      `end-users/${encodeURIComponent(userId)}/devices`
+      `end-users/${encodeURIComponent(userId)}/devices`,
     );
     setDevices(result.devices);
     return result.devices;
@@ -112,11 +114,13 @@ export function EndUsersClient({
 
         const current = page.users.find((user) => user.id === selected.id);
         if (current?.twoFactorEnabled && (current.activeDevices || 0) > 0) {
-          setUsers((existing) => existing.map((user) => (user.id === current.id ? current : user)));
+          setUsers((existing) =>
+            existing.map((user) => (user.id === current.id ? current : user)),
+          );
           setSelected(current);
 
           const deviceResult = await apiRequest<{ devices: Device[] }>(
-            `end-users/${encodeURIComponent(current.id)}/devices`
+            `end-users/${encodeURIComponent(current.id)}/devices`,
           );
           setDevices(deviceResult.devices);
           setEnrollment(null);
@@ -153,7 +157,8 @@ export function EndUsersClient({
     } catch (error) {
       setNotice({
         kind: 'error',
-        text: error instanceof Error ? error.message : 'Could not load end users.',
+        text:
+          error instanceof Error ? error.message : 'Could not load end users.',
       });
     } finally {
       setBusy(false);
@@ -186,7 +191,8 @@ export function EndUsersClient({
     } catch (error) {
       setNotice({
         kind: 'error',
-        text: error instanceof Error ? error.message : 'Could not create end user.',
+        text:
+          error instanceof Error ? error.message : 'Could not create end user.',
       });
     } finally {
       setBusy(false);
@@ -218,13 +224,16 @@ export function EndUsersClient({
         {
           method: 'POST',
           body: JSON.stringify({ mode }),
-        }
+        },
       );
       setEnrollment(data);
     } catch (error) {
       setNotice({
         kind: 'error',
-        text: error instanceof Error ? error.message : 'Could not start enrollment.',
+        text:
+          error instanceof Error
+            ? error.message
+            : 'Could not start enrollment.',
       });
     } finally {
       setBusy(false);
@@ -237,16 +246,21 @@ export function EndUsersClient({
     setBusy(true);
 
     try {
-      await apiRequest(`end-users/${encodeURIComponent(selected.id)}/enrollments/verify`, {
-        method: 'POST',
-        body: JSON.stringify({
-          enrollmentId: enrollment.enrollmentId,
-          code: code.replace(/\s/g, ''),
-        }),
-      });
+      await apiRequest(
+        `end-users/${encodeURIComponent(selected.id)}/enrollments/verify`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            enrollmentId: enrollment.enrollmentId,
+            code: code.replace(/\s/g, ''),
+          }),
+        },
+      );
       const updated = { ...selected, twoFactorEnabled: true };
       setSelected(updated);
-      setUsers((current) => current.map((user) => (user.id === updated.id ? updated : user)));
+      setUsers((current) =>
+        current.map((user) => (user.id === updated.id ? updated : user)),
+      );
       setEnrollment(null);
       setCode('');
       setNotice({
@@ -256,7 +270,8 @@ export function EndUsersClient({
     } catch (error) {
       setNotice({
         kind: 'error',
-        text: error instanceof Error ? error.message : 'Code verification failed.',
+        text:
+          error instanceof Error ? error.message : 'Code verification failed.',
       });
     } finally {
       setBusy(false);
@@ -271,7 +286,7 @@ export function EndUsersClient({
         {
           method: 'PATCH',
           body: JSON.stringify({ status }),
-        }
+        },
       );
       setUsers((current) =>
         current.map((item) =>
@@ -281,8 +296,8 @@ export function EndUsersClient({
                 ...result.user,
                 activeDevices: status === 'disabled' ? 0 : item.activeDevices,
               }
-            : item
-        )
+            : item,
+        ),
       );
       if (selected?.id === user.id) {
         setSelected({ ...selected, ...result.user });
@@ -311,7 +326,9 @@ export function EndUsersClient({
       }
       const nextTotal = Math.max(0, total - 1);
       const nextOffset =
-        offset > 0 && offset >= nextTotal ? Math.max(0, offset - PAGE_SIZE) : offset;
+        offset > 0 && offset >= nextTotal
+          ? Math.max(0, offset - PAGE_SIZE)
+          : offset;
       await loadPage(nextOffset);
       setTotal(nextTotal);
     } catch (error) {
@@ -331,7 +348,7 @@ export function EndUsersClient({
     try {
       await apiRequest(
         `end-users/${encodeURIComponent(selected.id)}/devices/${encodeURIComponent(deviceTarget.id)}`,
-        { method: 'DELETE' }
+        { method: 'DELETE' },
       );
       setDeviceTarget(null);
       await refreshDevices(selected.id);
@@ -342,13 +359,14 @@ export function EndUsersClient({
                 ...user,
                 activeDevices: Math.max(0, (user.activeDevices || 0) - 1),
               }
-            : user
-        )
+            : user,
+        ),
       );
     } catch (error) {
       setNotice({
         kind: 'error',
-        text: error instanceof Error ? error.message : 'Could not revoke device.',
+        text:
+          error instanceof Error ? error.message : 'Could not revoke device.',
       });
     } finally {
       setBusy(false);
@@ -364,12 +382,18 @@ export function EndUsersClient({
           <div className="mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.14em] text-[#438267]">
             <UserRoundSearch size={14} /> Identity management
           </div>
-          <h1 className="text-[27px] font-semibold tracking-[-.05em] text-[#1d3027]">End users</h1>
+          <h1 className="text-[27px] font-semibold tracking-[-.05em] text-[#1d3027]">
+            End users
+          </h1>
           <p className="mt-1.5 text-[12px] text-[#849088]">
-            Manage your application users, TOTP enrollment and paired AuthGuard devices.
+            Manage your application users, TOTP enrollment and paired AuthGuard
+            devices.
           </p>
         </div>
-        <button onClick={() => setCreating(true)} className="btn-primary h-10 px-4 text-[11px]">
+        <button
+          onClick={() => setCreating(true)}
+          className="btn-primary h-10 px-4 text-[11px]"
+        >
           <Plus size={15} /> Add end user
         </button>
       </header>
@@ -399,7 +423,10 @@ export function EndUsersClient({
         />
         <Metric
           title="PWA devices on this page"
-          value={users.reduce((sum, user) => sum + (user.activeDevices || 0), 0)}
+          value={users.reduce(
+            (sum, user) => sum + (user.activeDevices || 0),
+            0,
+          )}
         />
       </section>
 
@@ -435,7 +462,10 @@ export function EndUsersClient({
                 onChange={(event) => setQuery(event.target.value)}
               />
             </div>
-            <button className="btn-secondary h-9 px-3 text-[10px]" disabled={busy}>
+            <button
+              className="btn-secondary h-9 px-3 text-[10px]"
+              disabled={busy}
+            >
               Search
             </button>
           </form>
@@ -469,7 +499,9 @@ export function EndUsersClient({
                 {shown.map((user) => (
                   <tr key={user.id} className="hover:bg-[#fbfdfb]">
                     <td className="px-5 py-3.5">
-                      <div className="text-[11px] font-semibold text-[#34443b]">{user.email}</div>
+                      <div className="text-[11px] font-semibold text-[#34443b]">
+                        {user.email}
+                      </div>
                       <div className="mt-1 text-[9px] text-[#9ba69f]">
                         {user.externalId
                           ? `External ID · ${user.externalId}`
@@ -571,7 +603,8 @@ export function EndUsersClient({
             </div>
             <div>
               <label className="label" htmlFor="external-id">
-                External user ID <span className="font-normal text-[#9aa59e]">(optional)</span>
+                External user ID{' '}
+                <span className="font-normal text-[#9aa59e]">(optional)</span>
               </label>
               <input
                 className="field text-[12px]"
@@ -589,7 +622,10 @@ export function EndUsersClient({
               >
                 Cancel
               </button>
-              <button className="btn-primary h-9 px-4 text-[11px]" disabled={busy}>
+              <button
+                className="btn-primary h-9 px-4 text-[11px]"
+                disabled={busy}
+              >
                 {busy ? 'Creating…' : 'Create user'}
               </button>
             </div>
@@ -617,9 +653,12 @@ export function EndUsersClient({
                 <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#e9f6ed] text-[#347555]">
                   <KeyRound size={18} />
                 </span>
-                <h2 className="mt-4 text-[18px] font-semibold text-[#203229]">{selected.email}</h2>
+                <h2 className="mt-4 text-[18px] font-semibold text-[#203229]">
+                  {selected.email}
+                </h2>
                 <p className="mt-1 text-[11px] text-[#87938b]">
-                  Authenticator status: {selected.twoFactorEnabled ? 'enabled' : 'not enrolled'} ·{' '}
+                  Authenticator status:{' '}
+                  {selected.twoFactorEnabled ? 'enabled' : 'not enrolled'} ·{' '}
                   {devices.length} active device
                   {devices.length === 1 ? '' : 's'}
                 </p>
@@ -639,9 +678,13 @@ export function EndUsersClient({
             <div className="mt-5 rounded-xl border border-[#edf1ee] p-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <div className="text-[10px] font-semibold text-[#42544a]">TOTP factor</div>
+                  <div className="text-[10px] font-semibold text-[#42544a]">
+                    TOTP factor
+                  </div>
                   <div className="mt-1 text-[9px] text-[#8b9890]">
-                    {selected.twoFactorEnabled ? 'Active and verified' : 'Setup required'}
+                    {selected.twoFactorEnabled
+                      ? 'Active and verified'
+                      : 'Setup required'}
                   </div>
                 </div>
                 <span
@@ -658,20 +701,29 @@ export function EndUsersClient({
               {!enrollment && (
                 <div className="mt-4 space-y-3">
                   <label className="label" htmlFor="enrollment-mode">
-                    {selected.twoFactorEnabled ? 'Add or rotate a factor' : 'QR setup method'}
+                    {selected.twoFactorEnabled
+                      ? 'Add or rotate a factor'
+                      : 'QR setup method'}
                   </label>
                   <select
                     id="enrollment-mode"
                     value={mode}
-                    onChange={(event) => setMode(event.target.value as typeof mode)}
+                    onChange={(event) =>
+                      setMode(event.target.value as typeof mode)
+                    }
                     className="field h-10 text-[12px]"
                   >
-                    <option value="authenticator">Standard authenticator app</option>
-                    <option value="authguard_pwa">AuthGuard PWA device pairing</option>
+                    <option value="authenticator">
+                      Standard authenticator app
+                    </option>
+                    <option value="authguard_pwa">
+                      AuthGuard PWA device pairing
+                    </option>
                   </select>
                   <p className="text-[10px] leading-5 text-[#87938b]">
-                    Pairing another PWA reuses the active TOTP secret, so existing devices keep
-                    working. Standard authenticator setup rotates the secret after proof.
+                    Pairing another PWA reuses the active TOTP secret, so
+                    existing devices keep working. Standard authenticator setup
+                    rotates the secret after proof.
                   </p>
                   <div className="flex justify-end border-t border-[#edf1ee] pt-3">
                     <button
@@ -689,7 +741,8 @@ export function EndUsersClient({
               {enrollment && (
                 <div className="mt-4">
                   <div className="rounded-xl border border-[#f0e5c6] bg-[#fffbf1] p-3 text-[10px] leading-5 text-[#795c21]">
-                    This QR expires at <ClientDateTime value={enrollment.expiresAt} /> and contains
+                    This QR expires at{' '}
+                    <ClientDateTime value={enrollment.expiresAt} /> and contains
                     the TOTP setup secret.
                   </div>
 
@@ -732,7 +785,9 @@ export function EndUsersClient({
                         {enrollment.secret}
                       </code>
                       <button
-                        onClick={() => navigator.clipboard.writeText(enrollment.secret)}
+                        onClick={() =>
+                          navigator.clipboard.writeText(enrollment.secret)
+                        }
                         aria-label="Copy setup key"
                         className="rounded-lg p-2 text-[#668273] hover:bg-white"
                       >
@@ -756,14 +811,20 @@ export function EndUsersClient({
                           className="field text-center font-mono text-[16px] tracking-[.25em]"
                           value={code}
                           onChange={(event) =>
-                            setCode(event.target.value.replace(/[^0-9 ]/g, '').slice(0, 7))
+                            setCode(
+                              event.target.value
+                                .replace(/[^0-9 ]/g, '')
+                                .slice(0, 7),
+                            )
                           }
                           placeholder="000 000"
                           required
                         />
                         <button
                           className="btn-primary h-10 shrink-0 px-4 text-[11px]"
-                          disabled={busy || code.replace(/\s/g, '').length !== 6}
+                          disabled={
+                            busy || code.replace(/\s/g, '').length !== 6
+                          }
                         >
                           <Check size={14} />
                           {busy ? 'Verifying…' : 'Verify & activate'}
@@ -772,8 +833,8 @@ export function EndUsersClient({
                     </form>
                   ) : (
                     <div className="mt-4 rounded-xl bg-[#f0faf3] px-3 py-2.5 text-[10px] text-[#286344]">
-                      Waiting for the AuthGuard PWA to prove the current code and complete device
-                      pairing…
+                      Waiting for the AuthGuard PWA to prove the current code
+                      and complete device pairing…
                     </div>
                   )}
                 </div>
@@ -785,7 +846,9 @@ export function EndUsersClient({
                 <h3 className="text-[11px] font-semibold text-[#405247]">
                   Paired AuthGuard devices
                 </h3>
-                <span className="text-[9px] text-[#8b9890]">{devices.length} active</span>
+                <span className="text-[9px] text-[#8b9890]">
+                  {devices.length} active
+                </span>
               </div>
 
               {devices.length === 0 ? (
@@ -795,7 +858,10 @@ export function EndUsersClient({
               ) : (
                 <div className="divide-y divide-[#edf1ee] rounded-xl border border-[#edf1ee]">
                   {devices.map((device) => (
-                    <div key={device.id} className="flex items-center gap-3 px-3 py-2.5">
+                    <div
+                      key={device.id}
+                      className="flex items-center gap-3 px-3 py-2.5"
+                    >
                       <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#edf6f0] text-[#438267]">
                         <Smartphone size={14} />
                       </span>
@@ -850,8 +916,12 @@ export function EndUsersClient({
 function Metric({ title, value }: { title: string; value: number }) {
   return (
     <div className="card px-4 py-4">
-      <div className="text-[9px] font-bold uppercase tracking-[.12em] text-[#9aa59e]">{title}</div>
-      <div className="mt-1 text-[20px] font-semibold tracking-[-.04em] text-[#263930]">{value}</div>
+      <div className="text-[9px] font-bold uppercase tracking-[.12em] text-[#9aa59e]">
+        {title}
+      </div>
+      <div className="mt-1 text-[20px] font-semibold tracking-[-.04em] text-[#263930]">
+        {value}
+      </div>
     </div>
   );
 }
@@ -913,7 +983,10 @@ function Confirm({
         <h2 className="text-[17px] font-semibold text-[#24352c]">{title}</h2>
         <p className="mt-2 text-[11px] leading-5 text-[#79867e]">{text}</p>
         <div className="mt-6 flex justify-end gap-2">
-          <button className="btn-secondary h-9 px-4 text-[11px]" onClick={close}>
+          <button
+            className="btn-secondary h-9 px-4 text-[11px]"
+            onClick={close}
+          >
             Cancel
           </button>
           <button

@@ -1,8 +1,8 @@
-"use client";
+'use client';
 
-import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useState } from "react";
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { useState } from 'react';
 import {
   Activity,
   KeyRound,
@@ -13,20 +13,20 @@ import {
   UserRoundSearch,
   Code2,
   X,
-} from "lucide-react";
-import { AccountActions } from "./AccountActions";
+} from 'lucide-react';
+import { AccountActions } from './AccountActions';
 
 const items = [
-  { href: "/dashboard", label: "Overview", icon: LayoutDashboard, exact: true },
-  { href: "/dashboard/team", label: "Team members", icon: UsersRound },
-  { href: "/dashboard/end-users", label: "End users", icon: UserRoundSearch },
-  { href: "/dashboard/api-keys", label: "API keys", icon: Code2 },
+  { href: '/dashboard', label: 'Overview', icon: LayoutDashboard, exact: true },
+  { href: '/dashboard/team', label: 'Team members', icon: UsersRound },
+  { href: '/dashboard/end-users', label: 'End users', icon: UserRoundSearch },
+  { href: '/dashboard/api-keys', label: 'API keys', icon: Code2 },
   {
-    href: "/dashboard/activity",
-    label: "Activity & audit logs",
+    href: '/dashboard/activity',
+    label: 'Activity & audit logs',
     icon: Activity,
   },
-  { href: "/dashboard/security", label: "Security & sessions", icon: KeyRound },
+  { href: '/dashboard/security', label: 'Security & sessions', icon: KeyRound },
 ];
 
 export function Navigation({
@@ -43,10 +43,10 @@ export function Navigation({
     : items.filter(
         (item) =>
           ![
-            "/dashboard/team",
-            "/dashboard/activity",
-            "/dashboard/end-users",
-            "/dashboard/api-keys",
+            '/dashboard/team',
+            '/dashboard/activity',
+            '/dashboard/end-users',
+            '/dashboard/api-keys',
           ].includes(item.href),
       );
 
@@ -60,14 +60,14 @@ export function Navigation({
         key={item.href}
         href={item.href}
         onClick={() => setOpen(false)}
-        className={`group flex items-center gap-3 rounded-xl px-3 py-2.5 text-[12px] font-medium transition ${active ? "bg-[#214a3d] text-white shadow-sm" : "text-[#afc5b9] hover:bg-white/[.06] hover:text-white"}`}
+        className={`group flex items-center gap-3 rounded-xl px-3 py-2.5 text-[12px] font-medium transition ${active ? 'bg-[#214a3d] text-white shadow-sm' : 'text-[#afc5b9] hover:bg-white/[.06] hover:text-white'}`}
       >
         <Icon
           size={16}
           className={
             active
-              ? "text-[#a8edbf]"
-              : "text-[#89a899] group-hover:text-[#c8f0d5]"
+              ? 'text-[#a8edbf]'
+              : 'text-[#89a899] group-hover:text-[#c8f0d5]'
           }
         />
         {item.label}
@@ -95,7 +95,7 @@ export function Navigation({
         />
       )}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-[258px] flex-col bg-[#142f27] px-4 pb-4 pt-5 text-white transition-transform duration-200 lg:sticky lg:top-0 lg:z-auto lg:h-screen lg:translate-x-0 ${open ? "translate-x-0" : "-translate-x-full"}`}
+        className={`fixed inset-y-0 left-0 z-50 flex w-[258px] flex-col bg-[#142f27] px-4 pb-4 pt-5 text-white transition-transform duration-200 lg:sticky lg:top-0 lg:z-auto lg:h-screen lg:translate-x-0 ${open ? 'translate-x-0' : '-translate-x-full'}`}
       >
         <div className="flex h-12 items-center justify-between px-1">
           <Link href="/dashboard" className="flex items-center gap-3">
