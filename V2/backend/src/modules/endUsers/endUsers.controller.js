@@ -16,10 +16,7 @@ const email = z.string().trim().email().max(254);
 function parse(schema, value) {
   const result = schema.safeParse(value);
   if (!result.success) {
-    throw new EndUserRequestError(
-      400,
-      result.error.issues[0]?.message || 'Invalid request',
-    );
+    throw new EndUserRequestError(400, result.error.issues[0]?.message || 'Invalid request');
   }
   return result.data;
 }
@@ -68,12 +65,9 @@ export const endUsersController = {
         limit: z.coerce.number().int().min(1).max(100).default(25),
         offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
       }),
-      req.query,
+      req.query
     );
-    return APIResponse.success(
-      res,
-      await service.listUsers(req.tenant.id, query),
-    );
+    return APIResponse.success(res, await service.listUsers(req.tenant.id, query));
   },
 
   async create(req, res) {
@@ -81,15 +75,12 @@ export const endUsersController = {
     return APIResponse.success(
       res,
       await service.createUser({ tenantId: req.tenant.id, ...input, req }),
-      { statusCode: 201, message: 'End user created' },
+      { statusCode: 201, message: 'End user created' }
     );
   },
 
   async status(req, res) {
-    const { status } = parse(
-      z.object({ status: z.enum(['active', 'disabled']) }),
-      req.body,
-    );
+    const { status } = parse(z.object({ status: z.enum(['active', 'disabled']) }), req.body);
     return APIResponse.success(
       res,
       await service.changeUserStatus({
@@ -97,7 +88,7 @@ export const endUsersController = {
         userId: req.params.userId,
         status,
         req,
-      }),
+      })
     );
   },
 
@@ -109,7 +100,7 @@ export const endUsersController = {
         userId: req.params.userId,
         req,
       }),
-      { message: 'End user removed' },
+      { message: 'End user removed' }
     );
   },
 
@@ -127,7 +118,7 @@ export const endUsersController = {
       {
         statusCode: 201,
         message: 'Enrollment started. This QR and secret are shown only once.',
-      },
+      }
     );
   },
 
@@ -137,7 +128,7 @@ export const endUsersController = {
         enrollmentId: z.string().uuid(),
         code: z.string().regex(/^\d{6}$/),
       }),
-      req.body,
+      req.body
     );
     return APIResponse.success(
       res,
@@ -147,7 +138,7 @@ export const endUsersController = {
         enrollmentId,
         code,
         req,
-      }),
+      })
     );
   },
 
@@ -157,7 +148,7 @@ export const endUsersController = {
       await service.getDevices({
         tenantId: req.tenant.id,
         userId: req.params.userId,
-      }),
+      })
     );
   },
 
@@ -169,7 +160,7 @@ export const endUsersController = {
         userId: req.params.userId,
         deviceId: req.params.deviceId,
         req,
-      }),
+      })
     );
   },
 
@@ -178,7 +169,7 @@ export const endUsersController = {
     return APIResponse.success(
       res,
       await service.onboardViaApi({ tenantId: req.tenant.id, ...input, req }),
-      { statusCode: 201, message: 'End user and TOTP enrollment created' },
+      { statusCode: 201, message: 'End user and TOTP enrollment created' }
     );
   },
 
@@ -199,7 +190,7 @@ export const endUsersController = {
         enrollmentId: z.string().uuid(),
         code: z.string().regex(/^\d{6}$/),
       }),
-      req.body,
+      req.body
     );
     return APIResponse.success(
       res,
@@ -209,15 +200,12 @@ export const endUsersController = {
         enrollmentId,
         code,
         req,
-      }),
+      })
     );
   },
 
   async integrationVerify(req, res) {
-    const { code } = parse(
-      z.object({ code: z.string().regex(/^\d{6}$/) }),
-      req.body,
-    );
+    const { code } = parse(z.object({ code: z.string().regex(/^\d{6}$/) }), req.body);
     return APIResponse.success(
       res,
       await service.verifyTotp({
@@ -225,7 +213,7 @@ export const endUsersController = {
         userId: req.params.userId,
         code,
         req,
-      }),
+      })
     );
   },
 
@@ -240,7 +228,7 @@ export const endUsersController = {
         deviceName: input.device_name,
         code: input.totp_code,
         req,
-      }),
+      })
     );
   },
 

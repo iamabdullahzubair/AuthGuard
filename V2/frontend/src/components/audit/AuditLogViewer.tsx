@@ -1,6 +1,6 @@
-'use client';
+"use client";
 
-import { FormEvent, useState } from 'react';
+import { FormEvent, useState } from "react";
 import {
   Activity,
   ArrowLeftRight,
@@ -22,9 +22,9 @@ import {
   ShieldCheck,
   UserRoundPlus,
   UserRoundX,
-} from 'lucide-react';
-import { ClientDateTime } from '@/components/ClientDateTime';
-import { apiRequest } from '@/lib/api';
+} from "lucide-react";
+import { ClientDateTime } from "@/components/ClientDateTime";
+import { apiRequest } from "@/lib/api";
 
 const PAGE_SIZE = 25;
 type AuditLog = {
@@ -67,101 +67,101 @@ type Filters = {
 };
 
 const eventOptions = [
-  ['AUTH_LOGIN_SUCCEEDED', 'Sign in succeeded'],
-  ['AUTH_LOGIN_FAILED', 'Sign in failed'],
-  ['AUTH_LOGIN_BLOCKED', 'Sign in blocked'],
-  ['AUTH_LOGOUT', 'Signed out'],
-  ['AUTH_LOGOUT_ALL', 'Signed out all devices'],
-  ['AUTH_PASSWORD_CHANGED', 'Password changed'],
-  ['AUTH_SESSION_REVOKED', 'Session revoked'],
-  ['TENANT_OWNER_REGISTERED', 'Workspace registered'],
-  ['TENANT_MEMBER_CREATED', 'Member added'],
-  ['TENANT_MEMBER_ROLE_CHANGED', 'Member role changed'],
-  ['TENANT_MEMBER_REMOVED', 'Member removed'],
-  ['TENANT_API_KEY_CREATED', 'API key created'],
-  ['TENANT_API_KEY_REVOKED', 'API key revoked'],
-  ['END_USER_CREATED', 'End user added'],
-  ['END_USER_ENABLED', 'End user enabled'],
-  ['END_USER_DISABLED', 'End user disabled'],
-  ['END_USER_REMOVED', 'End user removed'],
-  ['END_USER_ENROLLMENT_STARTED', 'Authenticator setup started'],
-  ['END_USER_TOTP_ENROLLMENT_FAILED', 'Authenticator setup failed'],
-  ['END_USER_TOTP_ENROLLED', 'Authenticator enabled'],
-  ['END_USER_TOTP_VERIFICATION_FAILED', 'Authenticator check failed'],
-  ['END_USER_TOTP_VERIFIED', 'Authenticator check succeeded'],
-  ['END_USER_PWA_DEVICE_PAIRED', 'AuthGuard device paired'],
-  ['END_USER_DEVICE_REVOKED', 'AuthGuard device revoked'],
-  ['SUPER_ADMIN_TENANT_CREATED', 'Tenant onboarded'],
-  ['SUPER_ADMIN_TENANT_UPDATED', 'Tenant settings changed'],
-  ['SUPER_ADMIN_TENANT_OWNER_PASSWORD_RESET', 'Owner password reset'],
-  ['SUPER_ADMIN_IMPERSONATION_STARTED', 'Impersonation started'],
-  ['SUPER_ADMIN_IMPERSONATION_ENDED', 'Impersonation ended'],
+  ["AUTH_LOGIN_SUCCEEDED", "Sign in succeeded"],
+  ["AUTH_LOGIN_FAILED", "Sign in failed"],
+  ["AUTH_LOGIN_BLOCKED", "Sign in blocked"],
+  ["AUTH_LOGOUT", "Signed out"],
+  ["AUTH_LOGOUT_ALL", "Signed out all devices"],
+  ["AUTH_PASSWORD_CHANGED", "Password changed"],
+  ["AUTH_SESSION_REVOKED", "Session revoked"],
+  ["TENANT_OWNER_REGISTERED", "Workspace registered"],
+  ["TENANT_MEMBER_CREATED", "Member added"],
+  ["TENANT_MEMBER_ROLE_CHANGED", "Member role changed"],
+  ["TENANT_MEMBER_REMOVED", "Member removed"],
+  ["TENANT_API_KEY_CREATED", "API key created"],
+  ["TENANT_API_KEY_REVOKED", "API key revoked"],
+  ["END_USER_CREATED", "End user added"],
+  ["END_USER_ENABLED", "End user enabled"],
+  ["END_USER_DISABLED", "End user disabled"],
+  ["END_USER_REMOVED", "End user removed"],
+  ["END_USER_ENROLLMENT_STARTED", "Authenticator setup started"],
+  ["END_USER_TOTP_ENROLLMENT_FAILED", "Authenticator setup failed"],
+  ["END_USER_TOTP_ENROLLED", "Authenticator enabled"],
+  ["END_USER_TOTP_VERIFICATION_FAILED", "Authenticator check failed"],
+  ["END_USER_TOTP_VERIFIED", "Authenticator check succeeded"],
+  ["END_USER_PWA_DEVICE_PAIRED", "AuthGuard device paired"],
+  ["END_USER_DEVICE_REVOKED", "AuthGuard device revoked"],
+  ["SUPER_ADMIN_TENANT_CREATED", "Tenant onboarded"],
+  ["SUPER_ADMIN_TENANT_UPDATED", "Tenant settings changed"],
+  ["SUPER_ADMIN_TENANT_OWNER_PASSWORD_RESET", "Owner password reset"],
+  ["SUPER_ADMIN_IMPERSONATION_STARTED", "Impersonation started"],
+  ["SUPER_ADMIN_IMPERSONATION_ENDED", "Impersonation ended"],
 ] as const;
 
 function labelFor(event: string) {
   return (
     eventOptions.find(([key]) => key === event)?.[1] ||
-    event.toLowerCase().replaceAll('_', ' ')
+    event.toLowerCase().replaceAll("_", " ")
   );
 }
 
 function iconFor(event: string) {
-  if (event.includes('LOGIN_SUCCEEDED')) return LogIn;
-  if (event.includes('LOGIN_FAILED') || event.includes('BLOCKED'))
+  if (event.includes("LOGIN_SUCCEEDED")) return LogIn;
+  if (event.includes("LOGIN_FAILED") || event.includes("BLOCKED"))
     return ShieldAlert;
-  if (event.includes('LOGOUT')) return LogOut;
-  if (event.includes('PASSWORD') || event.includes('SESSION')) return KeyRound;
-  if (event.includes('IMPERSONATION')) return ArrowLeftRight;
-  if (event.includes('API_KEY')) return KeyRound;
-  if (event.includes('END_USER_REMOVED')) return UserRoundX;
-  if (event.includes('END_USER_CREATED')) return UserRoundPlus;
-  if (event.includes('TOTP') || event.includes('PWA_DEVICE'))
+  if (event.includes("LOGOUT")) return LogOut;
+  if (event.includes("PASSWORD") || event.includes("SESSION")) return KeyRound;
+  if (event.includes("IMPERSONATION")) return ArrowLeftRight;
+  if (event.includes("API_KEY")) return KeyRound;
+  if (event.includes("END_USER_REMOVED")) return UserRoundX;
+  if (event.includes("END_USER_CREATED")) return UserRoundPlus;
+  if (event.includes("TOTP") || event.includes("PWA_DEVICE"))
     return ShieldCheck;
-  if (event.includes('MEMBER_CREATED') || event.includes('OWNER_REGISTERED'))
+  if (event.includes("MEMBER_CREATED") || event.includes("OWNER_REGISTERED"))
     return UserRoundPlus;
-  if (event.includes('MEMBER_REMOVED')) return UserRoundX;
-  if (event.includes('TENANT')) return Building2;
+  if (event.includes("MEMBER_REMOVED")) return UserRoundX;
+  if (event.includes("TENANT")) return Building2;
   return Shield;
 }
 
 function eventTone(log: AuditLog) {
-  if (log.outcome === 'failure')
-    return 'border-[#f3ddd7] bg-[#fff5f2] text-[#a95442]';
-  if (log.event.includes('IMPERSONATION'))
-    return 'border-[#f0e5c9] bg-[#fffaf0] text-[#97732c]';
-  if (log.event.includes('END_USER') || log.event.includes('API_KEY'))
-    return 'border-[#dce8f0] bg-[#f3f8fb] text-[#55778e]';
-  if (log.event.includes('MEMBER'))
-    return 'border-[#dce8f0] bg-[#f3f8fb] text-[#55778e]';
-  return 'border-[#dce9e0] bg-[#f2f8f4] text-[#397253]';
+  if (log.outcome === "failure")
+    return "border-[#f3ddd7] bg-[#fff5f2] text-[#a95442]";
+  if (log.event.includes("IMPERSONATION"))
+    return "border-[#f0e5c9] bg-[#fffaf0] text-[#97732c]";
+  if (log.event.includes("END_USER") || log.event.includes("API_KEY"))
+    return "border-[#dce8f0] bg-[#f3f8fb] text-[#55778e]";
+  if (log.event.includes("MEMBER"))
+    return "border-[#dce8f0] bg-[#f3f8fb] text-[#55778e]";
+  return "border-[#dce9e0] bg-[#f2f8f4] text-[#397253]";
 }
 
 function initials(email: string | null, fallback: string | null) {
-  const source = email || fallback || '?';
+  const source = email || fallback || "?";
   return source.slice(0, 1).toUpperCase();
 }
 
 export function AuditLogViewer({
   scope,
   initialData,
-  initialError = '',
+  initialError = "",
 }: {
-  scope: 'platform' | 'tenant';
+  scope: "platform" | "tenant";
   initialData: AuditLogResult | null;
   initialError?: string;
 }) {
   const [data, setData] = useState<AuditLogResult | null>(initialData);
   const [filters, setFilters] = useState<Filters>({
-    search: '',
-    event: '',
-    startDate: '',
-    endDate: '',
+    search: "",
+    event: "",
+    startDate: "",
+    endDate: "",
   });
   const [activeFilters, setActiveFilters] = useState<Filters>({
-    search: '',
-    event: '',
-    startDate: '',
-    endDate: '',
+    search: "",
+    event: "",
+    startDate: "",
+    endDate: "",
   });
   const [offset, setOffset] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -170,7 +170,7 @@ export function AuditLogViewer({
 
   async function load(nextFilters: Filters, nextOffset: number) {
     setLoading(true);
-    setError('');
+    setError("");
     try {
       const params = new URLSearchParams({
         limit: String(PAGE_SIZE),
@@ -190,7 +190,7 @@ export function AuditLogViewer({
       setError(
         cause instanceof Error
           ? cause.message
-          : 'Could not load audit history.',
+          : "Could not load audit history.",
       );
     } finally {
       setLoading(false);
@@ -203,7 +203,7 @@ export function AuditLogViewer({
   }
 
   function clearFilters() {
-    const cleared = { search: '', event: '', startDate: '', endDate: '' };
+    const cleared = { search: "", event: "", startDate: "", endDate: "" };
     setFilters(cleared);
     void load(cleared, 0);
   }
@@ -219,18 +219,18 @@ export function AuditLogViewer({
       <section className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <div className="mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.14em] text-[#438267]">
-            <Activity size={14} />{' '}
-            {scope === 'platform'
-              ? 'Platform observability'
-              : 'Workspace security'}
+            <Activity size={14} />{" "}
+            {scope === "platform"
+              ? "Platform observability"
+              : "Workspace security"}
           </div>
           <h1 className="text-[27px] font-semibold tracking-[-.05em] text-[#1d3027]">
             Activity &amp; audit logs
           </h1>
           <p className="mt-1.5 max-w-2xl text-[12px] leading-5 text-[#849088]">
-            {scope === 'platform'
-              ? 'Review administrator actions, tenant changes, impersonation, and account activity across the platform.'
-              : 'Review workspace sign-ins, security changes, and owner-managed team activity.'}
+            {scope === "platform"
+              ? "Review administrator actions, tenant changes, impersonation, and account activity across the platform."
+              : "Review workspace sign-ins, security changes, and owner-managed team activity."}
           </p>
         </div>
         <div className="flex items-center gap-3 rounded-2xl border border-[#e5ebe7] bg-white px-4 py-3 shadow-[0_3px_12px_rgba(30,50,42,.025)]">
@@ -242,7 +242,7 @@ export function AuditLogViewer({
               Matching events
             </div>
             <div className="mt-0.5 text-[18px] font-semibold leading-5 text-[#263930]">
-              {total.toLocaleString('en-IN')}
+              {total.toLocaleString("en-IN")}
             </div>
           </div>
         </div>
@@ -269,7 +269,7 @@ export function AuditLogViewer({
             </p>
           </div>
           <span className="rounded-full border border-[#e5ebe7] bg-[#fafcfb] px-2.5 py-1 text-[9px] font-semibold text-[#79877f]">
-            {scope === 'platform' ? 'All workspaces' : 'This workspace only'}
+            {scope === "platform" ? "All workspaces" : "This workspace only"}
           </span>
         </div>
 
@@ -378,7 +378,7 @@ export function AuditLogViewer({
                     <th className="w-[225px] px-4 py-3.5">Activity</th>
                     <th className="min-w-[200px] px-4 py-3.5">Performed by</th>
                     <th className="min-w-[190px] px-4 py-3.5">Target</th>
-                    {scope === 'platform' && (
+                    {scope === "platform" && (
                       <th className="min-w-[170px] px-4 py-3.5">Workspace</th>
                     )}
                     <th className="w-[110px] px-5 py-3.5 text-right">
@@ -425,7 +425,7 @@ export function AuditLogViewer({
                             {labelFor(log.event)}
                           </div>
                           <div className="mt-1 truncate text-[9px] text-[#89968e]">
-                            {log.actorEmail || log.actorId || 'Unknown actor'}
+                            {log.actorEmail || log.actorId || "Unknown actor"}
                           </div>
                         </div>
                       </div>
@@ -436,10 +436,10 @@ export function AuditLogViewer({
                         <CalendarDays size={11} />
                         <ClientDateTime value={log.createdAt} />
                       </span>
-                      {scope === 'platform' && (
+                      {scope === "platform" && (
                         <span className="inline-flex items-center gap-1">
                           <Building2 size={11} />
-                          {log.tenantName || 'Platform'}
+                          {log.tenantName || "Platform"}
                         </span>
                       )}
                     </div>
@@ -470,11 +470,11 @@ export function AuditLogViewer({
 
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#edf1ee] bg-[#fafcfb] px-5 py-3.5 sm:px-6">
               <span className="text-[10px] text-[#849088]">
-                Showing{' '}
+                Showing{" "}
                 <strong className="font-semibold text-[#56665c]">
                   {first}–{last}
-                </strong>{' '}
-                of {total.toLocaleString('en-IN')} events
+                </strong>{" "}
+                of {total.toLocaleString("en-IN")} events
               </span>
               <div className="flex gap-2">
                 <button
@@ -517,7 +517,7 @@ function AuditRow({
   onToggle,
 }: {
   log: AuditLog;
-  scope: 'platform' | 'tenant';
+  scope: "platform" | "tenant";
   Icon: typeof Shield;
   expanded: boolean;
   onToggle: () => void;
@@ -569,7 +569,7 @@ function AuditRow({
             <span className="text-[9px] text-[#b0b9b3]">—</span>
           )}
         </td>
-        {scope === 'platform' && (
+        {scope === "platform" && (
           <td className="px-4 py-4 align-top">
             {log.tenantName ? (
               <div className="flex items-start gap-2">
@@ -606,7 +606,7 @@ function AuditRow({
       </tr>
       {expanded && (
         <tr className="bg-[#fafcfb]">
-          <td colSpan={scope === 'platform' ? 6 : 5} className="px-6 pb-4 pt-0">
+          <td colSpan={scope === "platform" ? 6 : 5} className="px-6 pb-4 pt-0">
             <EventDetails log={log} />
           </td>
         </tr>
@@ -631,7 +631,7 @@ function ActorIdentity({
   return (
     <div className="flex min-w-0 items-center gap-2.5">
       <span
-        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[9px] font-bold ${target ? 'bg-[#f0f2f0] text-[#7c8981]' : superAdmin ? 'bg-[#f8f0d9] text-[#8a6c26]' : 'bg-[#e8f3eb] text-[#347653]'}`}
+        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[9px] font-bold ${target ? "bg-[#f0f2f0] text-[#7c8981]" : superAdmin ? "bg-[#f8f0d9] text-[#8a6c26]" : "bg-[#e8f3eb] text-[#347653]"}`}
       >
         <span>
           {superAdmin ? (
@@ -646,16 +646,16 @@ function ActorIdentity({
       <div className="min-w-0">
         <div
           className="max-w-[175px] truncate text-[10px] font-semibold text-[#435249]"
-          title={email || id || 'Unknown actor'}
+          title={email || id || "Unknown actor"}
         >
-          {email || id || 'Unknown actor'}
+          {email || id || "Unknown actor"}
         </div>
         <div className="mt-0.5 text-[8px] capitalize text-[#9aa69f]">
           {target
-            ? 'Affected account'
+            ? "Affected account"
             : superAdmin
-              ? 'Super Admin'
-              : role || 'Member'}
+              ? "Super Admin"
+              : role || "Member"}
         </div>
       </div>
     </div>
@@ -663,13 +663,13 @@ function ActorIdentity({
 }
 
 function OutcomeBadge({ outcome }: { outcome: string }) {
-  const failed = outcome === 'failure';
+  const failed = outcome === "failure";
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-[8px] font-bold uppercase tracking-[.06em] ${failed ? 'bg-[#fff0ec] text-[#a75341]' : 'bg-[#eef7f0] text-[#397452]'}`}
+      className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-[8px] font-bold uppercase tracking-[.06em] ${failed ? "bg-[#fff0ec] text-[#a75341]" : "bg-[#eef7f0] text-[#397452]"}`}
     >
       {failed ? <ShieldAlert size={10} /> : <Check size={10} />}
-      {failed ? 'Failed' : 'Success'}
+      {failed ? "Failed" : "Success"}
     </span>
   );
 }
@@ -688,10 +688,10 @@ function DetailsButton({
       className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[8px] font-semibold text-[#678171] transition hover:bg-[#edf5ef] hover:text-[#286344]"
       aria-expanded={expanded}
     >
-      <span>{expanded ? 'Hide' : 'Details'}</span>
+      <span>{expanded ? "Hide" : "Details"}</span>
       <ChevronDown
         size={11}
-        className={`transition-transform ${expanded ? 'rotate-180' : ''}`}
+        className={`transition-transform ${expanded ? "rotate-180" : ""}`}
       />
     </button>
   );
@@ -703,21 +703,21 @@ function EventDetails({ log }: { log: AuditLog }) {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <DetailItem
           label="IP address"
-          value={log.ipAddress || 'Not recorded'}
+          value={log.ipAddress || "Not recorded"}
         />
         <DetailItem
           label="Session"
-          value={log.sessionId || 'Not recorded'}
+          value={log.sessionId || "Not recorded"}
           mono
         />
         <DetailItem
           label="Request ID"
-          value={log.requestId || 'Not recorded'}
+          value={log.requestId || "Not recorded"}
           mono
         />
         <DetailItem
           label="Tenant ID"
-          value={log.tenantId || 'Platform event'}
+          value={log.tenantId || "Platform event"}
           mono
         />
       </div>
@@ -750,7 +750,7 @@ function DetailItem({
         {label}
       </div>
       <div
-        className={`mt-1 truncate text-[9px] text-[#64736a] ${mono ? 'font-mono' : ''}`}
+        className={`mt-1 truncate text-[9px] text-[#64736a] ${mono ? "font-mono" : ""}`}
         title={value}
       >
         {value}

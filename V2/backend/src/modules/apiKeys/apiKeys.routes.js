@@ -2,16 +2,10 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { APIResponse } from '../../common/APIResponse.js';
 import { requireTenantOwner } from '../auth/auth.middleware.js';
-import {
-  createApiKey,
-  listApiKeys,
-  revokeApiKey,
-  ApiKeyError,
-} from './apiKeys.service.js';
+import { createApiKey, listApiKeys, revokeApiKey, ApiKeyError } from './apiKeys.service.js';
 
 const router = Router();
-const wrap = (fn) => (req, res, next) =>
-  Promise.resolve(fn(req, res, next)).catch(next);
+const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
 router.use((_req, res, next) => {
   res.set('Cache-Control', 'no-store');
@@ -21,10 +15,7 @@ router.use((_req, res, next) => {
 function parse(schema, value) {
   const out = schema.safeParse(value);
   if (!out.success) {
-    throw new ApiKeyError(
-      400,
-      out.error.issues[0]?.message || 'Invalid request',
-    );
+    throw new ApiKeyError(400, out.error.issues[0]?.message || 'Invalid request');
   }
   return out.data;
 }
@@ -35,7 +26,7 @@ router.get(
   '/',
   wrap(async (req, res) => {
     return APIResponse.success(res, await listApiKeys(req.tenant.id));
-  }),
+  })
 );
 
 router.post(
@@ -46,7 +37,7 @@ router.post(
         name: z.string().trim().min(2).max(80),
         environment: z.enum(['live', 'test']).default('live'),
       }),
-      req.body,
+      req.body
     );
 
     return APIResponse.success(
@@ -55,9 +46,9 @@ router.post(
       {
         statusCode: 201,
         message: 'API key created. Copy it now; it will not be shown again.',
-      },
+      }
     );
-  }),
+  })
 );
 
 router.delete(
@@ -70,9 +61,9 @@ router.delete(
         keyId: req.params.keyId,
         req,
       }),
-      { message: 'API key revoked' },
+      { message: 'API key revoked' }
     );
-  }),
+  })
 );
 
 export default router;

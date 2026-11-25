@@ -1,10 +1,10 @@
-import type { Metadata } from 'next';
-import { redirect } from 'next/navigation';
-import { ApiKeysClient } from '@/components/end-users/ApiKeysClient';
-import { getServerProfile, serverApi } from '@/lib/server-api';
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { ApiKeysClient } from "@/components/end-users/ApiKeysClient";
+import { getServerProfile, serverApi } from "@/lib/server-api";
 
 export const metadata: Metadata = {
-  title: 'API keys',
+  title: "API keys",
 };
 
 type Key = {
@@ -19,20 +19,20 @@ type Key = {
 
 export default async function ApiKeysPage() {
   const profile = await getServerProfile();
-  if (!profile) redirect('/login');
-  if (profile.member.isSuperAdmin || profile.member.role !== 'owner') {
-    redirect('/dashboard');
+  if (!profile) redirect("/login");
+  if (profile.member.isSuperAdmin || profile.member.role !== "owner") {
+    redirect("/dashboard");
   }
 
-  const result = await serverApi<{ keys: Key[] }>('api-keys');
+  const result = await serverApi<{ keys: Key[] }>("api-keys");
 
   return (
     <ApiKeysClient
       keys={result?.data.keys || []}
       initialError={
         result
-          ? ''
-          : 'Could not load API keys. Check the V2 API connection and reload.'
+          ? ""
+          : "Could not load API keys. Check the V2 API connection and reload."
       }
     />
   );

@@ -1,16 +1,16 @@
-import test, { after } from 'node:test';
-import assert from 'node:assert/strict';
-import crypto from 'node:crypto';
-import { app } from '../src/app.js';
-import { pool } from '../src/db/pool.js';
-import { closeRedis, connectRedis } from '../src/infra/redis/redisClient.js';
+import test, { after } from "node:test";
+import assert from "node:assert/strict";
+import crypto from "node:crypto";
+import { app } from "../src/app.js";
+import { pool } from "../src/db/pool.js";
+import { closeRedis, connectRedis } from "../src/infra/redis/redisClient.js";
 
 after(async () => {
   await closeRedis();
   await pool.end();
 });
 
-const b32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+const b32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
 function decodeBase32(text) {
   let bits = 0;
@@ -35,28 +35,28 @@ function code(secret, time = Date.now()) {
   const message = Buffer.alloc(8);
   message.writeBigUInt64BE(BigInt(counter));
   const digest = crypto
-    .createHmac('sha1', decodeBase32(secret))
+    .createHmac("sha1", decodeBase32(secret))
     .update(message)
     .digest();
   const offset = digest.at(-1) & 15;
   return String(
     (digest.readUInt32BE(offset) & 0x7fffffff) % 1_000_000,
-  ).padStart(6, '0');
+  ).padStart(6, "0");
 }
 
 const uuid = () => crypto.randomUUID();
 
-test('end-user onboarding, TOTP verification/replay protection, PWA pairing, API key revocation and tenant scope', async (t) => {
+test("end-user onboarding, TOTP verification/replay protection, PWA pairing, API key revocation and tenant scope", async (t) => {
   const suffix = uuid();
   const tenantId = uuid();
   const otherTenantId = uuid();
   const ownerId = uuid();
   const sessionId = uuid();
-  const token = crypto.randomBytes(32).toString('hex');
-  const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+  const token = crypto.randomBytes(32).toString("hex");
+  const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
   let keyId;
   let apiSecret;
-  const otherSecret = `agv2_test_${crypto.randomBytes(32).toString('base64url')}`;
+  const otherSecret = `agv2_test_${crypto.randomBytes(32).toString("base64url")}`;
 
   let server;
   let base;
@@ -66,11 +66,11 @@ test('end-user onboarding, TOTP verification/replay protection, PWA pairing, API
 
     await pool.query(
       `INSERT INTO tenants(id, name, slug, status, tier) VALUES($1, $2, $3, 'active', 'test')`,
-      [tenantId, 'V2 end-user e2e', `e2e-${suffix}`],
+      [tenantId, "V2 end-user e2e", `e2e-${suffix}`],
     );
     await pool.query(
       `INSERT INTO tenants(id, name, slug, status, tier) VALUES($1, $2, $3, 'active', 'test')`,
-      [otherTenantId, 'V2 other tenant e2e', `e2e-other-${suffix}`],
+      [otherTenantId, "V2 other tenant e2e", `e2e-other-${suffix}`],
     );
     await pool.query(
       `INSERT INTO api_keys(id, tenant_id, name, key_prefix, key_hash, environment, is_active)
@@ -79,7 +79,7 @@ test('end-user onboarding, TOTP verification/replay protection, PWA pairing, API
         uuid(),
         otherTenantId,
         otherSecret.slice(0, 16),
-        crypto.createHash('sha256').update(otherSecret).digest('hex'),
+        crypto.createHash("sha256").update(otherSecret).digest("hex"),
       ],
     );
     await pool.query(
@@ -93,38 +93,38 @@ test('end-user onboarding, TOTP verification/replay protection, PWA pairing, API
       [sessionId, ownerId, tokenHash],
     );
 
-    server = app.listen(0, '127.0.0.1');
+    server = app.listen(0, "127.0.0.1");
     await new Promise((resolve, reject) => {
-      server.once('listening', resolve);
-      server.once('error', reject);
+      server.once("listening", resolve);
+      server.once("error", reject);
     });
     base = `http://127.0.0.1:${server.address().port}/api/v2`;
 
     const ownerHeaders = {
       Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
+      "Content-Type": "application/json",
     };
 
     const cors = await fetch(`${base}/end-users/enrollments/complete`, {
-      method: 'OPTIONS',
+      method: "OPTIONS",
       headers: {
-        Origin: 'http://localhost:3001',
-        'Access-Control-Request-Method': 'POST',
-        'Access-Control-Request-Headers': 'content-type',
+        Origin: "http://localhost:3001",
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "content-type",
       },
     });
     assert.equal(cors.status, 204);
     assert.equal(
-      cors.headers.get('access-control-allow-origin'),
-      'http://localhost:3001',
+      cors.headers.get("access-control-allow-origin"),
+      "http://localhost:3001",
     );
 
     const keyCreate = await fetch(`${base}/api-keys`, {
-      method: 'POST',
+      method: "POST",
       headers: ownerHeaders,
       body: JSON.stringify({
-        name: 'e2e integration key',
-        environment: 'live',
+        name: "e2e integration key",
+        environment: "live",
       }),
     });
     assert.equal(keyCreate.status, 201);
@@ -134,12 +134,12 @@ test('end-user onboarding, TOTP verification/replay protection, PWA pairing, API
     assert.match(apiSecret, /^agv2_live_/);
 
     const keyHeaders = {
-      'X-API-Key': apiSecret,
-      'Content-Type': 'application/json',
+      "X-API-Key": apiSecret,
+      "Content-Type": "application/json",
     };
 
     const onboardRes = await fetch(`${base}/integration/users`, {
-      method: 'POST',
+      method: "POST",
       headers: keyHeaders,
       body: JSON.stringify({
         email: `api-user-${suffix}@example.invalid`,
@@ -165,7 +165,7 @@ test('end-user onboarding, TOTP verification/replay protection, PWA pairing, API
     const currentCode = code(secret);
 
     const duplicate = await fetch(`${base}/integration/users`, {
-      method: 'POST',
+      method: "POST",
       headers: keyHeaders,
       body: JSON.stringify({
         email: `api-user-${suffix}@example.invalid`,
@@ -177,10 +177,10 @@ test('end-user onboarding, TOTP verification/replay protection, PWA pairing, API
     const crossTenant = await fetch(
       `${base}/integration/users/${userId}/totp/verify`,
       {
-        method: 'POST',
+        method: "POST",
         headers: {
-          'X-API-Key': otherSecret,
-          'Content-Type': 'application/json',
+          "X-API-Key": otherSecret,
+          "Content-Type": "application/json",
         },
         body: JSON.stringify({ code: currentCode }),
       },
@@ -190,7 +190,7 @@ test('end-user onboarding, TOTP verification/replay protection, PWA pairing, API
     const activateRes = await fetch(
       `${base}/integration/users/${userId}/enrollments/verify`,
       {
-        method: 'POST',
+        method: "POST",
         headers: keyHeaders,
         body: JSON.stringify({ enrollmentId, code: currentCode }),
       },
@@ -202,7 +202,7 @@ test('end-user onboarding, TOTP verification/replay protection, PWA pairing, API
     const verifyRes = await fetch(
       `${base}/integration/users/${userId}/totp/verify`,
       {
-        method: 'POST',
+        method: "POST",
         headers: keyHeaders,
         body: JSON.stringify({ code: verifyCode }),
       },
@@ -213,7 +213,7 @@ test('end-user onboarding, TOTP verification/replay protection, PWA pairing, API
     const replayRes = await fetch(
       `${base}/integration/users/${userId}/totp/verify`,
       {
-        method: 'POST',
+        method: "POST",
         headers: keyHeaders,
         body: JSON.stringify({ code: verifyCode }),
       },
@@ -221,7 +221,7 @@ test('end-user onboarding, TOTP verification/replay protection, PWA pairing, API
     assert.equal((await replayRes.json()).data.valid, false);
 
     const bruteUser = await fetch(`${base}/integration/users`, {
-      method: 'POST',
+      method: "POST",
       headers: keyHeaders,
       body: JSON.stringify({
         email: `rate-user-${suffix}@example.invalid`,
@@ -235,11 +235,11 @@ test('end-user onboarding, TOTP verification/replay protection, PWA pairing, API
       const response = await fetch(
         `${base}/integration/users/${brute.user.id}/enrollments/verify`,
         {
-          method: 'POST',
+          method: "POST",
           headers: keyHeaders,
           body: JSON.stringify({
             enrollmentId: brute.enrollment.enrollmentId,
-            code: '999999',
+            code: "999999",
           }),
         },
       );
@@ -249,7 +249,7 @@ test('end-user onboarding, TOTP verification/replay protection, PWA pairing, API
         assert.equal(response.status, 429);
         assert.equal(
           (await response.json()).error.code,
-          'ENROLLMENT_ATTEMPTS_EXCEEDED',
+          "ENROLLMENT_ATTEMPTS_EXCEEDED",
         );
       }
     }
@@ -257,16 +257,16 @@ test('end-user onboarding, TOTP verification/replay protection, PWA pairing, API
     const throttled = await fetch(
       `${base}/integration/users/${brute.user.id}/enrollments/verify`,
       {
-        method: 'POST',
+        method: "POST",
         headers: keyHeaders,
         body: JSON.stringify({
           enrollmentId: brute.enrollment.enrollmentId,
-          code: '999999',
+          code: "999999",
         }),
       },
     );
     assert.equal(throttled.status, 429);
-    assert.equal((await throttled.json()).error.code, 'TOTP_RATE_LIMITED');
+    assert.equal((await throttled.json()).error.code, "TOTP_RATE_LIMITED");
 
     const listRes = await fetch(`${base}/end-users?limit=10`, {
       headers: ownerHeaders,
@@ -277,7 +277,7 @@ test('end-user onboarding, TOTP verification/replay protection, PWA pairing, API
     );
 
     const dashboardCreate = await fetch(`${base}/end-users`, {
-      method: 'POST',
+      method: "POST",
       headers: ownerHeaders,
       body: JSON.stringify({ email: `pwa-user-${suffix}@example.invalid` }),
     });
@@ -287,9 +287,9 @@ test('end-user onboarding, TOTP verification/replay protection, PWA pairing, API
     const pwaEnrollRes = await fetch(
       `${base}/end-users/${pwaUser.id}/enrollments`,
       {
-        method: 'POST',
+        method: "POST",
         headers: ownerHeaders,
-        body: JSON.stringify({ mode: 'authguard_pwa' }),
+        body: JSON.stringify({ mode: "authguard_pwa" }),
       },
     );
     assert.equal(pwaEnrollRes.status, 201);
@@ -298,27 +298,27 @@ test('end-user onboarding, TOTP verification/replay protection, PWA pairing, API
     const payload = JSON.parse(pwaEnroll.pwaPayload);
     assert.equal(payload.version, 2);
     assert.equal(payload.account, pwaUser.email);
-    assert.equal(payload.api_base_url, 'http://localhost:3100/api/v2');
+    assert.equal(payload.api_base_url, "http://localhost:3100/api/v2");
 
     const pairedRes = await fetch(`${base}/end-users/enrollments/complete`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         enroll_token: payload.enroll_token,
         push_subscription: {
           endpoint: `https://push.example.invalid/${suffix}`,
           keys: {
-            p256dh: Buffer.alloc(32, 1).toString('base64url'),
-            auth: Buffer.alloc(16, 2).toString('base64url'),
+            p256dh: Buffer.alloc(32, 1).toString("base64url"),
+            auth: Buffer.alloc(16, 2).toString("base64url"),
           },
         },
         public_key: {
-          kty: 'EC',
-          crv: 'P-256',
-          x: Buffer.alloc(32, 3).toString('base64url'),
-          y: Buffer.alloc(32, 4).toString('base64url'),
+          kty: "EC",
+          crv: "P-256",
+          x: Buffer.alloc(32, 3).toString("base64url"),
+          y: Buffer.alloc(32, 4).toString("base64url"),
         },
-        device_name: 'E2E PWA',
+        device_name: "E2E PWA",
         totp_code: code(payload.secret),
       }),
     });
@@ -333,9 +333,9 @@ test('end-user onboarding, TOTP verification/replay protection, PWA pairing, API
     assert.equal((await devicesRes.json()).data.devices.length, 1);
 
     const disable = await fetch(`${base}/end-users/${pwaUser.id}/status`, {
-      method: 'PATCH',
+      method: "PATCH",
       headers: ownerHeaders,
-      body: JSON.stringify({ status: 'disabled' }),
+      body: JSON.stringify({ status: "disabled" }),
     });
     assert.equal(disable.status, 200);
 
@@ -348,7 +348,7 @@ test('end-user onboarding, TOTP verification/replay protection, PWA pairing, API
     const disabledTotp = await fetch(
       `${base}/integration/users/${pwaUser.id}/totp/verify`,
       {
-        method: 'POST',
+        method: "POST",
         headers: keyHeaders,
         body: JSON.stringify({
           code: code(payload.secret, Date.now() + 60_000),
@@ -358,24 +358,24 @@ test('end-user onboarding, TOTP verification/replay protection, PWA pairing, API
     assert.equal(disabledTotp.status, 403);
 
     const pairAgain = await fetch(`${base}/end-users/enrollments/complete`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         enroll_token: payload.enroll_token,
         push_subscription: {
           endpoint: `https://push.example.invalid/${suffix}`,
           keys: {
-            p256dh: Buffer.alloc(32, 1).toString('base64url'),
-            auth: Buffer.alloc(16, 2).toString('base64url'),
+            p256dh: Buffer.alloc(32, 1).toString("base64url"),
+            auth: Buffer.alloc(16, 2).toString("base64url"),
           },
         },
         public_key: {
-          kty: 'EC',
-          crv: 'P-256',
-          x: Buffer.alloc(32, 3).toString('base64url'),
-          y: Buffer.alloc(32, 4).toString('base64url'),
+          kty: "EC",
+          crv: "P-256",
+          x: Buffer.alloc(32, 3).toString("base64url"),
+          y: Buffer.alloc(32, 4).toString("base64url"),
         },
-        device_name: 'E2E PWA',
+        device_name: "E2E PWA",
         totp_code: code(payload.secret),
       }),
     });
@@ -385,18 +385,18 @@ test('end-user onboarding, TOTP verification/replay protection, PWA pairing, API
       `SELECT event, metadata FROM audit_logs WHERE tenant_id = $1`,
       [tenantId],
     );
-    assert.ok(audit.rows.some((row) => row.event === 'END_USER_CREATED'));
+    assert.ok(audit.rows.some((row) => row.event === "END_USER_CREATED"));
     assert.ok(
-      audit.rows.some((row) => row.event === 'END_USER_PWA_DEVICE_PAIRED'),
+      audit.rows.some((row) => row.event === "END_USER_PWA_DEVICE_PAIRED"),
     );
-    assert.ok(audit.rows.some((row) => row.event === 'END_USER_TOTP_VERIFIED'));
+    assert.ok(audit.rows.some((row) => row.event === "END_USER_TOTP_VERIFIED"));
     assert.equal(
       audit.rows.some((row) => JSON.stringify(row.metadata).includes(secret)),
       false,
     );
 
     const revoke = await fetch(`${base}/api-keys/${keyId}`, {
-      method: 'DELETE',
+      method: "DELETE",
       headers: ownerHeaders,
     });
     assert.equal(revoke.status, 200);
@@ -404,7 +404,7 @@ test('end-user onboarding, TOTP verification/replay protection, PWA pairing, API
     const rejected = await fetch(
       `${base}/integration/users/${userId}/totp/verify`,
       {
-        method: 'POST',
+        method: "POST",
         headers: keyHeaders,
         body: JSON.stringify({ code: code(secret, Date.now() + 60_000) }),
       },
@@ -412,7 +412,7 @@ test('end-user onboarding, TOTP verification/replay protection, PWA pairing, API
     assert.equal(rejected.status, 401);
 
     t.diagnostic(
-      'HTTP/database flow passed: API onboarding, TOTP anti-replay, dashboard listing, PWA pair, audit records and API-key revocation.',
+      "HTTP/database flow passed: API onboarding, TOTP anti-replay, dashboard listing, PWA pair, audit records and API-key revocation.",
     );
   } finally {
     if (server) {
@@ -420,15 +420,15 @@ test('end-user onboarding, TOTP verification/replay protection, PWA pairing, API
       await new Promise((resolve) => server.close(resolve));
     }
     await pool
-      .query('DELETE FROM audit_logs WHERE tenant_id = ANY($1::varchar[])', [
+      .query("DELETE FROM audit_logs WHERE tenant_id = ANY($1::varchar[])", [
         [tenantId, otherTenantId],
       ])
       .catch(() => {});
     await pool
-      .query('DELETE FROM tenants WHERE id = $1', [otherTenantId])
+      .query("DELETE FROM tenants WHERE id = $1", [otherTenantId])
       .catch(() => {});
     await pool
-      .query('DELETE FROM tenants WHERE id = $1', [tenantId])
+      .query("DELETE FROM tenants WHERE id = $1", [tenantId])
       .catch(() => {});
   }
 });

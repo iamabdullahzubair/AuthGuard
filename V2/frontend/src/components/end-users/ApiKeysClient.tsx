@@ -3,16 +3,7 @@
 import { FormEvent, useState } from 'react';
 import { apiRequest } from '@/lib/api';
 import { ClientDateTime } from '@/components/ClientDateTime';
-import {
-  CircleAlert,
-  Code2,
-  Copy,
-  KeyRound,
-  Plus,
-  ShieldAlert,
-  Trash2,
-  X,
-} from 'lucide-react';
+import { CircleAlert, Code2, Copy, KeyRound, Plus, ShieldAlert, Trash2, X } from 'lucide-react';
 
 type ApiKey = {
   id: string;
@@ -33,9 +24,7 @@ export function ApiKeysClient({
 }) {
   const [keys, setKeys] = useState(initial);
   const [creating, setCreating] = useState(false);
-  const [newKey, setNewKey] = useState<(ApiKey & { secret: string }) | null>(
-    null
-  );
+  const [newKey, setNewKey] = useState<(ApiKey & { secret: string }) | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<null | {
     kind: 'success' | 'error';
@@ -49,16 +38,13 @@ export function ApiKeysClient({
     setBusy(true);
 
     try {
-      const data = await apiRequest<{ apiKey: ApiKey & { secret: string } }>(
-        'api-keys',
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            name: form.get('name'),
-            environment: form.get('environment'),
-          }),
-        }
-      );
+      const data = await apiRequest<{ apiKey: ApiKey & { secret: string } }>('api-keys', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: form.get('name'),
+          environment: form.get('environment'),
+        }),
+      });
       setKeys((v) => [data.apiKey, ...v]);
       setNewKey(data.apiKey);
       setCreating(false);
@@ -104,17 +90,12 @@ export function ApiKeysClient({
           <div className="mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.14em] text-[#438267]">
             <Code2 size={14} /> Developer access
           </div>
-          <h1 className="text-[27px] font-semibold tracking-[-.05em] text-[#1d3027]">
-            API keys
-          </h1>
+          <h1 className="text-[27px] font-semibold tracking-[-.05em] text-[#1d3027]">API keys</h1>
           <p className="mt-1.5 text-[12px] text-[#849088]">
             Issue and revoke tenant scoped credentials for end-user onboarding.
           </p>
         </div>
-        <button
-          onClick={() => setCreating(true)}
-          className="btn-primary h-10 px-4 text-[11px]"
-        >
+        <button onClick={() => setCreating(true)} className="btn-primary h-10 px-4 text-[11px]">
           <Plus size={15} /> Create API key
         </button>
       </header>
@@ -144,11 +125,10 @@ export function ApiKeysClient({
               Treat API keys like passwords
             </h2>
             <p className="mt-1 text-[10px] leading-5 text-[#8a7138]">
-              Keys grant access to onboarding and TOTP verification for this
-              tenant. Store them in your server’s secret manager, send them in
-              the <code className="font-semibold">X-API-Key</code> header, and
-              revoke keys that are no longer used. The full value is shown only
-              once.
+              Keys grant access to onboarding and TOTP verification for this tenant. Store them in
+              your server’s secret manager, send them in the{' '}
+              <code className="font-semibold">X-API-Key</code> header, and revoke keys that are no
+              longer used. The full value is shown only once.
             </p>
           </div>
         </div>
@@ -163,17 +143,14 @@ export function ApiKeysClient({
             </span>
           </h2>
           <p className="mt-1 text-[10px] text-[#98a39c]">
-            Credentials are hashed at rest and cannot be recovered after
-            creation.
+            Credentials are hashed at rest and cannot be recovered after creation.
           </p>
         </div>
 
         {keys.length === 0 ? (
           <div className="px-5 py-14 text-center">
             <KeyRound size={22} className="mx-auto text-[#71917f]" />
-            <div className="mt-3 text-[13px] font-semibold text-[#34453c]">
-              No API keys yet
-            </div>
+            <div className="mt-3 text-[13px] font-semibold text-[#34453c]">No API keys yet</div>
             <p className="mt-1 text-[11px] text-[#8b9890]">
               Create a key to onboard end users from your application server.
             </p>
@@ -194,9 +171,7 @@ export function ApiKeysClient({
                 {keys.map((k) => (
                   <tr key={k.id}>
                     <td className="px-5 py-3.5">
-                      <div className="text-[11px] font-semibold text-[#34443b]">
-                        {k.name}
-                      </div>
+                      <div className="text-[11px] font-semibold text-[#34443b]">{k.name}</div>
                       <code className="mt-1 block text-[10px] text-[#8b9890]">
                         {k.key_prefix}••••••••••••
                       </code>
@@ -234,9 +209,7 @@ export function ApiKeysClient({
       </section>
 
       <section className="card p-5">
-        <h2 className="text-[12px] font-semibold text-[#304037]">
-          Onboard an end user
-        </h2>
+        <h2 className="text-[12px] font-semibold text-[#304037]">Onboard an end user</h2>
         <p className="mt-1 text-[10px] text-[#87938b]">
           Create an end user and a TOTP enrollment with this tenant key.
         </p>
@@ -244,11 +217,9 @@ export function ApiKeysClient({
           {`curl -X POST "$AUTHGUARD_API/api/v2/integration/users" \\\n  -H "X-API-Key: $AUTHGUARD_API_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '{"email":"user@example.com","externalId":"customer-user-123"}'`}
         </pre>
         <p className="mt-3 text-[10px] leading-5 text-[#87938b]">
-          The response contains the enrollment ID, provisioning URI and setup
-          secret once. Ask the end user to add it to an authenticator app, then
-          submit a current code to{' '}
-          <code>/api/v2/integration/users/:userId/totp/verify</code> as part of
-          your sign-in flow.
+          The response contains the enrollment ID, provisioning URI and setup secret once. Ask the
+          end user to add it to an authenticator app, then submit a current code to{' '}
+          <code>/api/v2/integration/users/:userId/totp/verify</code> as part of your sign-in flow.
         </p>
       </section>
 
@@ -260,9 +231,7 @@ export function ApiKeysClient({
             className="surface-shadow w-full max-w-[430px] rounded-[22px] bg-white p-6"
           >
             <div className="flex items-center justify-between">
-              <h2 className="text-[18px] font-semibold text-[#203229]">
-                Create tenant API key
-              </h2>
+              <h2 className="text-[18px] font-semibold text-[#203229]">Create tenant API key</h2>
               <button onClick={() => setCreating(false)} aria-label="Close">
                 <X size={16} />
               </button>
@@ -304,10 +273,7 @@ export function ApiKeysClient({
                 >
                   Cancel
                 </button>
-                <button
-                  className="btn-primary h-9 px-4 text-[11px]"
-                  disabled={busy}
-                >
+                <button className="btn-primary h-9 px-4 text-[11px]" disabled={busy}>
                   {busy ? 'Creating…' : 'Create key'}
                 </button>
               </div>
@@ -326,12 +292,10 @@ export function ApiKeysClient({
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#fff5dd] text-[#94722a]">
               <KeyRound size={18} />
             </div>
-            <h2 className="mt-4 text-[18px] font-semibold text-[#24352c]">
-              Copy your API key
-            </h2>
+            <h2 className="mt-4 text-[18px] font-semibold text-[#24352c]">Copy your API key</h2>
             <p className="mt-2 text-[11px] leading-5 text-[#79867e]">
-              This is the only time the full key will be shown. Store it in a
-              secure environment variable before closing.
+              This is the only time the full key will be shown. Store it in a secure environment
+              variable before closing.
             </p>
             <div className="mt-4 flex items-center gap-2 rounded-xl border border-[#e3eae5] bg-[#fafcfa] p-3">
               <code className="min-w-0 flex-1 break-all text-[10px] text-[#304037]">
@@ -362,12 +326,9 @@ export function ApiKeysClient({
             aria-modal="true"
             className="surface-shadow w-full max-w-[400px] rounded-[22px] bg-white p-6"
           >
-            <h2 className="text-[17px] font-semibold text-[#24352c]">
-              Revoke this API key?
-            </h2>
+            <h2 className="text-[17px] font-semibold text-[#24352c]">Revoke this API key?</h2>
             <p className="mt-2 text-[11px] leading-5 text-[#79867e]">
-              Requests using <strong>{remove.name}</strong> will stop working
-              immediately.
+              Requests using <strong>{remove.name}</strong> will stop working immediately.
             </p>
             <div className="mt-6 flex justify-end gap-2">
               <button
