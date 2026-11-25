@@ -37,7 +37,9 @@ export function ClientDateTime({ value, className, title }: ClientDateTimeProps)
     if (browserTimeZone) setTimeZone(browserTimeZone);
   }, []);
 
-  return <time dateTime={isoValue} className={className} title={title || timeZone}>
-    {formatDateTime(value, timeZone)}
-  </time>;
+  return (
+    <time dateTime={isoValue} className={className} title={title || timeZone}>
+      {formatDateTime(value, timeZone)}
+    </time>
+  );
 }

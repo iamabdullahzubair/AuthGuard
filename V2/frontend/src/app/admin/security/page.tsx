@@ -9,5 +9,13 @@ type SessionData = { sessions: ActiveSession[] };
 export default async function AdminSecurityPage() {
   const profile = await getServerProfile();
   const result = await serverApi<SessionData>('auth/sessions');
-  return <SecurityClient email={profile?.member.email ?? 'Super Admin'} sessions={result?.data.sessions ?? []} initialError={result ? '' : 'Could not load active sessions. Check the V2 API connection and reload.'} />;
+  return (
+    <SecurityClient
+      email={profile?.member.email ?? 'Super Admin'}
+      sessions={result?.data.sessions ?? []}
+      initialError={
+        result ? '' : 'Could not load active sessions. Check the V2 API connection and reload.'
+      }
+    />
+  );
 }

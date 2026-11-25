@@ -12,5 +12,13 @@ export default async function SecurityPage() {
   const profile = await getServerProfile();
   if (!profile) redirect('/login');
   const sessions = await serverApi<SessionData>('auth/sessions');
-  return <SecurityClient email={profile.member.email} sessions={sessions?.data.sessions ?? []} initialError={sessions ? '' : 'Could not load active sessions. Check the V2 API connection and reload.'} />;
+  return (
+    <SecurityClient
+      email={profile.member.email}
+      sessions={sessions?.data.sessions ?? []}
+      initialError={
+        sessions ? '' : 'Could not load active sessions. Check the V2 API connection and reload.'
+      }
+    />
+  );
 }

@@ -4,7 +4,8 @@ const cookieName = 'authguard_session';
 const backendBaseUrl = (process.env.V2_API_BASE_URL || 'http://127.0.0.1:3100').replace(/\/$/, '');
 const mutatingMethods = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const ttlDays = Number(process.env.V2_SESSION_TTL_DAYS || 7);
-const fallbackSessionTtl = Number.isFinite(ttlDays) && ttlDays > 0 ? ttlDays * 24 * 60 * 60 : 7 * 24 * 60 * 60;
+const fallbackSessionTtl =
+  Number.isFinite(ttlDays) && ttlDays > 0 ? ttlDays * 24 * 60 * 60 : 7 * 24 * 60 * 60;
 
 function jsonError(status: number, message: string, code: string) {
   return NextResponse.json({ success: false, message, error: { code } }, { status });
@@ -17,7 +18,8 @@ async function proxy(request: NextRequest, context: { params: { path: string[] }
   }
 
   const method = request.method.toUpperCase();
-  const isLogout = method === 'POST' && path[0] === 'auth' && ['logout', 'logout-all'].includes(path[1]);
+  const isLogout =
+    method === 'POST' && path[0] === 'auth' && ['logout', 'logout-all'].includes(path[1]);
   const origin = request.headers.get('origin');
   if (mutatingMethods.has(method) && origin && origin !== request.nextUrl.origin) {
     return jsonError(403, 'Cross-origin request rejected', 'ORIGIN_MISMATCH');
@@ -50,7 +52,9 @@ async function proxy(request: NextRequest, context: { params: { path: string[] }
   if (!isJson) {
     return new NextResponse(await upstream.arrayBuffer(), {
       status: upstream.status,
-      headers: { 'content-type': upstream.headers.get('content-type') || 'application/octet-stream' },
+      headers: {
+        'content-type': upstream.headers.get('content-type') || 'application/octet-stream',
+      },
     });
   }
 
@@ -58,18 +62,32 @@ async function proxy(request: NextRequest, context: { params: { path: string[] }
   try {
     payload = await upstream.json();
   } catch {
-    return jsonError(502, 'Authentication service returned an invalid response', 'INVALID_UPSTREAM_RESPONSE');
+    return jsonError(
+      502,
+      'Authentication service returned an invalid response',
+      'INVALID_UPSTREAM_RESPONSE'
+    );
   }
 
-  const isLoginOrRegister = method === 'POST' && path.length === 2 && path[0] === 'auth' && ['login', 'register'].includes(path[1]);
-  const isTokenRotation = method === 'POST' && path[0] === 'auth' && (path[1] === 'exit-impersonation' || path[1] === 'impersonate');
+  const isLoginOrRegister =
+    method === 'POST' &&
+    path.length === 2 &&
+    path[0] === 'auth' &&
+    ['login', 'register'].includes(path[1]);
+  const isTokenRotation =
+    method === 'POST' &&
+    path[0] === 'auth' &&
+    (path[1] === 'exit-impersonation' || path[1] === 'impersonate');
   const shouldSetSession = isLoginOrRegister || isTokenRotation;
   const sessionToken = shouldSetSession ? payload?.data?.token : null;
   let maxAge: number | undefined;
 
   if (sessionToken && typeof sessionToken === 'string') {
     if (payload.data.expiresAt) {
-      maxAge = Math.max(0, Math.floor((new Date(payload.data.expiresAt).getTime() - Date.now()) / 1000));
+      maxAge = Math.max(
+        0,
+        Math.floor((new Date(payload.data.expiresAt).getTime() - Date.now()) / 1000)
+      );
     }
     delete payload.data.token;
   }

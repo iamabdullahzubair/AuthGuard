@@ -30,9 +30,7 @@ export default async function ApiKeysPage() {
     <ApiKeysClient
       keys={result?.data.keys || []}
       initialError={
-        result
-          ? ''
-          : 'Could not load API keys. Check the V2 API connection and reload.'
+        result ? '' : 'Could not load API keys. Check the V2 API connection and reload.'
       }
     />
   );

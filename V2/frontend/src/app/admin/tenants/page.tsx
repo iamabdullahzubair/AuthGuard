@@ -21,5 +21,13 @@ export type TenantDirectoryData = {
 
 export default async function TenantsPage() {
   const result = await serverApi<TenantDirectoryData>('super-admin/tenants?limit=10&offset=0');
-  return <AdminConsole initialTenants={result?.data.tenants ?? []} initialTotal={result?.data.pagination.total ?? 0} initialError={result ? '' : 'Could not load the tenant directory. Check the V2 API connection and reload.'} />;
+  return (
+    <AdminConsole
+      initialTenants={result?.data.tenants ?? []}
+      initialTotal={result?.data.pagination.total ?? 0}
+      initialError={
+        result ? '' : 'Could not load the tenant directory. Check the V2 API connection and reload.'
+      }
+    />
+  );
 }

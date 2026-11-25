@@ -49,9 +49,7 @@ export default async function EndUsersPage() {
         }
       }
       initialError={
-        result
-          ? ''
-          : 'Could not load end users. Check the V2 API connection and reload.'
+        result ? '' : 'Could not load end users. Check the V2 API connection and reload.'
       }
     />
   );

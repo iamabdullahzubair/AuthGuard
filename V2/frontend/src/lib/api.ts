@@ -62,13 +62,13 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
     credentials: 'same-origin',
     cache: 'no-store',
   });
-  const envelope = await response.json().catch(() => null) as ApiEnvelope<T> | null;
+  const envelope = (await response.json().catch(() => null)) as ApiEnvelope<T> | null;
 
   if (!response.ok || !envelope?.success) {
     throw new ApiError(
       envelope?.message || 'The request could not be completed.',
       response.status,
-      envelope?.error?.code,
+      envelope?.error?.code
     );
   }
 

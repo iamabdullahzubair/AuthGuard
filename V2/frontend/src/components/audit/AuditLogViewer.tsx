@@ -100,39 +100,32 @@ const eventOptions = [
 
 function labelFor(event: string) {
   return (
-    eventOptions.find(([key]) => key === event)?.[1] ||
-    event.toLowerCase().replaceAll('_', ' ')
+    eventOptions.find(([key]) => key === event)?.[1] || event.toLowerCase().replaceAll('_', ' ')
   );
 }
 
 function iconFor(event: string) {
   if (event.includes('LOGIN_SUCCEEDED')) return LogIn;
-  if (event.includes('LOGIN_FAILED') || event.includes('BLOCKED'))
-    return ShieldAlert;
+  if (event.includes('LOGIN_FAILED') || event.includes('BLOCKED')) return ShieldAlert;
   if (event.includes('LOGOUT')) return LogOut;
   if (event.includes('PASSWORD') || event.includes('SESSION')) return KeyRound;
   if (event.includes('IMPERSONATION')) return ArrowLeftRight;
   if (event.includes('API_KEY')) return KeyRound;
   if (event.includes('END_USER_REMOVED')) return UserRoundX;
   if (event.includes('END_USER_CREATED')) return UserRoundPlus;
-  if (event.includes('TOTP') || event.includes('PWA_DEVICE'))
-    return ShieldCheck;
-  if (event.includes('MEMBER_CREATED') || event.includes('OWNER_REGISTERED'))
-    return UserRoundPlus;
+  if (event.includes('TOTP') || event.includes('PWA_DEVICE')) return ShieldCheck;
+  if (event.includes('MEMBER_CREATED') || event.includes('OWNER_REGISTERED')) return UserRoundPlus;
   if (event.includes('MEMBER_REMOVED')) return UserRoundX;
   if (event.includes('TENANT')) return Building2;
   return Shield;
 }
 
 function eventTone(log: AuditLog) {
-  if (log.outcome === 'failure')
-    return 'border-[#f3ddd7] bg-[#fff5f2] text-[#a95442]';
-  if (log.event.includes('IMPERSONATION'))
-    return 'border-[#f0e5c9] bg-[#fffaf0] text-[#97732c]';
+  if (log.outcome === 'failure') return 'border-[#f3ddd7] bg-[#fff5f2] text-[#a95442]';
+  if (log.event.includes('IMPERSONATION')) return 'border-[#f0e5c9] bg-[#fffaf0] text-[#97732c]';
   if (log.event.includes('END_USER') || log.event.includes('API_KEY'))
     return 'border-[#dce8f0] bg-[#f3f8fb] text-[#55778e]';
-  if (log.event.includes('MEMBER'))
-    return 'border-[#dce8f0] bg-[#f3f8fb] text-[#55778e]';
+  if (log.event.includes('MEMBER')) return 'border-[#dce8f0] bg-[#f3f8fb] text-[#55778e]';
   return 'border-[#dce9e0] bg-[#f2f8f4] text-[#397253]';
 }
 
@@ -179,19 +172,13 @@ export function AuditLogViewer({
       for (const [key, value] of Object.entries(nextFilters)) {
         if (value) params.set(key, value);
       }
-      const result = await apiRequest<AuditLogResult>(
-        `audit-logs/${scope}?${params.toString()}`,
-      );
+      const result = await apiRequest<AuditLogResult>(`audit-logs/${scope}?${params.toString()}`);
       setData(result);
       setOffset(nextOffset);
       setActiveFilters(nextFilters);
       setExpandedLog(null);
     } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : 'Could not load audit history.',
-      );
+      setError(cause instanceof Error ? cause.message : 'Could not load audit history.');
     } finally {
       setLoading(false);
     }
@@ -220,9 +207,7 @@ export function AuditLogViewer({
         <div>
           <div className="mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.14em] text-[#438267]">
             <Activity size={14} />{' '}
-            {scope === 'platform'
-              ? 'Platform observability'
-              : 'Workspace security'}
+            {scope === 'platform' ? 'Platform observability' : 'Workspace security'}
           </div>
           <h1 className="text-[27px] font-semibold tracking-[-.05em] text-[#1d3027]">
             Activity &amp; audit logs
@@ -261,12 +246,8 @@ export function AuditLogViewer({
       <section className="overflow-hidden rounded-[20px] border border-[#e3eae5] bg-white shadow-[0_8px_28px_rgba(31,53,43,.035)]">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#edf1ee] px-5 py-4 sm:px-6">
           <div>
-            <h2 className="text-[12px] font-semibold text-[#34443b]">
-              Event history
-            </h2>
-            <p className="mt-1 text-[10px] text-[#98a39c]">
-              Newest activity appears first.
-            </p>
+            <h2 className="text-[12px] font-semibold text-[#34443b]">Event history</h2>
+            <p className="mt-1 text-[10px] text-[#98a39c]">Newest activity appears first.</p>
           </div>
           <span className="rounded-full border border-[#e5ebe7] bg-[#fafcfb] px-2.5 py-1 text-[9px] font-semibold text-[#79877f]">
             {scope === 'platform' ? 'All workspaces' : 'This workspace only'}
@@ -286,9 +267,7 @@ export function AuditLogViewer({
               />
               <input
                 value={filters.search}
-                onChange={(event) =>
-                  setFilters({ ...filters, search: event.target.value })
-                }
+                onChange={(event) => setFilters({ ...filters, search: event.target.value })}
                 placeholder="Actor, tenant, or target"
                 className="field h-10 pl-9 text-[10px] normal-case tracking-normal"
               />
@@ -298,9 +277,7 @@ export function AuditLogViewer({
             Activity type
             <select
               value={filters.event}
-              onChange={(event) =>
-                setFilters({ ...filters, event: event.target.value })
-              }
+              onChange={(event) => setFilters({ ...filters, event: event.target.value })}
               className="field select-field mt-1 h-10 px-3 pr-9 text-[10px] normal-case tracking-normal"
             >
               <option value="">All activity</option>
@@ -316,9 +293,7 @@ export function AuditLogViewer({
             <input
               type="date"
               value={filters.startDate}
-              onChange={(event) =>
-                setFilters({ ...filters, startDate: event.target.value })
-              }
+              onChange={(event) => setFilters({ ...filters, startDate: event.target.value })}
               className="field mt-1 h-10 text-[10px] normal-case tracking-normal"
             />
           </label>
@@ -327,9 +302,7 @@ export function AuditLogViewer({
             <input
               type="date"
               value={filters.endDate}
-              onChange={(event) =>
-                setFilters({ ...filters, endDate: event.target.value })
-              }
+              onChange={(event) => setFilters({ ...filters, endDate: event.target.value })}
               className="field mt-1 h-10 text-[10px] normal-case tracking-normal"
             />
           </label>
@@ -338,11 +311,7 @@ export function AuditLogViewer({
               disabled={loading}
               className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-[#24392d] px-4 text-[10px] font-semibold text-white transition hover:bg-[#31523f] disabled:opacity-60 xl:flex-none"
             >
-              {loading ? (
-                <LoaderCircle size={13} className="animate-spin" />
-              ) : (
-                <Search size={13} />
-              )}
+              {loading ? <LoaderCircle size={13} className="animate-spin" /> : <Search size={13} />}
               Apply
             </button>
             {hasFilters && (
@@ -364,10 +333,7 @@ export function AuditLogViewer({
             detail="Check the API connection and database migration, then reload."
           />
         ) : logs.length === 0 ? (
-          <EmptyState
-            title="No matching activity"
-            detail="Try another search or date range."
-          />
+          <EmptyState title="No matching activity" detail="Try another search or date range." />
         ) : (
           <>
             <div className="hidden overflow-x-auto md:block">
@@ -381,9 +347,7 @@ export function AuditLogViewer({
                     {scope === 'platform' && (
                       <th className="min-w-[170px] px-4 py-3.5">Workspace</th>
                     )}
-                    <th className="w-[110px] px-5 py-3.5 text-right">
-                      Details
-                    </th>
+                    <th className="w-[110px] px-5 py-3.5 text-right">Details</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#eff2f0]">
@@ -397,9 +361,7 @@ export function AuditLogViewer({
                         scope={scope}
                         Icon={Icon}
                         expanded={expanded}
-                        onToggle={() =>
-                          setExpandedLog(expanded ? null : log.id)
-                        }
+                        onToggle={() => setExpandedLog(expanded ? null : log.id)}
                       />
                     );
                   })}
@@ -445,15 +407,9 @@ export function AuditLogViewer({
                     </div>
                     {(log.targetEmail || log.impersonatedTenantId) && (
                       <div className="mt-2 pl-12 text-[9px] text-[#718077]">
-                        {log.targetEmail && (
-                          <span>Target: {log.targetEmail}</span>
-                        )}
-                        {log.targetEmail && log.impersonatedTenantId && (
-                          <span> · </span>
-                        )}
-                        {log.impersonatedTenantId && (
-                          <span>Impersonation session</span>
-                        )}
+                        {log.targetEmail && <span>Target: {log.targetEmail}</span>}
+                        {log.targetEmail && log.impersonatedTenantId && <span> · </span>}
+                        {log.impersonatedTenantId && <span>Impersonation session</span>}
                       </div>
                     )}
                     <div className="mt-3 pl-12">
@@ -478,9 +434,7 @@ export function AuditLogViewer({
               </span>
               <div className="flex gap-2">
                 <button
-                  onClick={() =>
-                    void load(activeFilters, Math.max(0, offset - PAGE_SIZE))
-                  }
+                  onClick={() => void load(activeFilters, Math.max(0, offset - PAGE_SIZE))}
                   disabled={loading || offset === 0}
                   className="inline-flex h-9 items-center gap-1 rounded-lg border border-[#e1e8e3] bg-white px-3 text-[9px] font-semibold text-[#58685e] transition hover:bg-[#f5f8f6] disabled:opacity-40"
                 >
@@ -502,8 +456,8 @@ export function AuditLogViewer({
       </section>
 
       <p className="text-[9px] leading-5 text-[#929e96]">
-        Audit events capture completed account and management actions. Passwords
-        and authentication tokens are never included in event details.
+        Audit events capture completed account and management actions. Passwords and authentication
+        tokens are never included in event details.
       </p>
     </div>
   );
@@ -580,9 +534,7 @@ function AuditRow({
                   <div className="max-w-[145px] truncate text-[10px] font-semibold text-[#506057]">
                     {log.tenantName}
                   </div>
-                  <div className="mt-0.5 truncate text-[9px] text-[#9aa69f]">
-                    {log.tenantSlug}
-                  </div>
+                  <div className="mt-0.5 truncate text-[9px] text-[#9aa69f]">{log.tenantSlug}</div>
                   {log.impersonatedTenantId && (
                     <div className="mt-1 inline-flex rounded-full bg-[#fff8e7] px-1.5 py-0.5 text-[8px] font-semibold text-[#92712f]">
                       Impersonated
@@ -634,13 +586,7 @@ function ActorIdentity({
         className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[9px] font-bold ${target ? 'bg-[#f0f2f0] text-[#7c8981]' : superAdmin ? 'bg-[#f8f0d9] text-[#8a6c26]' : 'bg-[#e8f3eb] text-[#347653]'}`}
       >
         <span>
-          {superAdmin ? (
-            <Shield size={12} />
-          ) : target ? (
-            <Eye size={12} />
-          ) : (
-            initials(email, id)
-          )}
+          {superAdmin ? <Shield size={12} /> : target ? <Eye size={12} /> : initials(email, id)}
         </span>
       </span>
       <div className="min-w-0">
@@ -651,11 +597,7 @@ function ActorIdentity({
           {email || id || 'Unknown actor'}
         </div>
         <div className="mt-0.5 text-[8px] capitalize text-[#9aa69f]">
-          {target
-            ? 'Affected account'
-            : superAdmin
-              ? 'Super Admin'
-              : role || 'Member'}
+          {target ? 'Affected account' : superAdmin ? 'Super Admin' : role || 'Member'}
         </div>
       </div>
     </div>
@@ -674,13 +616,7 @@ function OutcomeBadge({ outcome }: { outcome: string }) {
   );
 }
 
-function DetailsButton({
-  expanded,
-  onClick,
-}: {
-  expanded: boolean;
-  onClick: () => void;
-}) {
+function DetailsButton({ expanded, onClick }: { expanded: boolean; onClick: () => void }) {
   return (
     <button
       type="button"
@@ -689,10 +625,7 @@ function DetailsButton({
       aria-expanded={expanded}
     >
       <span>{expanded ? 'Hide' : 'Details'}</span>
-      <ChevronDown
-        size={11}
-        className={`transition-transform ${expanded ? 'rotate-180' : ''}`}
-      />
+      <ChevronDown size={11} className={`transition-transform ${expanded ? 'rotate-180' : ''}`} />
     </button>
   );
 }
@@ -701,25 +634,10 @@ function EventDetails({ log }: { log: AuditLog }) {
   return (
     <div className="mt-3 rounded-xl border border-[#e8eeea] bg-white p-3 sm:p-4">
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <DetailItem
-          label="IP address"
-          value={log.ipAddress || 'Not recorded'}
-        />
-        <DetailItem
-          label="Session"
-          value={log.sessionId || 'Not recorded'}
-          mono
-        />
-        <DetailItem
-          label="Request ID"
-          value={log.requestId || 'Not recorded'}
-          mono
-        />
-        <DetailItem
-          label="Tenant ID"
-          value={log.tenantId || 'Platform event'}
-          mono
-        />
+        <DetailItem label="IP address" value={log.ipAddress || 'Not recorded'} />
+        <DetailItem label="Session" value={log.sessionId || 'Not recorded'} mono />
+        <DetailItem label="Request ID" value={log.requestId || 'Not recorded'} mono />
+        <DetailItem label="Tenant ID" value={log.tenantId || 'Platform event'} mono />
       </div>
       {Object.keys(log.metadata || {}).length > 0 && (
         <div className="mt-4 border-t border-[#edf1ee] pt-3">
@@ -746,9 +664,7 @@ function DetailItem({
 }) {
   return (
     <div className="min-w-0">
-      <div className="text-[8px] font-bold uppercase tracking-[.09em] text-[#a0aaa4]">
-        {label}
-      </div>
+      <div className="text-[8px] font-bold uppercase tracking-[.09em] text-[#a0aaa4]">{label}</div>
       <div
         className={`mt-1 truncate text-[9px] text-[#64736a] ${mono ? 'font-mono' : ''}`}
         title={value}

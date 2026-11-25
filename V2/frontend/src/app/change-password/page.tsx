@@ -14,5 +14,12 @@ export default async function ChangePasswordPage() {
     redirect(profile.member.isSuperAdmin && !profile.tenant ? '/admin' : '/dashboard');
   }
 
-  return <AuthFrame><ForcedPasswordForm isSuperAdmin={profile.member.isSuperAdmin} hasTenant={Boolean(profile.tenant)} /></AuthFrame>;
+  return (
+    <AuthFrame>
+      <ForcedPasswordForm
+        isSuperAdmin={profile.member.isSuperAdmin}
+        hasTenant={Boolean(profile.tenant)}
+      />
+    </AuthFrame>
+  );
 }

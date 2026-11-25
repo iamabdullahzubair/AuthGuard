@@ -12,7 +12,7 @@ export async function serverApi<T>(path: string): Promise<ApiEnvelope<T> | null>
       headers: { Authorization: `Bearer ${token}` },
       cache: 'no-store',
     });
-    const envelope = await response.json() as ApiEnvelope<T>;
+    const envelope = (await response.json()) as ApiEnvelope<T>;
     return response.ok && envelope.success ? envelope : null;
   } catch {
     return null;

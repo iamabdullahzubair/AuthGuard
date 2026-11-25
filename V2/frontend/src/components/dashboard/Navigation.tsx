@@ -29,13 +29,7 @@ const items = [
   { href: '/dashboard/security', label: 'Security & sessions', icon: KeyRound },
 ];
 
-export function Navigation({
-  workspace,
-  owner,
-}: {
-  workspace: string;
-  owner: boolean;
-}) {
+export function Navigation({ workspace, owner }: { workspace: string; owner: boolean }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const visibleItems = owner
@@ -47,13 +41,11 @@ export function Navigation({
             '/dashboard/activity',
             '/dashboard/end-users',
             '/dashboard/api-keys',
-          ].includes(item.href),
+          ].includes(item.href)
       );
 
   const links = visibleItems.map((item) => {
-    const active = item.exact
-      ? pathname === item.href
-      : pathname.startsWith(item.href);
+    const active = item.exact ? pathname === item.href : pathname.startsWith(item.href);
     const Icon = item.icon;
     return (
       <Link
@@ -64,16 +56,10 @@ export function Navigation({
       >
         <Icon
           size={16}
-          className={
-            active
-              ? 'text-[#a8edbf]'
-              : 'text-[#89a899] group-hover:text-[#c8f0d5]'
-          }
+          className={active ? 'text-[#a8edbf]' : 'text-[#89a899] group-hover:text-[#c8f0d5]'}
         />
         {item.label}
-        {active && (
-          <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[#a8edbf]" />
-        )}
+        {active && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[#a8edbf]" />}
       </Link>
     );
   });
@@ -103,9 +89,7 @@ export function Navigation({
               <ShieldCheck size={20} />
             </span>
             <span>
-              <span className="block text-[15px] font-bold tracking-[-.04em]">
-                AuthGuard
-              </span>
+              <span className="block text-[15px] font-bold tracking-[-.04em]">AuthGuard</span>
               <span className="mt-0.5 block text-[9px] font-bold uppercase tracking-[.16em] text-[#86b29b]">
                 Control room
               </span>
@@ -129,12 +113,8 @@ export function Navigation({
               {workspace.slice(0, 1).toUpperCase()}
             </div>
             <div className="min-w-0">
-              <div className="truncate text-[11px] font-semibold text-[#f1f7f2]">
-                {workspace}
-              </div>
-              <div className="mt-0.5 text-[9px] text-[#94b2a2]">
-                Tenant workspace
-              </div>
+              <div className="truncate text-[11px] font-semibold text-[#f1f7f2]">{workspace}</div>
+              <div className="mt-0.5 text-[9px] text-[#94b2a2]">Tenant workspace</div>
             </div>
           </div>
         </div>
@@ -144,9 +124,7 @@ export function Navigation({
         </nav>
 
         <AccountActions className="mt-auto h-10 w-full justify-start border-transparent bg-transparent px-3 text-[#afc5b9] hover:border-transparent hover:bg-white/[.06] hover:text-white" />
-        <div className="px-2 pt-4 text-[9px] text-[#728d7e]">
-          AuthGuard · Secure access
-        </div>
+        <div className="px-2 pt-4 text-[9px] text-[#728d7e]">AuthGuard · Secure access</div>
       </aside>
     </>
   );

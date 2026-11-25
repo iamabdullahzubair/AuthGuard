@@ -5,5 +5,9 @@ import { LoginForm } from '@/components/auth/LoginForm';
 export const metadata: Metadata = { title: 'Sign in' };
 
 export default function LoginPage() {
-  return <AuthFrame><LoginForm /></AuthFrame>;
+  return (
+    <AuthFrame>
+      <LoginForm />
+    </AuthFrame>
+  );
 }
