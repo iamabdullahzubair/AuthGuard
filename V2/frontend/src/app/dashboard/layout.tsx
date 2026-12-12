@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { ExitImpersonation } from '@/components/dashboard/ExitImpersonation';
 import { Navigation } from '@/components/dashboard/Navigation';
+import { PageTours } from '@/components/onboarding/PageTours';
 import { getServerProfile } from '@/lib/server-api';
 
 export const dynamic = 'force-dynamic';
@@ -23,6 +24,7 @@ export default async function DashboardLayout({
         owner={!profile.member.isSuperAdmin && profile.member.role === 'owner'}
       />
       <div className="min-w-0 flex-1">
+        {!profile.member.isSuperAdmin && <PageTours scope="tenant" />}
         {profile.member.isSuperAdmin && profile.tenant && (
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#f0dca8] bg-[#fff8e7] px-5 py-2.5 pl-[68px] text-[11px] text-[#775719] lg:px-8">
             <span>

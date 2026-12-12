@@ -111,6 +111,23 @@ test('end-user onboarding, TOTP, PWA push login, API key revocation and tenant s
       'Content-Type': 'application/json',
     };
 
+    const onboardingBefore = await fetch(`${base}/tours/tenant.dashboard?version=1`, {
+      headers: ownerHeaders,
+    });
+    assert.equal(onboardingBefore.status, 200);
+    assert.equal((await onboardingBefore.json()).data.progress, null);
+    const onboardingComplete = await fetch(`${base}/tours/tenant.dashboard`, {
+      method: 'PUT',
+      headers: ownerHeaders,
+      body: JSON.stringify({ version: 1, status: 'completed', currentStep: 2 }),
+    });
+    assert.equal(onboardingComplete.status, 200);
+    assert.equal((await onboardingComplete.json()).data.progress.status, 'completed');
+    const onboardingAfter = await fetch(`${base}/tours/tenant.dashboard?version=1`, {
+      headers: ownerHeaders,
+    });
+    assert.equal((await onboardingAfter.json()).data.progress.status, 'completed');
+
     const tenantStats = await fetch(`${base}/tenant/stats`, { headers: ownerHeaders });
     assert.equal(tenantStats.status, 200);
     assert.equal((await tenantStats.json()).data.users.total, 0);
@@ -544,6 +561,12 @@ test('end-user onboarding, TOTP, PWA push login, API key revocation and tenant s
     assert.ok(audit.rows.some((row) => row.event === 'END_USER_PWA_DEVICE_PAIRED'));
     assert.ok(audit.rows.some((row) => row.event === 'END_USER_TOTP_VERIFIED'));
     assert.ok(audit.rows.some((row) => row.event === 'END_USER_2FA_RESET'));
+    const savedTour = await pool.query(
+      `SELECT status FROM member_tour_progress
+        WHERE member_id = $1 AND tour_key = 'tenant.dashboard' AND tour_version = 1`,
+      [ownerId]
+    );
+    assert.equal(savedTour.rows[0]?.status, 'completed');
     assert.equal(
       audit.rows.some((row) => JSON.stringify(row.metadata).includes(secret)),
       false

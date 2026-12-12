@@ -75,6 +75,7 @@ const eventOptions = [
   ['AUTH_PASSWORD_CHANGED', 'Password changed'],
   ['AUTH_SESSION_REVOKED', 'Session revoked'],
   ['TENANT_OWNER_REGISTERED', 'Workspace registered'],
+  ['TENANT_ONBOARDING_TOUR_COMPLETED', 'Workspace setup guide completed'],
   ['TENANT_MEMBER_CREATED', 'Member added'],
   ['TENANT_MEMBER_ROLE_CHANGED', 'Member role changed'],
   ['TENANT_MEMBER_REMOVED', 'Member removed'],

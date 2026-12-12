@@ -15,7 +15,9 @@ const uuid = () => crypto.randomUUID();
 test('Super Admin tenant lifecycle, owner recovery, impersonation, analytics and system health', async () => {
   const suffix = uuid();
   const slug = `admin-e2e-${suffix.slice(0, 8)}`;
-  const superAdminId = uuid();
+  let superAdminId;
+  let superAdminEmail;
+  let createdSuperAdmin = false;
   const sessionId = uuid();
   const token = crypto.randomBytes(32).toString('hex');
   const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
@@ -25,11 +27,22 @@ test('Super Admin tenant lifecycle, owner recovery, impersonation, analytics and
 
   try {
     await connectRedis();
-    await pool.query(
-      `INSERT INTO tenant_members(id, email, password_hash, role, is_super_admin)
-       VALUES($1, $2, 'test-only-hash', 'super_admin', true)`,
-      [superAdminId, `super-${suffix}@example.invalid`]
+    const existingSuperAdmin = await pool.query(
+      `SELECT id, email FROM tenant_members WHERE is_super_admin = true LIMIT 1`
     );
+    if (existingSuperAdmin.rowCount) {
+      superAdminId = existingSuperAdmin.rows[0].id;
+      superAdminEmail = existingSuperAdmin.rows[0].email;
+    } else {
+      superAdminId = uuid();
+      superAdminEmail = `super-${suffix}@example.invalid`;
+      await pool.query(
+        `INSERT INTO tenant_members(id, email, password_hash, role, is_super_admin)
+         VALUES($1, $2, 'test-only-hash', 'super_admin', true)`,
+        [superAdminId, superAdminEmail]
+      );
+      createdSuperAdmin = true;
+    }
     await pool.query(
       `INSERT INTO auth_sessions(id, member_id, token_hash, expires_at, device_name, device_type)
        VALUES($1, $2, $3, NOW() + INTERVAL '1 hour', 'e2e admin', 'web')`,
@@ -142,7 +155,7 @@ test('Super Admin tenant lifecycle, owner recovery, impersonation, analytics and
 
     const audit = await pool.query(
       `SELECT event FROM audit_logs WHERE tenant_id = $1 OR actor_email = $2`,
-      [createdTenantId, `super-${suffix}@example.invalid`]
+      [createdTenantId, superAdminEmail]
     );
     const events = new Set(audit.rows.map((row) => row.event));
     for (const event of [
@@ -159,17 +172,19 @@ test('Super Admin tenant lifecycle, owner recovery, impersonation, analytics and
       server.closeAllConnections?.();
       await new Promise((resolve) => server.close(resolve));
     }
-    await pool
-      .query('DELETE FROM audit_logs WHERE tenant_id = $1 OR actor_email = $2', [
-        createdTenantIdForCleanup,
-        `super-${suffix}@example.invalid`,
-      ])
-      .catch(() => {});
+    if (createdTenantIdForCleanup) {
+      await pool
+        .query('DELETE FROM audit_logs WHERE tenant_id = $1', [createdTenantIdForCleanup])
+        .catch(() => {});
+    }
+    await pool.query('DELETE FROM auth_sessions WHERE id = $1', [sessionId]).catch(() => {});
     if (createdTenantIdForCleanup) {
       await pool
         .query('DELETE FROM tenants WHERE id = $1', [createdTenantIdForCleanup])
         .catch(() => {});
     }
-    await pool.query('DELETE FROM tenant_members WHERE id = $1', [superAdminId]).catch(() => {});
+    if (createdSuperAdmin) {
+      await pool.query('DELETE FROM tenant_members WHERE id = $1', [superAdminId]).catch(() => {});
+    }
   }
 });

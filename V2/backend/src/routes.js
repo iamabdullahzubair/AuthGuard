@@ -8,6 +8,7 @@ import endUsersRoutes, { endUserIntegrationRouter } from './modules/endUsers/end
 import apiKeysRoutes from './modules/apiKeys/apiKeys.routes.js';
 import tenantSettingsRoutes from './modules/tenantSettings/tenantSettings.routes.js';
 import webhookManagementRoutes from './modules/webhooks/webhookManagement.routes.js';
+import toursRoutes from './modules/tours/tours.routes.js';
 
 const router = Router();
 
@@ -18,6 +19,7 @@ router.use('/tenant-members', requireSession, requirePasswordChangeComplete, ten
 router.use('/end-users', endUsersRoutes);
 router.use('/api-keys', requireSession, requirePasswordChangeComplete, apiKeysRoutes);
 router.use('/tenant', requireSession, requirePasswordChangeComplete, tenantSettingsRoutes);
+router.use('/tours', toursRoutes);
 router.use('/webhooks', requireSession, requirePasswordChangeComplete, webhookManagementRoutes);
 router.use('/integration', endUserIntegrationRouter);
 

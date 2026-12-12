@@ -36,6 +36,7 @@ export function AdminNavigation() {
             <Link
               key={item.href}
               href={item.href}
+              data-tour-admin-nav={item.href}
               className={`inline-flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-[10px] font-semibold ${active ? 'bg-[#edf5ef] text-[#286344]' : 'text-[#758279] hover:bg-[#f5f8f5]'}`}
             >
               <Icon size={13} />
@@ -79,6 +80,7 @@ export function AdminNavigation() {
               <Link
                 key={item.href}
                 href={item.href}
+                data-tour-admin-nav={item.href}
                 className={`group flex items-center gap-3 rounded-xl px-3 py-2.5 text-[11px] font-medium transition ${active ? 'bg-[#35483b] text-white shadow-sm' : 'text-[#afc5b9] hover:bg-white/[.06] hover:text-white'}`}
               >
                 <Icon

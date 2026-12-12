@@ -28,7 +28,6 @@ type TenantStats = {
     approvalRate: number | null;
   };
 };
-
 export default async function DashboardPage() {
   const profile = await getServerProfile();
   if (!profile) redirect('/login');

@@ -1,10 +1,12 @@
 import { AdminNavigation } from './AdminNavigation';
+import { PageTours } from '@/components/onboarding/PageTours';
 
 export function AdminShell({ email, children }: { email: string; children: React.ReactNode }) {
   return (
     <div className="min-h-screen bg-[#f5f7f4] lg:flex">
       <AdminNavigation />
       <div className="min-w-0 flex-1">
+        <PageTours scope="platform" />
         <header className="sticky top-0 z-30 flex h-[68px] items-center justify-between border-b border-[#e6ece7] bg-white/90 px-5 backdrop-blur-xl sm:px-8 lg:px-9">
           <div>
             <div className="text-[10px] font-medium text-[#89968e]">AuthGuard</div>

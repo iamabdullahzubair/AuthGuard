@@ -57,6 +57,7 @@ export function Navigation({ workspace, owner }: { workspace: string; owner: boo
       <Link
         key={item.href}
         href={item.href}
+        data-tour-nav={item.href}
         onClick={() => setOpen(false)}
         className={`group flex items-center gap-3 rounded-xl px-3 py-2.5 text-[12px] font-medium transition ${active ? 'bg-[#214a3d] text-white shadow-sm' : 'text-[#afc5b9] hover:bg-white/[.06] hover:text-white'}`}
       >
