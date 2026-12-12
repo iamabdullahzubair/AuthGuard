@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '@/lib/api';
 import { ClientDateTime } from '@/components/ClientDateTime';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 
 type Endpoint = {
   id: string;
@@ -65,6 +66,7 @@ export function WebhooksClient({
   const [editUrl, setEditUrl] = useState('');
   const [editEvents, setEditEvents] = useState<string[]>([]);
   const [editHeaders, setEditHeaders] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState<Endpoint | null>(null);
 
   async function refresh() {
     const [endpointData, deliveryData] = await Promise.all([
@@ -179,13 +181,13 @@ export function WebhooksClient({
   }
 
   async function remove(hook: Endpoint) {
-    if (!window.confirm(`Delete webhook endpoint ${hook.url}?`)) return;
     setBusy(hook.id);
     setNotice('');
     try {
       await apiRequest(`webhooks/${hook.id}`, { method: 'DELETE' });
       setHooks((current) => current.filter((item) => item.id !== hook.id));
       setDeliveries((current) => current.filter((item) => item.webhookId !== hook.id));
+      setDeleteTarget(null);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : 'Could not delete endpoint.');
     } finally {
@@ -473,7 +475,10 @@ export function WebhooksClient({
                   disabled={busy === hook.id}
                   aria-label="Delete endpoint"
                   className="btn-secondary h-8 px-2.5 text-[9px] text-[#9b4c42]"
-                  onClick={() => void remove(hook)}
+                  onClick={() => {
+                    setNotice('');
+                    setDeleteTarget(hook);
+                  }}
                 >
                   <Trash2 size={12} />
                 </button>
@@ -560,6 +565,20 @@ export function WebhooksClient({
           </div>
         )}
       </section>
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Delete webhook endpoint?"
+        description={
+          deleteTarget
+            ? `Delete ${deleteTarget.url}? New events will no longer be delivered to this endpoint.`
+            : ''
+        }
+        confirmLabel="Delete endpoint"
+        loading={Boolean(deleteTarget && busy === deleteTarget.id)}
+        error={notice || null}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => (deleteTarget ? remove(deleteTarget) : undefined)}
+      />
     </div>
   );
 }

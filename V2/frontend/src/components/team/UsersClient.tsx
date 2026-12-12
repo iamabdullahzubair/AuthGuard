@@ -3,6 +3,7 @@
 import { FormEvent, useMemo, useState } from 'react';
 import { apiRequest } from '@/lib/api';
 import { ClientDateTime } from '@/components/ClientDateTime';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import {
   Check,
   CircleAlert,
@@ -308,7 +309,10 @@ export function UsersClient({
                             Edit role
                           </button>
                           <button
-                            onClick={() => setRemoving(member)}
+                            onClick={() => {
+                              setNotice(null);
+                              setRemoving(member);
+                            }}
                             className="rounded-lg p-2 text-[#a1aaa4] hover:bg-[#fff2ef] hover:text-[#bd5543]"
                             aria-label={`Remove ${member.email}`}
                           >
@@ -448,42 +452,21 @@ export function UsersClient({
         </div>
       )}
 
-      {removing && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-[#11241c]/45 p-4 backdrop-blur-[3px]">
-          <section
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="remove-member-title"
-            className="surface-shadow w-full max-w-[420px] rounded-[22px] bg-white p-6"
-          >
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#fff0ed] text-[#bd5543]">
-              <Trash2 size={17} />
-            </div>
-            <h2 id="remove-member-title" className="mt-4 text-[18px] font-semibold text-[#24352c]">
-              Remove this member?
-            </h2>
-            <p className="mt-2 text-[11px] leading-5 text-[#79867e]">
-              This removes <strong className="text-[#394a40]">{removing.email}</strong> from the
-              workspace and revokes their active sessions. This cannot be undone.
-            </p>
-            <div className="mt-6 flex justify-end gap-2">
-              <button
-                className="btn-secondary h-9 px-4 text-[11px]"
-                onClick={() => setRemoving(null)}
-              >
-                Keep member
-              </button>
-              <button
-                className="inline-flex h-9 items-center gap-2 rounded-[10px] bg-[#b94e3c] px-4 text-[11px] font-semibold text-white hover:bg-[#a84232] disabled:opacity-60"
-                disabled={busy}
-                onClick={removeMember}
-              >
-                {busy ? 'Removing…' : 'Remove member'}
-              </button>
-            </div>
-          </section>
-        </div>
-      )}
+      <ConfirmDialog
+        open={Boolean(removing)}
+        title="Remove this member?"
+        description={
+          removing
+            ? `This removes ${removing.email} from the workspace and revokes their active sessions. This cannot be undone.`
+            : ''
+        }
+        confirmLabel="Remove member"
+        cancelLabel="Keep member"
+        loading={busy}
+        error={notice?.kind === 'error' ? notice.text : null}
+        onCancel={() => setRemoving(null)}
+        onConfirm={removeMember}
+      />
     </div>
   );
 }
