@@ -56,6 +56,16 @@ const completeSchema = z.object({
   device_name: z.string().trim().min(1).max(120),
   totp_code: z.string().regex(/^\d{6}$/),
 });
+const pushDecisionSchema = z.object({
+  challenge_id: z.string().uuid(),
+  device_id: z.string().min(1).max(64),
+  decision: z.enum(['approved', 'denied']),
+  signature: z
+    .string()
+    .min(80)
+    .max(100)
+    .regex(/^[A-Za-z0-9_-]+$/),
+});
 
 export const endUsersController = {
   async list(req, res) {
@@ -212,6 +222,47 @@ export const endUsersController = {
         tenantId: req.tenant.id,
         userId: req.params.userId,
         code,
+        req,
+      })
+    );
+  },
+
+  async createPushLoginChallenge(req, res) {
+    return APIResponse.success(
+      res,
+      await service.createPushLoginChallenge({
+        tenantId: req.tenant.id,
+        userId: req.params.userId,
+        req,
+      }),
+      { statusCode: 201, message: 'Push login request sent' }
+    );
+  },
+
+  async pollPushLoginChallenge(req, res) {
+    const { challenge_token: challengeToken } = parse(
+      z.object({ challenge_token: z.string().min(40).max(100) }),
+      req.body
+    );
+    return APIResponse.success(
+      res,
+      await service.pollPushLoginChallenge({
+        tenantId: req.tenant.id,
+        challengeId: req.params.challengeId,
+        challengeToken,
+      })
+    );
+  },
+
+  async respondToPushLogin(req, res) {
+    const input = parse(pushDecisionSchema, req.body);
+    return APIResponse.success(
+      res,
+      await service.respondToPushLogin({
+        challengeId: input.challenge_id,
+        deviceId: input.device_id,
+        decision: input.decision,
+        signature: input.signature,
         req,
       })
     );

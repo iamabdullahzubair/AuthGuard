@@ -390,3 +390,135 @@ export async function revokeDevice(tenantId, userId, deviceId) {
   );
   return Boolean(result.rowCount);
 }
+
+export async function createPushLoginChallenge({
+  id,
+  tenantId,
+  userId,
+  tokenHash,
+  nonce,
+  expiresAt,
+}) {
+  const result = await pool.query(
+    `INSERT INTO end_user_login_challenges (id, tenant_id, end_user_id, token_hash, nonce, expires_at)
+     SELECT $1, u.tenant_id, u.id, $4, $5, $6
+       FROM end_users u
+       JOIN tenants t ON t.id = u.tenant_id
+       JOIN end_user_totp factor ON factor.end_user_id = u.id
+      WHERE u.tenant_id = $2 AND u.id = $3
+        AND u.status = 'active' AND u.two_factor_enabled = true AND t.status = 'active'
+     RETURNING id`,
+    [id, tenantId, userId, tokenHash, nonce, expiresAt]
+  );
+  if (!result.rowCount) return null;
+
+  const devices = await pool.query(
+    `SELECT id, device_name, push_subscription
+       FROM end_user_devices
+      WHERE tenant_id = $1 AND end_user_id = $2
+        AND status = 'active' AND revoked_at IS NULL
+        AND push_subscription IS NOT NULL AND public_key IS NOT NULL`,
+    [tenantId, userId]
+  );
+  return devices.rows;
+}
+
+export async function getPushChallengeForPoll({ challengeId, tokenHash, tenantId }) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await client.query(
+      `SELECT c.status, c.expires_at, u.id AS user_id, u.email
+         FROM end_user_login_challenges c
+         JOIN end_users u ON u.id = c.end_user_id
+         JOIN tenants t ON t.id = c.tenant_id
+        WHERE c.id = $1 AND c.token_hash = $2 AND c.tenant_id = $3
+          AND u.status = 'active' AND t.status = 'active'
+        FOR UPDATE OF c`,
+      [challengeId, tokenHash, tenantId]
+    );
+    const challenge = result.rows[0];
+    if (!challenge) {
+      await client.query('COMMIT');
+      return null;
+    }
+    if (challenge.status === 'pending' && new Date(challenge.expires_at) <= new Date()) {
+      await client.query(
+        `UPDATE end_user_login_challenges SET status = 'expired'
+          WHERE id = $1 AND status = 'pending' AND expires_at <= NOW()`,
+        [challengeId]
+      );
+      challenge.status = 'expired';
+    } else if (challenge.status === 'approved') {
+      await client.query(`UPDATE end_user_login_challenges SET status = 'consumed' WHERE id = $1`, [
+        challengeId,
+      ]);
+      challenge.status = 'approved';
+    }
+    await client.query('COMMIT');
+    return challenge;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function getPushChallengeForResponse(challengeId, deviceId) {
+  const result = await pool.query(
+    `SELECT c.id, c.tenant_id, c.end_user_id, c.nonce, c.status, c.expires_at,
+            u.email, d.public_key, d.device_name
+       FROM end_user_login_challenges c
+       JOIN end_users u ON u.id = c.end_user_id
+       JOIN tenants t ON t.id = c.tenant_id
+       JOIN end_user_devices d ON d.end_user_id = c.end_user_id
+      WHERE c.id = $1 AND d.id = $2 AND d.tenant_id = c.tenant_id
+        AND c.status = 'pending' AND c.expires_at > NOW()
+        AND u.status = 'active' AND u.two_factor_enabled = true
+        AND t.status = 'active' AND d.status = 'active' AND d.revoked_at IS NULL`,
+    [challengeId, deviceId]
+  );
+  return result.rows[0] || null;
+}
+
+export async function decidePushChallenge({ challengeId, deviceId, decision }) {
+  const result = await pool.query(
+    `UPDATE end_user_login_challenges
+        SET status = $3, responded_by_device_id = $2, responded_at = NOW()
+      WHERE id = $1 AND status = 'pending' AND expires_at > NOW()
+        AND EXISTS (
+          SELECT 1
+            FROM end_user_devices d
+            JOIN end_users u ON u.id = d.end_user_id
+            JOIN tenants t ON t.id = d.tenant_id
+           WHERE d.id = $2
+             AND d.end_user_id = end_user_login_challenges.end_user_id
+             AND d.tenant_id = end_user_login_challenges.tenant_id
+             AND d.status = 'active' AND d.revoked_at IS NULL
+             AND u.status = 'active' AND u.two_factor_enabled = true
+             AND t.status = 'active'
+        )
+      RETURNING tenant_id, end_user_id`,
+    [challengeId, deviceId, decision]
+  );
+  if (!result.rowCount) return null;
+  await pool.query(`UPDATE end_user_devices SET last_used_at = NOW() WHERE id = $1`, [deviceId]);
+  return result.rows[0];
+}
+
+export async function cancelPushChallenge(challengeId) {
+  await pool.query(
+    `UPDATE end_user_login_challenges SET status = 'cancelled'
+      WHERE id = $1 AND status = 'pending'`,
+    [challengeId]
+  );
+}
+
+export async function revokeExpiredPushDevice(deviceId) {
+  await pool.query(
+    `UPDATE end_user_devices SET status = 'revoked', revoked_at = NOW()
+      WHERE id = $1 AND revoked_at IS NULL`,
+    [deviceId]
+  );
+}

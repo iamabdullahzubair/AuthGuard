@@ -23,3 +23,58 @@ export async function limitEndUserTotpAttempts(req, res, next) {
     return next(error);
   }
 }
+
+export async function limitPushLoginResponses(req, res, next) {
+  try {
+    const subject = req.body?.challenge_id || 'unknown';
+    const key = makeRateLimitKey(`push-login-response\0${subject}\0${req.ip || 'unknown'}`);
+    const count = Number(await consumeAttempt(key, 300));
+    if (count > 10) {
+      return APIResponse.error(res, {
+        statusCode: 429,
+        code: 'PUSH_LOGIN_RATE_LIMITED',
+        message: 'Too many device responses. Try again in a few minutes.',
+      });
+    }
+    return next();
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function limitPushLoginAction(req, res, next, { action, maxAttempts, windowSeconds }) {
+  try {
+    const subject = req.params.userId || req.params.challengeId || 'unknown';
+    const tenantId = req.tenant?.id || 'public';
+    const key = makeRateLimitKey(
+      `push-login-${action}\0${tenantId}\0${subject}\0${req.ip || 'unknown'}`
+    );
+    const count = Number(await consumeAttempt(key, windowSeconds));
+    if (count > maxAttempts) {
+      return APIResponse.error(res, {
+        statusCode: 429,
+        code: 'PUSH_LOGIN_RATE_LIMITED',
+        message: 'Too many push login requests. Try again shortly.',
+      });
+    }
+    return next();
+  } catch (error) {
+    return next(error);
+  }
+}
+
+export function limitPushLoginCreation(req, res, next) {
+  return limitPushLoginAction(req, res, next, {
+    action: 'create',
+    maxAttempts: 5,
+    windowSeconds: 60,
+  });
+}
+
+export function limitPushLoginPolls(req, res, next) {
+  return limitPushLoginAction(req, res, next, {
+    action: 'poll',
+    maxAttempts: 30,
+    windowSeconds: 60,
+  });
+}

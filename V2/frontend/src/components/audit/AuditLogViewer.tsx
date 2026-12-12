@@ -91,6 +91,10 @@ const eventOptions = [
   ['END_USER_TOTP_VERIFIED', 'Authenticator check succeeded'],
   ['END_USER_PWA_DEVICE_PAIRED', 'AuthGuard device paired'],
   ['END_USER_DEVICE_REVOKED', 'AuthGuard device revoked'],
+  ['END_USER_PUSH_LOGIN_REQUESTED', 'Push sign in requested'],
+  ['END_USER_PUSH_LOGIN_APPROVED', 'Push sign in approved'],
+  ['END_USER_PUSH_LOGIN_DENIED', 'Push sign in denied'],
+  ['END_USER_PUSH_LOGIN_RESPONSE_FAILED', 'Push sign in proof failed'],
   ['SUPER_ADMIN_TENANT_CREATED', 'Tenant onboarded'],
   ['SUPER_ADMIN_TENANT_UPDATED', 'Tenant settings changed'],
   ['SUPER_ADMIN_TENANT_OWNER_PASSWORD_RESET', 'Owner password reset'],
@@ -113,7 +117,8 @@ function iconFor(event: string) {
   if (event.includes('API_KEY')) return KeyRound;
   if (event.includes('END_USER_REMOVED')) return UserRoundX;
   if (event.includes('END_USER_CREATED')) return UserRoundPlus;
-  if (event.includes('TOTP') || event.includes('PWA_DEVICE')) return ShieldCheck;
+  if (event.includes('TOTP') || event.includes('PWA_DEVICE') || event.includes('PUSH_LOGIN'))
+    return ShieldCheck;
   if (event.includes('MEMBER_CREATED') || event.includes('OWNER_REGISTERED')) return UserRoundPlus;
   if (event.includes('MEMBER_REMOVED')) return UserRoundX;
   if (event.includes('TENANT')) return Building2;

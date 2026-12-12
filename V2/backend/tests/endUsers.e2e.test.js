@@ -41,7 +41,7 @@ function code(secret, time = Date.now()) {
 
 const uuid = () => crypto.randomUUID();
 
-test('end-user onboarding, TOTP verification/replay protection, PWA pairing, API key revocation and tenant scope', async (t) => {
+test('end-user onboarding, TOTP, PWA push login, API key revocation and tenant scope', async (t) => {
   const suffix = uuid();
   const tenantId = uuid();
   const otherTenantId = uuid();
@@ -49,6 +49,17 @@ test('end-user onboarding, TOTP verification/replay protection, PWA pairing, API
   const sessionId = uuid();
   const token = crypto.randomBytes(32).toString('hex');
   const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+  const pwaSigningKeys = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const pwaPublicKey = pwaSigningKeys.publicKey.export({ format: 'jwk' });
+  const pwaPushKeys = crypto.createECDH('prime256v1');
+  pwaPushKeys.generateKeys();
+  const pushSubscription = {
+    endpoint: `https://fcm.googleapis.com/${suffix}`,
+    keys: {
+      p256dh: pwaPushKeys.getPublicKey().toString('base64url'),
+      auth: crypto.randomBytes(16).toString('base64url'),
+    },
+  };
   let keyId;
   let apiSecret;
   const otherSecret = `agv2_test_${crypto.randomBytes(32).toString('base64url')}`;
@@ -268,19 +279,8 @@ test('end-user onboarding, TOTP verification/replay protection, PWA pairing, API
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         enroll_token: payload.enroll_token,
-        push_subscription: {
-          endpoint: `https://push.example.invalid/${suffix}`,
-          keys: {
-            p256dh: Buffer.alloc(32, 1).toString('base64url'),
-            auth: Buffer.alloc(16, 2).toString('base64url'),
-          },
-        },
-        public_key: {
-          kty: 'EC',
-          crv: 'P-256',
-          x: Buffer.alloc(32, 3).toString('base64url'),
-          y: Buffer.alloc(32, 4).toString('base64url'),
-        },
+        push_subscription: pushSubscription,
+        public_key: pwaPublicKey,
         device_name: 'E2E PWA',
         totp_code: code(payload.secret),
       }),
@@ -294,6 +294,97 @@ test('end-user onboarding, TOTP verification/replay protection, PWA pairing, API
       headers: ownerHeaders,
     });
     assert.equal((await devicesRes.json()).data.devices.length, 1);
+
+    const originalFetch = globalThis.fetch;
+    let notificationCount = 0;
+    globalThis.fetch = async (input, init) => {
+      if (String(input).startsWith('https://fcm.googleapis.com/')) {
+        notificationCount += 1;
+        assert.equal(init.method, 'POST');
+        assert.equal(init.headers['Content-Encoding'], 'aes128gcm');
+        return new Response(null, { status: 201 });
+      }
+      return originalFetch(input, init);
+    };
+    let loginChallenge;
+    try {
+      const challengeRes = await fetch(
+        `${base}/integration/users/${pwaUser.id}/push-login-challenges`,
+        {
+          method: 'POST',
+          headers: keyHeaders,
+          body: JSON.stringify({}),
+        }
+      );
+      assert.equal(challengeRes.status, 201);
+      loginChallenge = (await challengeRes.json()).data;
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+    assert.equal(notificationCount, 1);
+
+    const decision = 'approved';
+    const signedMessage = `AuthGuard-Push-Login\nv1\n${loginChallenge.challengeId}\n${loginChallenge.nonce}\n${decision}\n${paired.deviceId}`;
+    const signature = crypto
+      .sign('sha256', Buffer.from(signedMessage), {
+        key: pwaSigningKeys.privateKey,
+        dsaEncoding: 'ieee-p1363',
+      })
+      .toString('base64url');
+    const invalidResponse = await fetch(`${base}/end-users/push-login/respond`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        challenge_id: loginChallenge.challengeId,
+        device_id: paired.deviceId,
+        decision,
+        signature: Buffer.alloc(64).toString('base64url'),
+      }),
+    });
+    assert.equal(invalidResponse.status, 401);
+    const responseRes = await fetch(`${base}/end-users/push-login/respond`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        challenge_id: loginChallenge.challengeId,
+        device_id: paired.deviceId,
+        decision,
+        signature,
+      }),
+    });
+    assert.equal(responseRes.status, 200);
+    const pollRes = await fetch(
+      `${base}/integration/push-login-challenges/${loginChallenge.challengeId}/poll`,
+      {
+        method: 'POST',
+        headers: keyHeaders,
+        body: JSON.stringify({ challenge_token: loginChallenge.challengeToken }),
+      }
+    );
+    assert.equal(pollRes.status, 200);
+    const pollData = (await pollRes.json()).data;
+    assert.equal(pollData.status, 'approved');
+    assert.equal(pollData.userId, pwaUser.id);
+    const pollAgain = await fetch(
+      `${base}/integration/push-login-challenges/${loginChallenge.challengeId}/poll`,
+      {
+        method: 'POST',
+        headers: keyHeaders,
+        body: JSON.stringify({ challenge_token: loginChallenge.challengeToken }),
+      }
+    );
+    assert.equal((await pollAgain.json()).data.status, 'consumed');
+    const replayResponse = await fetch(`${base}/end-users/push-login/respond`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        challenge_id: loginChallenge.challengeId,
+        device_id: paired.deviceId,
+        decision,
+        signature,
+      }),
+    });
+    assert.equal(replayResponse.status, 404);
 
     const disable = await fetch(`${base}/end-users/${pwaUser.id}/status`, {
       method: 'PATCH',
@@ -321,19 +412,8 @@ test('end-user onboarding, TOTP verification/replay protection, PWA pairing, API
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         enroll_token: payload.enroll_token,
-        push_subscription: {
-          endpoint: `https://push.example.invalid/${suffix}`,
-          keys: {
-            p256dh: Buffer.alloc(32, 1).toString('base64url'),
-            auth: Buffer.alloc(16, 2).toString('base64url'),
-          },
-        },
-        public_key: {
-          kty: 'EC',
-          crv: 'P-256',
-          x: Buffer.alloc(32, 3).toString('base64url'),
-          y: Buffer.alloc(32, 4).toString('base64url'),
-        },
+        push_subscription: pushSubscription,
+        public_key: pwaPublicKey,
         device_name: 'E2E PWA',
         totp_code: code(payload.secret),
       }),

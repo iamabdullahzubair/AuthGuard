@@ -101,7 +101,7 @@ export async function updateTenant({ tenantId, changes, actor, ipAddress, userAg
   try {
     await client.query('BEGIN');
     const current = await client.query(
-      'SELECT id, name, status, tier FROM tenants WHERE id = $1 FOR UPDATE',
+      'SELECT id, name, slug, status, tier, created_at FROM tenants WHERE id = $1 FOR UPDATE',
       [tenantId]
     );
     if (!current.rowCount) {
@@ -109,7 +109,11 @@ export async function updateTenant({ tenantId, changes, actor, ipAddress, userAg
       return null;
     }
     const before = current.rows[0];
-    const fields = Object.keys(changes);
+    const fields = Object.keys(changes).filter((field) => changes[field] !== before[field]);
+    if (!fields.length) {
+      await client.query('COMMIT');
+      return before;
+    }
     const values = [tenantId];
     const assignments = fields.map((field, index) => {
       values.push(changes[field]);
@@ -120,6 +124,20 @@ export async function updateTenant({ tenantId, changes, actor, ipAddress, userAg
       `UPDATE tenants SET ${assignments.join(', ')} WHERE id = $1 RETURNING id, name, slug, status, tier, created_at`,
       values
     );
+    let revokedSessionCount = 0;
+    if (before.status === 'active' && changes.status === 'suspended') {
+      const revoked = await client.query(
+        `UPDATE auth_sessions s
+            SET revoked_at = NOW()
+           FROM tenant_members m
+          WHERE s.member_id = m.id
+            AND m.tenant_id = $1
+            AND m.is_super_admin = false
+            AND s.revoked_at IS NULL`,
+        [tenantId]
+      );
+      revokedSessionCount = revoked.rowCount;
+    }
     await recordAuditEvent(
       {
         tenantId,
@@ -134,6 +152,7 @@ export async function updateTenant({ tenantId, changes, actor, ipAddress, userAg
           changes: Object.fromEntries(
             fields.map((field) => [field, { from: before[field], to: changes[field] }])
           ),
+          ...(revokedSessionCount ? { revokedSessionCount } : {}),
         },
       },
       client

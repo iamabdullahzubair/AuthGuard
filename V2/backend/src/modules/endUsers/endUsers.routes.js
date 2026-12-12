@@ -5,7 +5,12 @@ import {
   requireTenantOwner,
 } from '../auth/auth.middleware.js';
 import { requireTenantApiKey } from '../apiKeys/apiKeyAuth.middleware.js';
-import { limitEndUserTotpAttempts } from './endUserTotpRateLimit.js';
+import {
+  limitEndUserTotpAttempts,
+  limitPushLoginCreation,
+  limitPushLoginPolls,
+  limitPushLoginResponses,
+} from './endUserTotpRateLimit.js';
 import { endUsersController } from './endUsers.controller.js';
 
 const router = Router();
@@ -22,6 +27,11 @@ router.post(
   wrap(endUsersController.completePwa)
 );
 router.get('/enrollments/vapid-public-key', wrap(endUsersController.vapidKey));
+router.post(
+  '/push-login/respond',
+  limitPushLoginResponses,
+  wrap(endUsersController.respondToPushLogin)
+);
 
 router.use(requireSession, requirePasswordChangeComplete, requireTenantOwner);
 
@@ -47,6 +57,16 @@ endUserIntegrationRouter.use((_req, res, next) => {
 endUserIntegrationRouter.use(requireTenantApiKey);
 
 endUserIntegrationRouter.post('/users', wrap(endUsersController.integrationCreate));
+endUserIntegrationRouter.post(
+  '/users/:userId/push-login-challenges',
+  limitPushLoginCreation,
+  wrap(endUsersController.createPushLoginChallenge)
+);
+endUserIntegrationRouter.post(
+  '/push-login-challenges/:challengeId/poll',
+  limitPushLoginPolls,
+  wrap(endUsersController.pollPushLoginChallenge)
+);
 endUserIntegrationRouter.post(
   '/users/:userId/enrollments',
   wrap(endUsersController.integrationEnroll)
