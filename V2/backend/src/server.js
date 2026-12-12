@@ -1,7 +1,7 @@
 import { app } from './app.js';
 import { env } from './config/env.js';
 import { pool } from './db/pool.js';
-import { closeRedis, connectRedis } from './infra/redis/redisClient.js';
+import { closeRedis, connectRedis, getRedisClient } from './infra/redis/redisClient.js';
 import { startHeartbeat } from './infra/health/heartbeat.js';
 
 let closing = false;
@@ -9,7 +9,7 @@ let closing = false;
 async function start() {
   await pool.query('SELECT 1');
   await connectRedis();
-  const stopHeartbeat = startHeartbeat('api');
+  const stopHeartbeat = startHeartbeat('api', getRedisClient());
   const server = app.listen(env.PORT, '0.0.0.0', () => {
     console.log(`[v2] API listening on port ${env.PORT} (${env.NODE_ENV})`);
   });

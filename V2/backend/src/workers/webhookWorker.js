@@ -116,7 +116,7 @@ let stopHeartbeat = null;
 
 worker.on('ready', () => {
   console.log(`[v2 webhook worker] ready with concurrency ${env.V2_WEBHOOK_WORKER_CONCURRENCY}`);
-  stopHeartbeat ??= startHeartbeat('webhook_worker');
+  stopHeartbeat ??= startHeartbeat('webhook_worker', redis);
 });
 worker.on('error', (error) => console.error('[v2 webhook worker] queue error', error));
 worker.on('failed', async (job, error) => {

@@ -1,27 +1,29 @@
 import os from 'node:os';
-import { pool } from '../../db/pool.js';
 
-const instanceId = `${os.hostname()}:${process.pid}`;
+const HEARTBEAT_PREFIX = 'authguard:v2:heartbeat';
+const HEARTBEAT_TTL_SECONDS = 45;
 
-export function startHeartbeat(serviceName, intervalMs = 15_000) {
+export function heartbeatKeyPattern(serviceName) {
+  return `${HEARTBEAT_PREFIX}:${serviceName}:*`;
+}
+
+export function startHeartbeat(serviceName, redis, intervalMs = 15_000) {
+  const instanceId = Buffer.from(`${os.hostname()}:${process.pid}`).toString('base64url');
+  const key = `${HEARTBEAT_PREFIX}:${serviceName}:${instanceId}`;
   let stopped = false;
   let pending = Promise.resolve();
+
   const beat = () => {
+    if (stopped || redis.status !== 'ready') return pending;
     pending = pending
-      .then(() =>
-        pool.query(
-          `INSERT INTO service_heartbeats(service_name, instance_id, last_seen_at)
-           VALUES ($1, $2, NOW())
-           ON CONFLICT (service_name, instance_id)
-           DO UPDATE SET last_seen_at = NOW()`,
-          [serviceName, instanceId]
-        )
-      )
+      .then(() => redis.set(key, new Date().toISOString(), 'EX', HEARTBEAT_TTL_SECONDS))
       .catch((error) => {
-        console.error(`[v2 heartbeat] ${serviceName} update failed: ${error.message}`);
+        console.error(`[v2 heartbeat] ${serviceName} Redis update failed: ${error.message}`);
       });
     return pending;
   };
+
+  redis.on('ready', beat);
   const timer = setInterval(() => void beat(), intervalMs);
   timer.unref();
   void beat();
@@ -30,10 +32,8 @@ export function startHeartbeat(serviceName, intervalMs = 15_000) {
     if (stopped) return;
     stopped = true;
     clearInterval(timer);
+    redis.off('ready', beat);
     await pending;
-    await pool.query(
-      `DELETE FROM service_heartbeats WHERE service_name = $1 AND instance_id = $2`,
-      [serviceName, instanceId]
-    );
+    if (redis.status === 'ready') await redis.del(key);
   };
 }

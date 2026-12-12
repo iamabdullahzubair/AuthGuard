@@ -19,7 +19,7 @@ import {
 
 const redis = createRedisConnection();
 const queue = new Queue(webhookQueueName, { connection: redis });
-const stopHeartbeat = startHeartbeat('webhook_relay');
+const stopHeartbeat = startHeartbeat('webhook_relay', redis);
 let stopping = false;
 
 async function relayOutbox() {

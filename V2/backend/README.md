@@ -32,6 +32,8 @@ Run the API, `npm run relay:webhooks`, and `npm run worker:webhooks` as separate
 
 Redis connection construction lives in `src/infra/redis/redisClient.js`. The API creates and connects its shared Redis client during startup, then closes it during shutdown. The relay and worker use the same module's BullMQ connection factory because they run as separate processes and need their own connections to the same Redis service.
 
+Process heartbeats are short-lived Redis keys, renewed every 15 seconds with a 45-second TTL. They expire automatically when a process stops and do not write to PostgreSQL. The Admin Console refreshes system health once per minute; an administrator can also refresh it manually.
+
 ### Authentication
 
 V2 HTTP responses use the common envelope `{ "success": true, "message": "...", "data": ... }`; errors use `{ "success": false, "message": "...", "error": { "code": "..." } }`. HTTP status codes remain authoritative. The shared implementation is `src/common/APIResponse.js`.

@@ -51,7 +51,7 @@ export function SystemHealthClient({
   }
 
   useEffect(() => {
-    const timer = window.setInterval(() => void refresh(), 15_000);
+    const timer = window.setInterval(() => void refresh(), 60_000);
     return () => window.clearInterval(timer);
   }, []);
 
@@ -73,7 +73,7 @@ export function SystemHealthClient({
             System health
           </h1>
           <p className="mt-1.5 text-[12px] text-[#849088]">
-            API dependencies and background webhook processes. Refreshes every 15 seconds.
+            API dependencies and background webhook processes. Refreshes every minute.
           </p>
         </div>
         <button
