@@ -12,6 +12,8 @@ import {
   UsersRound,
   UserRoundSearch,
   Code2,
+  Paintbrush,
+  Webhook,
   X,
 } from 'lucide-react';
 import { AccountActions } from './AccountActions';
@@ -21,6 +23,8 @@ const items = [
   { href: '/dashboard/team', label: 'Team members', icon: UsersRound },
   { href: '/dashboard/end-users', label: 'End users', icon: UserRoundSearch },
   { href: '/dashboard/api-keys', label: 'API keys', icon: Code2 },
+  { href: '/dashboard/webhooks', label: 'Webhooks', icon: Webhook },
+  { href: '/dashboard/branding', label: 'Workspace branding', icon: Paintbrush },
   {
     href: '/dashboard/activity',
     label: 'Activity & audit logs',
@@ -41,6 +45,8 @@ export function Navigation({ workspace, owner }: { workspace: string; owner: boo
             '/dashboard/activity',
             '/dashboard/end-users',
             '/dashboard/api-keys',
+            '/dashboard/webhooks',
+            '/dashboard/branding',
           ].includes(item.href)
       );
 

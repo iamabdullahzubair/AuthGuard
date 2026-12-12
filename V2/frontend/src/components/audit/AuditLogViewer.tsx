@@ -84,6 +84,7 @@ const eventOptions = [
   ['END_USER_ENABLED', 'End user enabled'],
   ['END_USER_DISABLED', 'End user disabled'],
   ['END_USER_REMOVED', 'End user removed'],
+  ['END_USER_2FA_RESET', 'End-user authenticator reset'],
   ['END_USER_ENROLLMENT_STARTED', 'Authenticator setup started'],
   ['END_USER_TOTP_ENROLLMENT_FAILED', 'Authenticator setup failed'],
   ['END_USER_TOTP_ENROLLED', 'Authenticator enabled'],

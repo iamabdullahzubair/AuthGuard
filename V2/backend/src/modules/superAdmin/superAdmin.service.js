@@ -2,6 +2,7 @@ import argon2 from 'argon2';
 import crypto from 'node:crypto';
 import {
   listTenants,
+  getPlatformAnalytics as readPlatformAnalytics,
   createTenant as insertTenant,
   updateTenant as persistTenantUpdate,
   resetTenantOwnerPassword as persistPasswordReset,
@@ -29,6 +30,10 @@ export async function getTenantDirectory({ search = '', limit = 20, offset = 0 }
       hasMore: offset + result.tenants.length < result.total,
     },
   };
+}
+
+export function getPlatformAnalytics() {
+  return readPlatformAnalytics();
 }
 
 export async function onboardTenant({ name, slug, ownerEmail, initialPassword, tier, actor, req }) {

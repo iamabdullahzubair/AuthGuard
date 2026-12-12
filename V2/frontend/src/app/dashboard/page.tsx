@@ -15,16 +15,30 @@ export const metadata: Metadata = { title: 'Overview' };
 
 type SessionList = { sessions: Array<{ id: string; current: boolean }> };
 type MembersList = { members: Array<{ id: string }> };
+type TenantStats = {
+  users: { total: number; active: number; disabled: number; protected: number };
+  activeDevices: number;
+  activeApiKeys: number;
+  activeWebhooks: number;
+  pushLogin: {
+    last30Days: number;
+    approved: number;
+    denied: number;
+    pending: number;
+    approvalRate: number | null;
+  };
+};
 
 export default async function DashboardPage() {
   const profile = await getServerProfile();
   if (!profile) redirect('/login');
 
-  const [sessionResult, memberResult] = await Promise.all([
+  const [sessionResult, memberResult, statsResult] = await Promise.all([
     serverApi<SessionList>('auth/sessions'),
     !profile.member.isSuperAdmin && profile.member.role === 'owner'
       ? serverApi<MembersList>('tenant-members')
       : Promise.resolve(null),
+    profile.tenant ? serverApi<TenantStats>('tenant/stats') : Promise.resolve(null),
   ]);
   const activeSessions = sessionResult?.data.sessions.length ?? 0;
   const memberCount = memberResult?.data.members.length;
@@ -66,6 +80,49 @@ export default async function DashboardPage() {
           </Link>
         </div>
       </section>
+
+      {statsResult && (
+        <section aria-label="Tenant security and usage" className="space-y-3">
+          <div>
+            <h2 className="text-[13px] font-semibold text-[#25372e]">Tenant activity and usage</h2>
+            <p className="mt-1 text-[10px] text-[#89958d]">Live counts from the V2 tenant APIs.</p>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <SummaryCard
+              icon={UsersRound}
+              label="End users"
+              value={String(statsResult.data.users.total)}
+              note={`${statsResult.data.users.active} active Â· ${statsResult.data.users.disabled} disabled`}
+              tone="green"
+            />
+            <SummaryCard
+              icon={ShieldCheck}
+              label="Protected users"
+              value={String(statsResult.data.users.protected)}
+              note={`${statsResult.data.activeDevices} active PWA devices`}
+              tone="blue"
+            />
+            <SummaryCard
+              icon={KeyRound}
+              label="Active integrations"
+              value={String(statsResult.data.activeApiKeys)}
+              note={`${statsResult.data.activeWebhooks} active webhooks`}
+              tone="amber"
+            />
+            <SummaryCard
+              icon={Activity}
+              label="Push approval rate"
+              value={
+                statsResult.data.pushLogin.approvalRate === null
+                  ? 'No activity'
+                  : `${statsResult.data.pushLogin.approvalRate}%`
+              }
+              note={`${statsResult.data.pushLogin.last30Days} requests in the last 30 days`}
+              tone="green"
+            />
+          </div>
+        </section>
+      )}
 
       <section aria-label="Workspace summary" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <SummaryCard
@@ -150,9 +207,14 @@ export default async function DashboardPage() {
                 description="See sign-ins, security changes, and team management events."
               />
             )}
-          </div>
-          <div className="mt-4 rounded-xl border border-[#e8eee9] bg-[#f8faf8] px-3.5 py-3 text-[10px] leading-5 text-[#78867d]">
-            More controls will appear here as their V2 APIs become available.
+            {!profile.member.isSuperAdmin && profile.member.role === 'owner' && (
+              <QuickLink
+                href="/dashboard/branding"
+                icon={ShieldCheck}
+                title="Configure workspace branding"
+                description="Set the issuer name and enrollment colors."
+              />
+            )}
           </div>
         </div>
       </section>

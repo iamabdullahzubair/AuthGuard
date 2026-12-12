@@ -66,7 +66,7 @@ export async function requestNotificationPermission() {
  * @param {string} [serverBaseUrl]
  * @returns {Promise<PushSubscriptionJSON>}
  */
-export async function subscribeToPush(serverBaseUrl = '') {
+export async function subscribeToPush(serverBaseUrl = '', { apiBaseUrl = null, requirePush = false } = {}) {
   await requestNotificationPermission();
   const reg = await getSwRegistration();
 
@@ -80,13 +80,15 @@ export async function subscribeToPush(serverBaseUrl = '') {
 
   if (!subscription) {
     // Fetch VAPID public key from backend
-    const vapidEndpoint = `${serverBaseUrl}/api/vapid-public-key`;
+    const vapidEndpoint = apiBaseUrl
+      ? `${apiBaseUrl.replace(/\/$/, '')}/end-users/enrollments/vapid-public-key`
+      : `${serverBaseUrl}/api/vapid-public-key`;
     const res = await fetch(vapidEndpoint);
     if (!res.ok) {
       throw new Error('Failed to fetch VAPID public key from ' + vapidEndpoint);
     }
     const data = await res.json();
-    const vapidPublicKey = data.publicKey;
+    const vapidPublicKey = data.data?.publicKey || data.publicKey;
     if (!vapidPublicKey) {
       throw new Error('VAPID public key missing from server response');
     }
@@ -100,6 +102,9 @@ export async function subscribeToPush(serverBaseUrl = '') {
       });
     } catch (err) {
       console.warn('[Push] Browser PushManager subscribe failed (FCM unavailable/blocked on this browser/network):', err);
+      if (requirePush) {
+        throw new Error('Push notifications are required to pair this V2 account on this device.');
+      }
       // Graceful fallback for local development / laptop testing / FCM-blocked environments
       const fallbackId = (typeof crypto.randomUUID === 'function')
         ? crypto.randomUUID()

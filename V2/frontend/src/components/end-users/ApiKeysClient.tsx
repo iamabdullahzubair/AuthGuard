@@ -237,15 +237,16 @@ export function ApiKeysClient({
           {`curl -X POST "$AUTHGUARD_API/api/v2/integration/users/$USER_ID/push-login-challenges" \\\n  -H "X-API-Key: $AUTHGUARD_API_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '{}'`}
         </pre>
         <p className="mt-3 text-[10px] leading-5 text-[#87938b]">
-          The AuthGuard PWA receives a signed-device challenge at{' '}
+          The response includes the challenge number shown to the user; the AuthGuard PWA receives
+          three choices (one matches) in its push notification. It sends a signed-device response at{' '}
           <code>POST /api/v2/end-users/push-login/respond</code>. It signs the exact UTF-8 string{' '}
           <code>
-            AuthGuard-Push-Login\nv1\n&lt;challenge_id&gt;\n&lt;nonce&gt;\n&lt;approved|denied&gt;\n&lt;device_id&gt;
+            AuthGuard-Push-Login\nv1\n&lt;challenge_id&gt;\n&lt;nonce&gt;\n&lt;approved|denied&gt;\n&lt;chosen_number&gt;\n&lt;device_id&gt;
           </code>{' '}
-          with its paired P-256 private key using ECDSA/SHA-256, then submits the decision and
-          base64url signature. Poll with{' '}
+          with its paired P-256 private key using ECDSA/SHA-256, then submits the decision, chosen
+          number and base64url signature. Poll with{' '}
           <code>POST /api/v2/integration/push-login-challenges/:challengeId/poll</code> and{' '}
-          <code>{'{"challenge_token":"..."}'}</code>. Challenges expire after two minutes.
+          <code>{'{"challenge_token":"..."}'}</code>. Challenges expire after one minute.
         </p>
       </section>
 

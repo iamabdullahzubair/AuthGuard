@@ -2,20 +2,23 @@ import { app } from './app.js';
 import { env } from './config/env.js';
 import { pool } from './db/pool.js';
 import { closeRedis, connectRedis } from './infra/redis/redisClient.js';
+import { startHeartbeat } from './infra/health/heartbeat.js';
 
 let closing = false;
 
 async function start() {
   await pool.query('SELECT 1');
   await connectRedis();
+  const stopHeartbeat = startHeartbeat('api');
   const server = app.listen(env.PORT, '0.0.0.0', () => {
     console.log(`[v2] API listening on port ${env.PORT} (${env.NODE_ENV})`);
   });
 
-  const shutdown = (signal) => {
+  const shutdown = async (signal) => {
     if (closing) return;
     closing = true;
     console.log(`[v2] received ${signal}; shutting down`);
+    await stopHeartbeat().catch((error) => console.error('[v2] heartbeat shutdown failed', error));
     server.close(async (error) => {
       try {
         await closeRedis();

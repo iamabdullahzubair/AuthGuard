@@ -150,6 +150,36 @@ export async function listUsers(tenantId, filters) {
   };
 }
 
+export async function getUserEnrollmentStatus(tenantId, identifier) {
+  const user = await repo.getEndUserStatus(tenantId, identifier);
+  if (!user) {
+    return {
+      enrolled: false,
+      username: identifier,
+      tenantId,
+      factors: [],
+      activeDevices: 0,
+      twoFactorEnabled: false,
+      status: 'not_found',
+    };
+  }
+  const activeDevices = user.status === 'active' ? user.active_devices : 0;
+  const factors = [];
+  if (user.status === 'active' && user.two_factor_enabled) factors.push('totp');
+  if (activeDevices > 0) factors.push('push');
+  return {
+    enrolled: factors.length > 0,
+    userId: user.id,
+    username: user.email,
+    externalId: user.external_id,
+    tenantId,
+    factors,
+    activeDevices,
+    twoFactorEnabled: user.status === 'active' && user.two_factor_enabled,
+    status: user.status,
+  };
+}
+
 export async function createUser({ tenantId, email, externalId, req }) {
   let user;
   try {
@@ -551,6 +581,22 @@ export async function removeUser({ tenantId, userId, req }) {
   return null;
 }
 
+export async function resetUserFactor({ tenantId, userId, req }) {
+  const result = await repo.resetEndUserFactor(tenantId, userId);
+  if (!result) throw new EndUserError(404, 'End user not found', 'END_USER_NOT_FOUND');
+  await auditRequest(req, {
+    event: 'END_USER_2FA_RESET',
+    tenantId,
+    targetEmail: result.email,
+    metadata: {
+      revokedDeviceCount: result.revokedDeviceCount,
+      cancelledEnrollmentCount: result.cancelledEnrollmentCount,
+      cancelledChallengeCount: result.cancelledChallengeCount,
+    },
+  });
+  return { userId, twoFactorEnabled: false, revokedDeviceCount: result.revokedDeviceCount };
+}
+
 export async function getDevices({ tenantId, userId }) {
   if (!(await repo.findEndUser(tenantId, userId))) {
     throw new EndUserError(404, 'End user not found', 'END_USER_NOT_FOUND');
@@ -572,23 +618,36 @@ export async function removeDevice({ tenantId, userId, deviceId, req }) {
   return null;
 }
 
-const pushDecisionMessage = (challengeId, nonce, decision, deviceId) =>
-  `AuthGuard-Push-Login\nv1\n${challengeId}\n${nonce}\n${decision}\n${deviceId}`;
+const pushDecisionMessage = (challengeId, nonce, decision, chosenNumber, deviceId) =>
+  `AuthGuard-Push-Login\nv1\n${challengeId}\n${nonce}\n${decision}\n${chosenNumber}\n${deviceId}`;
 
 export async function createPushLoginChallenge({ tenantId, userId, req }) {
-  if (!env.V2_VAPID_PUBLIC_KEY || !env.V2_VAPID_PRIVATE_KEY) {
+  if (!env.V2_VAPID_PUBLIC_KEY || !env.V2_VAPID_PRIVATE_KEY || !env.V2_PUBLIC_API_BASE_URL) {
     throw new EndUserError(503, 'Push login is not configured', 'PUSH_NOT_CONFIGURED');
   }
   const id = crypto.randomUUID();
   const challengeToken = crypto.randomBytes(32).toString('base64url');
   const nonce = crypto.randomBytes(32).toString('hex');
-  const expiresAt = new Date(Date.now() + 2 * 60_000);
+  const challengeNumber = crypto.randomInt(10, 100);
+  const options = new Set([challengeNumber]);
+  while (options.size < 3) options.add(crypto.randomInt(10, 100));
+  const challengeOptions = [...options];
+  for (let index = challengeOptions.length - 1; index > 0; index -= 1) {
+    const otherIndex = crypto.randomInt(index + 1);
+    [challengeOptions[index], challengeOptions[otherIndex]] = [
+      challengeOptions[otherIndex],
+      challengeOptions[index],
+    ];
+  }
+  const expiresAt = new Date(Date.now() + 60_000);
   const devices = await repo.createPushLoginChallenge({
     id,
     tenantId,
     userId,
     tokenHash: crypto.createHash('sha256').update(challengeToken).digest('hex'),
     nonce,
+    challengeNumber,
+    challengeOptions,
     expiresAt,
   });
   if (!devices) {
@@ -607,17 +666,24 @@ export async function createPushLoginChallenge({ tenantId, userId, req }) {
     throw new EndUserError(409, 'No active push devices are paired', 'PUSH_DEVICE_REQUIRED');
   }
 
-  const payload = {
-    type: 'login_request',
-    challenge_id: id,
-    nonce,
-    email: undefined,
-    expires_at: expiresAt.toISOString(),
-    message: 'A sign-in is waiting for your approval.',
-  };
+  const apiBaseUrl = `${env.V2_PUBLIC_API_BASE_URL.replace(/\/$/, '')}/api/v2`;
+  const endUser = await repo.findEndUser(tenantId, userId);
   const deliveries = await Promise.allSettled(
     devices.map(async (device) => {
-      const result = await sendWebPush(device.push_subscription, payload);
+      const result = await sendWebPush(device.push_subscription, {
+        type: 'login_request',
+        challenge_id: id,
+        nonce,
+        mode: 'number_choice',
+        options: challengeOptions,
+        expires_at: expiresAt.toISOString(),
+        api_base_url: apiBaseUrl,
+        user_id: userId,
+        account: endUser?.email,
+        device_id: device.id,
+        title: 'Login Approval Request',
+        body: 'Select the number shown on your sign-in screen to approve.',
+      });
       if (result.expired) await repo.revokeExpiredPushDevice(device.id);
       if (result.status < 200 || result.status >= 300) {
         throw new Error(`Push service returned HTTP ${result.status}`);
@@ -630,7 +696,7 @@ export async function createPushLoginChallenge({ tenantId, userId, req }) {
   await auditRequest(req, {
     event: 'END_USER_PUSH_LOGIN_REQUESTED',
     tenantId,
-    targetEmail: (await repo.findEndUser(tenantId, userId))?.email,
+    targetEmail: endUser?.email,
     actorRole: 'api_key',
     metadata: { challengeId: id, deviceCount: devices.length, delivered, failed },
   });
@@ -644,8 +710,11 @@ export async function createPushLoginChallenge({ tenantId, userId, req }) {
   }
   return {
     challengeId: id,
+    apiBaseUrl,
     challengeToken,
     nonce,
+    challengeNumber,
+    options: challengeOptions,
     status: 'pending',
     expiresAt: expiresAt.toISOString(),
     delivery: { delivered, failed },
@@ -664,7 +733,28 @@ export async function pollPushLoginChallenge({ tenantId, challengeId, challengeT
   };
 }
 
-export async function respondToPushLogin({ challengeId, deviceId, decision, signature, req }) {
+export async function getPushLoginDetails(challengeId) {
+  const challenge = await repo.getPushChallengeForDevice(challengeId);
+  if (!challenge)
+    throw new EndUserError(410, 'Login request is expired or unavailable', 'CHALLENGE_EXPIRED');
+  return {
+    challengeId: challenge.id,
+    nonce: challenge.nonce,
+    options: challenge.challenge_options,
+    expiresAt: challenge.expires_at,
+    userId: challenge.user_id,
+    account: challenge.email,
+  };
+}
+
+export async function respondToPushLogin({
+  challengeId,
+  deviceId,
+  decision,
+  chosenNumber,
+  signature,
+  req,
+}) {
   const challenge = await repo.getPushChallengeForResponse(challengeId, deviceId);
   if (!challenge) {
     throw new EndUserError(404, 'Login request is expired or unavailable', 'CHALLENGE_NOT_FOUND');
@@ -675,7 +765,9 @@ export async function respondToPushLogin({ challengeId, deviceId, decision, sign
   } catch {
     throw new EndUserError(400, 'Paired device key is invalid', 'INVALID_DEVICE_KEY');
   }
-  const signed = Buffer.from(pushDecisionMessage(challengeId, challenge.nonce, decision, deviceId));
+  const signed = Buffer.from(
+    pushDecisionMessage(challengeId, challenge.nonce, decision, chosenNumber, deviceId)
+  );
   const signatureBytes = Buffer.from(signature, 'base64url');
   const valid =
     signatureBytes.length === 64 &&
@@ -691,15 +783,29 @@ export async function respondToPushLogin({ challengeId, deviceId, decision, sign
     });
     throw new EndUserError(401, 'Device proof is invalid', 'INVALID_DEVICE_PROOF');
   }
-  const result = await repo.decidePushChallenge({ challengeId, deviceId, decision });
+  const numberMatched = decision === 'denied' || chosenNumber === challenge.challenge_number;
+  const effectiveDecision = numberMatched ? decision : 'denied';
+  const result = await repo.decidePushChallenge({
+    challengeId,
+    deviceId,
+    decision: effectiveDecision,
+  });
   if (!result)
     throw new EndUserError(410, 'Login request was already answered or expired', 'CHALLENGE_USED');
   await auditRequest(req, {
-    event: decision === 'approved' ? 'END_USER_PUSH_LOGIN_APPROVED' : 'END_USER_PUSH_LOGIN_DENIED',
+    event:
+      effectiveDecision === 'approved'
+        ? 'END_USER_PUSH_LOGIN_APPROVED'
+        : 'END_USER_PUSH_LOGIN_DENIED',
     tenantId: challenge.tenant_id,
     targetEmail: challenge.email,
     actorRole: 'end_user_device',
-    metadata: { challengeId, deviceId, deviceName: challenge.device_name },
+    metadata: {
+      challengeId,
+      deviceId,
+      deviceName: challenge.device_name,
+      ...(numberMatched ? {} : { reason: 'number_mismatch' }),
+    },
   });
-  return { challengeId, status: decision };
+  return { challengeId, status: effectiveDecision, numberMatched };
 }

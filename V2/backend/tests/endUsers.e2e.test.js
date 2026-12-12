@@ -111,6 +111,96 @@ test('end-user onboarding, TOTP, PWA push login, API key revocation and tenant s
       'Content-Type': 'application/json',
     };
 
+    const tenantStats = await fetch(`${base}/tenant/stats`, { headers: ownerHeaders });
+    assert.equal(tenantStats.status, 200);
+    assert.equal((await tenantStats.json()).data.users.total, 0);
+    const branding = await fetch(`${base}/tenant/branding`, {
+      method: 'PATCH',
+      headers: ownerHeaders,
+      body: JSON.stringify({ issuerName: 'E2E workspace', primaryColor: '#356a4c' }),
+    });
+    assert.equal(branding.status, 200);
+    assert.equal((await branding.json()).data.branding.issuerName, 'E2E workspace');
+
+    const privateHeaderValue = `secret-${suffix}`;
+    const webhookCreate = await fetch(`${base}/webhooks`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({
+        url: 'https://example.com/authguard-test',
+        events: ['login.approved'],
+        customHeaders: { 'X-Private-Token': privateHeaderValue },
+      }),
+    });
+    assert.equal(webhookCreate.status, 201);
+    const webhookCreated = (await webhookCreate.json()).data;
+    assert.ok(webhookCreated.secret);
+    const webhookList = await fetch(`${base}/webhooks`, { headers: ownerHeaders });
+    const webhookListData = await webhookList.json();
+    assert.equal(webhookList.status, 200);
+    assert.deepEqual(webhookListData.data.webhooks[0].customHeaderNames, ['X-Private-Token']);
+    assert.equal(JSON.stringify(webhookListData).includes(privateHeaderValue), false);
+    const webhookUpdate = await fetch(`${base}/webhooks/${webhookCreated.webhook.id}`, {
+      method: 'PATCH',
+      headers: ownerHeaders,
+      body: JSON.stringify({ isActive: false }),
+    });
+    assert.equal(webhookUpdate.status, 200);
+    const pausedTest = await fetch(`${base}/webhooks/${webhookCreated.webhook.id}/test`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({}),
+    });
+    assert.equal(pausedTest.status, 404);
+    const webhookResume = await fetch(`${base}/webhooks/${webhookCreated.webhook.id}`, {
+      method: 'PATCH',
+      headers: ownerHeaders,
+      body: JSON.stringify({ isActive: true }),
+    });
+    assert.equal(webhookResume.status, 200);
+    const webhookTest = await fetch(`${base}/webhooks/${webhookCreated.webhook.id}/test`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({ data: { source: 'e2e' } }),
+    });
+    assert.equal(webhookTest.status, 202);
+    const webhookDeliveries = await fetch(`${base}/webhooks/deliveries`, {
+      headers: ownerHeaders,
+    });
+    assert.ok(
+      (await webhookDeliveries.json()).data.deliveries.some((row) => row.event === 'webhook.test')
+    );
+    const failedOutboxId = uuid();
+    const failedJobId = uuid();
+    const failedDeliveryId = uuid();
+    await pool.query(
+      `INSERT INTO webhook_outbox(id, tenant_id, event, payload, status, processed_at)
+       VALUES($1, $2, 'webhook.test', '{"data":{"source":"retry-e2e"}}', 'completed', NOW())`,
+      [failedOutboxId, tenantId]
+    );
+    await pool.query(
+      `INSERT INTO webhook_delivery_jobs(id, outbox_id, webhook_id, status, attempts)
+       VALUES($1, $2, $3, 'dead', 1)`,
+      [failedJobId, failedOutboxId, webhookCreated.webhook.id]
+    );
+    await pool.query(
+      `INSERT INTO tenant_webhook_deliveries(id, outbox_id, webhook_id, job_id, attempt, response_status, success)
+       VALUES($1, $2, $3, $4, 1, 503, false)`,
+      [failedDeliveryId, failedOutboxId, webhookCreated.webhook.id, failedJobId]
+    );
+    const retry = await fetch(`${base}/webhooks/deliveries/${failedDeliveryId}/retry`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: '{}',
+    });
+    assert.equal(retry.status, 202);
+    const duplicateRetry = await fetch(`${base}/webhooks/deliveries/${failedDeliveryId}/retry`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: '{}',
+    });
+    assert.equal(duplicateRetry.status, 409);
+
     const cors = await fetch(`${base}/end-users/enrollments/complete`, {
       method: 'OPTIONS',
       headers: {
@@ -188,6 +278,13 @@ test('end-user onboarding, TOTP, PWA push login, API key revocation and tenant s
     });
     assert.equal(activateRes.status, 200);
     assert.equal((await activateRes.json()).data.enrolled, true);
+
+    const integrationStatus = await fetch(
+      `${base}/integration/users/status?email=${encodeURIComponent(`api-user-${suffix}@example.invalid`)}`,
+      { headers: keyHeaders }
+    );
+    assert.equal(integrationStatus.status, 200);
+    assert.equal((await integrationStatus.json()).data.twoFactorEnabled, true);
 
     const verifyCode = code(secret, Date.now() + 30_000);
     const verifyRes = await fetch(`${base}/integration/users/${userId}/totp/verify`, {
@@ -322,9 +419,12 @@ test('end-user onboarding, TOTP, PWA push login, API key revocation and tenant s
       globalThis.fetch = originalFetch;
     }
     assert.equal(notificationCount, 1);
+    assert.equal(loginChallenge.options.length, 3);
+    assert.equal(new Set(loginChallenge.options).size, 3);
+    assert.ok(loginChallenge.options.includes(loginChallenge.challengeNumber));
 
     const decision = 'approved';
-    const signedMessage = `AuthGuard-Push-Login\nv1\n${loginChallenge.challengeId}\n${loginChallenge.nonce}\n${decision}\n${paired.deviceId}`;
+    const signedMessage = `AuthGuard-Push-Login\nv1\n${loginChallenge.challengeId}\n${loginChallenge.nonce}\n${decision}\n${loginChallenge.challengeNumber}\n${paired.deviceId}`;
     const signature = crypto
       .sign('sha256', Buffer.from(signedMessage), {
         key: pwaSigningKeys.privateKey,
@@ -338,6 +438,7 @@ test('end-user onboarding, TOTP, PWA push login, API key revocation and tenant s
         challenge_id: loginChallenge.challengeId,
         device_id: paired.deviceId,
         decision,
+        chosen_number: loginChallenge.challengeNumber,
         signature: Buffer.alloc(64).toString('base64url'),
       }),
     });
@@ -349,6 +450,7 @@ test('end-user onboarding, TOTP, PWA push login, API key revocation and tenant s
         challenge_id: loginChallenge.challengeId,
         device_id: paired.deviceId,
         decision,
+        chosen_number: loginChallenge.challengeNumber,
         signature,
       }),
     });
@@ -365,6 +467,12 @@ test('end-user onboarding, TOTP, PWA push login, API key revocation and tenant s
     const pollData = (await pollRes.json()).data;
     assert.equal(pollData.status, 'approved');
     assert.equal(pollData.userId, pwaUser.id);
+    const webhookEvents = await pool.query(
+      `SELECT event, payload FROM webhook_outbox WHERE tenant_id = $1`,
+      [tenantId]
+    );
+    assert.ok(webhookEvents.rows.some((row) => row.event === 'user.enrolled'));
+    assert.ok(webhookEvents.rows.some((row) => row.event === 'login.approved'));
     const pollAgain = await fetch(
       `${base}/integration/push-login-challenges/${loginChallenge.challengeId}/poll`,
       {
@@ -381,6 +489,7 @@ test('end-user onboarding, TOTP, PWA push login, API key revocation and tenant s
         challenge_id: loginChallenge.challengeId,
         device_id: paired.deviceId,
         decision,
+        chosen_number: loginChallenge.challengeNumber,
         signature,
       }),
     });
@@ -407,6 +516,14 @@ test('end-user onboarding, TOTP, PWA push login, API key revocation and tenant s
     });
     assert.equal(disabledTotp.status, 403);
 
+    const resetFactor = await fetch(`${base}/end-users/${pwaUser.id}/reset-2fa`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: '{}',
+    });
+    assert.equal(resetFactor.status, 200);
+    assert.equal((await resetFactor.json()).data.twoFactorEnabled, false);
+
     const pairAgain = await fetch(`${base}/end-users/enrollments/complete`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -426,6 +543,7 @@ test('end-user onboarding, TOTP, PWA push login, API key revocation and tenant s
     assert.ok(audit.rows.some((row) => row.event === 'END_USER_CREATED'));
     assert.ok(audit.rows.some((row) => row.event === 'END_USER_PWA_DEVICE_PAIRED'));
     assert.ok(audit.rows.some((row) => row.event === 'END_USER_TOTP_VERIFIED'));
+    assert.ok(audit.rows.some((row) => row.event === 'END_USER_2FA_RESET'));
     assert.equal(
       audit.rows.some((row) => JSON.stringify(row.metadata).includes(secret)),
       false
@@ -445,7 +563,7 @@ test('end-user onboarding, TOTP, PWA push login, API key revocation and tenant s
     assert.equal(rejected.status, 401);
 
     t.diagnostic(
-      'HTTP/database flow passed: API onboarding, TOTP anti-replay, dashboard listing, PWA pair, audit records and API-key revocation.'
+      'HTTP/database flow passed: end-user onboarding/TOTP, PWA push approvals, tenant settings, webhook management/retry, audit records and API-key revocation.'
     );
   } finally {
     if (server) {

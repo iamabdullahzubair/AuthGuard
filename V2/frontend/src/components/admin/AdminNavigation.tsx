@@ -16,9 +16,9 @@ const available = [
   { href: '/admin', label: 'Platform overview', icon: CircleGauge, exact: true },
   { href: '/admin/tenants', label: 'Tenant directory', icon: Building2 },
   { href: '/admin/audit-logs', label: 'Activity & audit logs', icon: Activity },
+  { href: '/admin/system-health', label: 'System health', icon: ServerCog },
   { href: '/admin/security', label: 'Account security', icon: LockKeyhole },
 ];
-const planned = [{ label: 'System health', icon: ServerCog }];
 
 export function AdminNavigation() {
   const pathname = usePathname();
@@ -93,29 +93,6 @@ export function AdminNavigation() {
             );
           })}
         </nav>
-
-        <div className="mb-2 mt-8 px-2 text-[9px] font-bold uppercase tracking-[.16em] text-[#769487]">
-          Observability
-        </div>
-        <div className="space-y-1">
-          {planned.map((item) => {
-            const Icon = item.icon;
-            return (
-              <div
-                key={item.label}
-                aria-disabled="true"
-                title="Planned for a later V2 milestone"
-                className="flex cursor-not-allowed items-center gap-3 rounded-xl px-3 py-2.5 text-[11px] font-medium text-[#70897c]"
-              >
-                <Icon size={15} />
-                {item.label}
-                <span className="ml-auto rounded-full border border-white/[.08] px-1.5 py-0.5 text-[8px] font-semibold uppercase tracking-wide text-[#80988a]">
-                  Planned
-                </span>
-              </div>
-            );
-          })}
-        </div>
 
         <AccountActions className="mt-auto h-10 w-full justify-start border-transparent bg-transparent px-3 text-[#afc5b9] hover:border-transparent hover:bg-white/[.06] hover:text-white" />
         <div className="px-2 pt-4 text-[9px] text-[#728d7e]">AuthGuard · Platform operations</div>

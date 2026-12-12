@@ -1,0 +1,12 @@
+import { Router } from 'express';
+import { requireTenantOwner } from '../auth/auth.middleware.js';
+import { tenantSettingsController } from './tenantSettings.controller.js';
+
+const router = Router();
+const wrap = (handler) => (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
+
+router.get('/settings', wrap(tenantSettingsController.get));
+router.patch('/branding', requireTenantOwner, wrap(tenantSettingsController.updateBranding));
+router.get('/stats', wrap(tenantSettingsController.stats));
+
+export default router;

@@ -78,3 +78,11 @@ export function limitPushLoginPolls(req, res, next) {
     windowSeconds: 60,
   });
 }
+
+export function limitPushLoginDetails(req, res, next) {
+  return limitPushLoginAction(req, res, next, {
+    action: 'details',
+    maxAttempts: 10,
+    windowSeconds: 60,
+  });
+}

@@ -138,15 +138,25 @@ async function initApp() {
     if (navigator.serviceWorker) {
       navigator.serviceWorker.addEventListener('message', (event) => {
         if (event.data && event.data.type === 'PUSH_LOGIN_REQUEST') {
-          handleIncomingLoginRequest(event.data.payload);
+          const payload = event.data.payload;
+          if (payload?.challenge_id && payload.api_base_url) {
+            loadV2ApprovalRequest(payload.challenge_id, payload.api_base_url, payload);
+          } else {
+            handleIncomingLoginRequest(payload);
+          }
         }
       });
     }
 
     // 6. Check URL search params for deep link e.g. /pwa/?request_id=xxx
     const params = new URLSearchParams(window.location.search);
+    const v2ChallengeId = params.get('challenge_id');
+    const v2ApiBaseUrl = params.get('api_base_url');
+    if (v2ChallengeId && v2ApiBaseUrl) {
+      loadV2ApprovalRequest(v2ChallengeId, v2ApiBaseUrl);
+    }
     const deepRequestId = params.get('request_id');
-    if (deepRequestId) {
+    if (deepRequestId && !v2ChallengeId) {
       loadApprovalRequest(deepRequestId);
     }
 
@@ -167,7 +177,7 @@ function startChallengePolling() {
     // Only check if user has accounts and not currently reviewing an active request
     if (!accounts || accounts.length === 0 || activeApprovalRequest) return;
     for (const acc of accounts) {
-      if (acc.type !== 'authguard_push') continue;
+      if (acc.type !== 'authguard_push' || acc.version === 2) continue;
       try {
         const serverUrl = acc.server || window.location.origin;
         const res = await fetch(`${serverUrl}/api/auth/challenge/pending?account=${encodeURIComponent(acc.account)}`);
@@ -411,17 +421,29 @@ async function handleQrEnrollment(qrRawString) {
       throw new Error('Unrecognized QR format. Please scan a standard 2FA (otpauth://) or AuthGuard QR.');
     }
 
-    const { server, enroll_token, secret, account, issuer } = payload;
+    const {
+      server,
+      api_base_url: apiBaseUrl,
+      version,
+      enroll_token,
+      secret,
+      account,
+      issuer,
+    } = payload;
     if (!enroll_token || !secret || !account) {
       throw new Error('Invalid enrollment payload: missing enroll_token or secret.');
     }
 
     if (scanStatusEl) scanStatusEl.textContent = 'Enrolling device with AuthGuard server...';
     const serverUrl = server || window.location.origin;
+    const isV2 = version === 2 && Boolean(apiBaseUrl);
 
     // 1. Subscribe to Web Push
     showToast('Subscribing to Push Notifications...', 'info');
-    const pushSubscription = await subscribeToPush(serverUrl);
+    const pushSubscription = await subscribeToPush(serverUrl, {
+      apiBaseUrl: isV2 ? apiBaseUrl : null,
+      requirePush: isV2,
+    });
 
     if (pushSubscription && pushSubscription.localFallback) {
       showToast('Push service unavailable on laptop; paired via live in-app sync!', 'info', 4500);
@@ -436,31 +458,42 @@ async function handleQrEnrollment(qrRawString) {
 
     // 4. POST to /api/enroll/complete
     showToast('Registering device key with server...', 'info');
-    const enrollRes = await fetch(`${serverUrl}/api/enroll/complete`, {
+    const enrollmentUrl = isV2
+      ? `${apiBaseUrl.replace(/\/$/, '')}/end-users/enrollments/complete`
+      : `${serverUrl}/api/enroll/complete`;
+    const enrollmentBody = {
+      enroll_token,
+      push_subscription: pushSubscription,
+      public_key: keyRecord.jwk,
+      device_name: `${navigator.platform || 'Device'} (${navigator.userAgent.slice(0, 30)}...)`,
+    };
+    if (isV2) enrollmentBody.totp_code = await generateTotp(secret);
+    const enrollRes = await fetch(enrollmentUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        enroll_token,
-        push_subscription: pushSubscription,
-        public_key: keyRecord.jwk,
-        device_name: `${navigator.platform || 'Device'} (${navigator.userAgent.slice(0, 30)}...)`,
-      }),
+      body: JSON.stringify(enrollmentBody),
     });
 
     const enrollData = await enrollRes.json();
-    if (!enrollRes.ok) {
-      throw new Error(enrollData.error || 'Server rejected enrollment.');
+    if (!enrollRes.ok || (isV2 && !enrollData.success)) {
+      throw new Error(
+        enrollData.message || enrollData.error?.message || enrollData.error || 'Server rejected enrollment.'
+      );
     }
 
     // 5. Save account in IndexedDB
+    const enrollResult = isV2 ? enrollData.data : enrollData;
     const accountRecord = {
       id: `${serverUrl}:${account}`,
       server: serverUrl,
+      apiBaseUrl: isV2 ? apiBaseUrl : null,
       account,
       issuer: issuer || 'MyApp',
       encryptedSecret: encrypted.ciphertextB64,
       iv: encrypted.ivB64,
-      deviceId: enrollData.deviceId,
+      deviceId: enrollResult.deviceId,
+      userId: enrollResult.userId,
+      version: isV2 ? 2 : 1,
       type: 'authguard_push',
       createdAt: Date.now(),
     };
@@ -494,6 +527,9 @@ if (fileInputEl) {
 
 // Handle Push Login Request
 function handleIncomingLoginRequest(data) {
+  if (data?.challenge_id) {
+    data = { ...data, requestId: data.challenge_id, mode: 'number_choice' };
+  }
   if (!data || !data.requestId) return;
 
   activeApprovalRequest = data;
@@ -501,6 +537,37 @@ function handleIncomingLoginRequest(data) {
 
   showToast('Login approval request received!', 'info');
   loadApprovalRequest(data.requestId, data);
+}
+
+async function loadV2ApprovalRequest(challengeId, apiBaseUrl, pushData = {}) {
+  try {
+    let details = pushData;
+    if (!details.nonce || !Array.isArray(details.options)) {
+      const res = await fetch(
+        `${apiBaseUrl.replace(/\/$/, '')}/end-users/push-login/${encodeURIComponent(challengeId)}`
+      );
+      const response = await res.json();
+      if (!res.ok || !response.data) {
+        throw new Error(response.message || response.error?.message || 'Login request expired.');
+      }
+      details = response.data;
+    }
+    const matchingAccount = accounts.find(
+      (record) =>
+        record.apiBaseUrl === apiBaseUrl &&
+        (record.userId === details.userId || record.account === details.account)
+    );
+    handleIncomingLoginRequest({
+      ...details,
+      ...pushData,
+      challenge_id: challengeId,
+      api_base_url: apiBaseUrl,
+      device_id: pushData.device_id || matchingAccount?.deviceId,
+      mode: 'number_choice',
+    });
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
 }
 
 // Load Approval Screen
@@ -607,6 +674,43 @@ async function loadApprovalRequest(requestId, initialData = null) {
 async function respondToLogin(requestId, chosenNumber, decision, chosenWord = null) {
   try {
     const keyRecord = await getOrCreateEcdsaKeyPair();
+    if (activeApprovalRequest?.challenge_id) {
+      const request = activeApprovalRequest;
+      if (!request.device_id) {
+        throw new Error('This AuthGuard PWA device is not paired to the login account.');
+      }
+      const v2Decision = decision === 'approve' ? 'approved' : 'denied';
+      const number = Number(chosenNumber || 0);
+      const canonical = `AuthGuard-Push-Login\nv1\n${request.challenge_id}\n${request.nonce}\n${v2Decision}\n${number}\n${request.device_id}`;
+      const signature = (await signPayload(keyRecord.privateKey, canonical))
+        .replace(/\+/g, '-')
+        .replace(/\//g, '_')
+        .replace(/=+$/, '');
+      const apiBaseUrl = request.api_base_url.replace(/\/$/, '');
+      const res = await fetch(`${apiBaseUrl}/end-users/push-login/respond`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          challenge_id: request.challenge_id,
+          device_id: request.device_id,
+          decision: v2Decision,
+          chosen_number: number,
+          signature,
+        }),
+      });
+      const result = await res.json();
+      if (!res.ok) {
+        throw new Error(result.message || result.error?.message || 'Server rejected response');
+      }
+      if (result.data.status === 'denied' && decision === 'approve') {
+        showToast('The selected number did not match. Sign-in was denied.', 'error', 5000);
+      } else {
+        showToast(decision === 'approve' ? 'Login approved.' : 'Login denied.', 'success', 4000);
+      }
+      activeApprovalRequest = null;
+      switchView('accounts');
+      return;
+    }
     const timestamp = Date.now();
 
     // Canonical payload structure:

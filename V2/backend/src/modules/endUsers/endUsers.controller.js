@@ -60,6 +60,7 @@ const pushDecisionSchema = z.object({
   challenge_id: z.string().uuid(),
   device_id: z.string().min(1).max(64),
   decision: z.enum(['approved', 'denied']),
+  chosen_number: z.number().int().min(0).max(99),
   signature: z
     .string()
     .min(80)
@@ -68,6 +69,27 @@ const pushDecisionSchema = z.object({
 });
 
 export const endUsersController = {
+  async integrationUserStatus(req, res) {
+    const input = parse(
+      z
+        .object({
+          email: z.string().trim().email().max(254).optional(),
+          username: z.string().trim().min(1).max(254).optional(),
+          externalId: z.string().trim().min(1).max(128).optional(),
+        })
+        .refine(
+          (value) => [value.email, value.username, value.externalId].filter(Boolean).length === 1,
+          'Provide exactly one email, username, or externalId'
+        ),
+      req.query
+    );
+    const identifier = input.email?.toLowerCase() || input.username || input.externalId;
+    return APIResponse.success(
+      res,
+      await service.getUserEnrollmentStatus(req.tenant.id, identifier)
+    );
+  },
+
   async list(req, res) {
     const query = parse(
       z.object({
@@ -111,6 +133,18 @@ export const endUsersController = {
         req,
       }),
       { message: 'End user removed' }
+    );
+  },
+
+  async resetFactor(req, res) {
+    return APIResponse.success(
+      res,
+      await service.resetUserFactor({
+        tenantId: req.tenant.id,
+        userId: req.params.userId,
+        req,
+      }),
+      { message: 'End-user authenticator reset' }
     );
   },
 
@@ -262,10 +296,15 @@ export const endUsersController = {
         challengeId: input.challenge_id,
         deviceId: input.device_id,
         decision: input.decision,
+        chosenNumber: input.chosen_number,
         signature: input.signature,
         req,
       })
     );
+  },
+
+  async getPushLoginDetails(req, res) {
+    return APIResponse.success(res, await service.getPushLoginDetails(req.params.challengeId));
   },
 
   async completePwa(req, res) {

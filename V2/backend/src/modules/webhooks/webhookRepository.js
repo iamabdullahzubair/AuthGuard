@@ -44,7 +44,7 @@ export async function fanOutOutboxEvent(eventRow) {
     for (const hook of hooks.rows) {
       await client.query(
         `INSERT INTO webhook_delivery_jobs (id, outbox_id, webhook_id)
-         VALUES ($1, $2, $3) ON CONFLICT (outbox_id, webhook_id) DO NOTHING`,
+         VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
         [crypto.randomUUID(), eventRow.id, hook.id]
       );
     }
@@ -178,16 +178,24 @@ export async function markDeliverySkipped(id) {
 }
 
 async function recordAttempt(client, context, response, error = null) {
+  await client.query(`SELECT id FROM webhook_outbox WHERE id = $1 FOR UPDATE`, [context.outbox_id]);
+  const attemptResult = await client.query(
+    `SELECT COALESCE(MAX(attempt), 0)::int + 1 AS attempt
+       FROM tenant_webhook_deliveries
+      WHERE outbox_id = $1 AND webhook_id = $2`,
+    [context.outbox_id, context.webhook_id]
+  );
   await client.query(
     `INSERT INTO tenant_webhook_deliveries
-       (id, outbox_id, webhook_id, attempt, response_status, response_body, duration_ms, error_code, success)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       (id, outbox_id, webhook_id, job_id, attempt, response_status, response_body, duration_ms, error_code, success)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
      ON CONFLICT (outbox_id, webhook_id, attempt) DO NOTHING`,
     [
       crypto.randomUUID(),
       context.outbox_id,
       context.webhook_id,
-      context.attempts,
+      context.id,
+      attemptResult.rows[0].attempt,
       response?.status ?? null,
       response?.body?.slice(0, 4096) ?? null,
       response?.durationMs ?? null,

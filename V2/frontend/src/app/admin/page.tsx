@@ -7,7 +7,6 @@ import {
   ChartNoAxesCombined,
   KeyRound,
   LockKeyhole,
-  ServerCog,
   ShieldCheck,
   TriangleAlert,
   UsersRound,
@@ -29,6 +28,14 @@ type TenantDirectory = {
   tenants: TenantSummary[];
   pagination: { total: number; limit: number; offset: number; hasMore: boolean };
 };
+type PlatformAnalytics = {
+  tenants: { total: number; active: number; suspended: number };
+  endUsers: { total: number; active: number; protected: number };
+  activeDevices: number;
+  activeApiKeys: number;
+  activeWebhooks: number;
+  pushChallenges: { last30Days: number; approvalRate: number | null };
+};
 
 const upcoming = [
   {
@@ -36,17 +43,14 @@ const upcoming = [
     detail: 'Global user, device, webhook, and verification metrics across tenants.',
     icon: ChartNoAxesCombined,
   },
-  {
-    title: 'System health',
-    detail: 'API, database, Redis, relay, and worker health in one place.',
-    icon: ServerCog,
-  },
 ];
 
 export default async function AdminPage() {
-  const result = await serverApi<TenantDirectory>('super-admin/tenants?limit=4&offset=0');
+  const [result, analytics] = await Promise.all([
+    serverApi<TenantDirectory>('super-admin/tenants?limit=4&offset=0'),
+    serverApi<PlatformAnalytics>('super-admin/overview'),
+  ]);
   const tenants = result?.data.tenants ?? [];
-  const tenantTotal = result?.data.pagination.total;
 
   return (
     <div className="space-y-7">
@@ -90,30 +94,55 @@ export default async function AdminPage() {
         </div>
       </section>
 
-      <section className="grid gap-4 sm:grid-cols-3">
+      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <SummaryCard
           icon={Building2}
           label="Tenant workspaces"
-          value={tenantTotal === undefined ? 'Unavailable' : String(tenantTotal)}
+          value={analytics ? String(analytics.data.tenants.total) : 'Unavailable'}
           detail={
-            tenantTotal === undefined
-              ? 'Tenant directory API is unreachable'
-              : 'Across the V2 platform'
+            analytics
+              ? `${analytics.data.tenants.active} active Â· ${analytics.data.tenants.suspended} suspended`
+              : 'Platform analytics API is unreachable'
           }
           tone="amber"
         />
         <SummaryCard
-          icon={KeyRound}
-          label="Tenant access"
-          value="Available"
-          detail="Search and scoped impersonation"
+          icon={UsersRound}
+          label="Protected end users"
+          value={analytics ? String(analytics.data.endUsers.protected) : 'Unavailable'}
+          detail={
+            analytics
+              ? `${analytics.data.endUsers.total} total users`
+              : 'Platform analytics API is unreachable'
+          }
           tone="green"
         />
         <SummaryCard
-          icon={LockKeyhole}
-          label="Admin security"
-          value="Available"
-          detail="Password and active sessions"
+          icon={KeyRound}
+          label="Active integrations"
+          value={analytics ? String(analytics.data.activeApiKeys) : 'Unavailable'}
+          detail={
+            analytics
+              ? `${analytics.data.activeWebhooks} active webhooks`
+              : 'Platform analytics API is unreachable'
+          }
+          tone="blue"
+        />
+        <SummaryCard
+          icon={Activity}
+          label="Push approvals · 30 days"
+          value={
+            analytics
+              ? analytics.data.pushChallenges.approvalRate === null
+                ? 'No activity'
+                : `${analytics.data.pushChallenges.approvalRate}%`
+              : 'Unavailable'
+          }
+          detail={
+            analytics
+              ? `${analytics.data.pushChallenges.last30Days} requests`
+              : 'Platform analytics API is unreachable'
+          }
           tone="blue"
         />
       </section>
@@ -185,8 +214,8 @@ export default async function AdminPage() {
             <h2 className="text-[12px] font-semibold text-[#34443b]">Next platform capabilities</h2>
           </div>
           <p className="mt-1.5 text-[10px] leading-5 text-[#89968e]">
-            Tenant operations, account security, and activity history are available. These
-            platform-wide capabilities are still planned.
+            Tenant operations, account security, audit history, and live service health are
+            available.
           </p>
           <div className="mt-4 space-y-2">
             {upcoming.map((item) => {
@@ -217,8 +246,8 @@ export default async function AdminPage() {
       <div className="flex items-start gap-2.5 rounded-xl border border-[#f1e2ba] bg-[#fff9e9] p-3.5 text-[10px] leading-5 text-[#795d20]">
         <TriangleAlert size={14} className="mt-0.5 shrink-0" />
         <span>
-          Platform-wide analytics and live service health are not available yet. Tenant lifecycle
-          actions and searchable audit history are now available.
+          Platform-wide usage analytics are still being prepared. Tenant lifecycle actions, audit
+          history, and service health are available.
         </span>
       </div>
     </div>

@@ -8,6 +8,7 @@ import { requireTenantApiKey } from '../apiKeys/apiKeyAuth.middleware.js';
 import {
   limitEndUserTotpAttempts,
   limitPushLoginCreation,
+  limitPushLoginDetails,
   limitPushLoginPolls,
   limitPushLoginResponses,
 } from './endUserTotpRateLimit.js';
@@ -32,6 +33,11 @@ router.post(
   limitPushLoginResponses,
   wrap(endUsersController.respondToPushLogin)
 );
+router.get(
+  '/push-login/:challengeId',
+  limitPushLoginDetails,
+  wrap(endUsersController.getPushLoginDetails)
+);
 
 router.use(requireSession, requirePasswordChangeComplete, requireTenantOwner);
 
@@ -39,6 +45,7 @@ router.get('/', wrap(endUsersController.list));
 router.post('/', wrap(endUsersController.create));
 router.patch('/:userId/status', wrap(endUsersController.status));
 router.delete('/:userId', wrap(endUsersController.remove));
+router.post('/:userId/reset-2fa', wrap(endUsersController.resetFactor));
 router.post('/:userId/enrollments', wrap(endUsersController.enroll));
 router.post(
   '/:userId/enrollments/verify',
@@ -56,6 +63,7 @@ endUserIntegrationRouter.use((_req, res, next) => {
 });
 endUserIntegrationRouter.use(requireTenantApiKey);
 
+endUserIntegrationRouter.get('/users/status', wrap(endUsersController.integrationUserStatus));
 endUserIntegrationRouter.post('/users', wrap(endUsersController.integrationCreate));
 endUserIntegrationRouter.post(
   '/users/:userId/push-login-challenges',

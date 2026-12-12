@@ -88,14 +88,18 @@ self.addEventListener('push', (event) => {
     }
   }
 
+  const payload = pushData.data || pushData;
+
   const notificationOptions = {
     body: pushData.body || 'A login request requires your approval.',
     icon: '/pwa/public/icons/icon-192.png',
     badge: '/pwa/public/icons/icon-192.png',
-    tag: pushData.data?.requestId ? `approval-${pushData.data.requestId}` : 'auth-push',
+    tag: payload.challenge_id || payload.requestId
+      ? `approval-${payload.challenge_id || payload.requestId}`
+      : 'auth-push',
     renotify: true,
     requireInteraction: true,
-    data: pushData.data || {},
+    data: payload,
     actions: [
       { action: 'open', title: 'Open Authenticator' }
     ],
@@ -107,7 +111,7 @@ self.addEventListener('push', (event) => {
       for (const client of clientList) {
         client.postMessage({
           type: 'PUSH_LOGIN_REQUEST',
-          payload: pushData.data,
+          payload,
         });
       }
       return self.registration.showNotification(pushData.title || 'Login Approval Request', notificationOptions);
@@ -119,8 +123,12 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const notifData = event.notification.data || {};
-  const requestId = notifData.requestId || '';
-  const targetUrl = requestId ? `/pwa/?request_id=${requestId}` : '/pwa/';
+  const requestId = notifData.challenge_id || notifData.requestId || '';
+  const targetUrl = notifData.challenge_id
+    ? `/pwa/?challenge_id=${encodeURIComponent(requestId)}&api_base_url=${encodeURIComponent(notifData.api_base_url || '')}`
+    : requestId
+      ? `/pwa/?request_id=${encodeURIComponent(requestId)}`
+      : '/pwa/';
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {

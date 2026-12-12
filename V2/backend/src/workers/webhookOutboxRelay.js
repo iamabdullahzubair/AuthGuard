@@ -1,5 +1,6 @@
 import { Queue } from 'bullmq';
 import { pool } from '../db/pool.js';
+import { startHeartbeat } from '../infra/health/heartbeat.js';
 import {
   createRedisConnection,
   webhookJobOptions,
@@ -18,6 +19,7 @@ import {
 
 const redis = createRedisConnection();
 const queue = new Queue(webhookQueueName, { connection: redis });
+const stopHeartbeat = startHeartbeat('webhook_relay');
 let stopping = false;
 
 async function relayOutbox() {
@@ -57,6 +59,9 @@ async function shutdown(signal) {
   if (stopping) return;
   stopping = true;
   console.log(`[v2 webhook relay] received ${signal}; stopping`);
+  await stopHeartbeat().catch((error) =>
+    console.error('[v2 webhook relay] heartbeat shutdown failed', error)
+  );
   await queue.close();
   await redis.quit();
   await pool.end();

@@ -88,6 +88,7 @@ export function EndUsersClient({
   const [devices, setDevices] = useState<Device[]>([]);
   const [removeTarget, setRemoveTarget] = useState<EndUser | null>(null);
   const [deviceTarget, setDeviceTarget] = useState<Device | null>(null);
+  const [resetTarget, setResetTarget] = useState<EndUser | null>(null);
 
   const refreshDevices = async (userId: string) => {
     const result = await apiRequest<{ devices: Device[] }>(
@@ -349,6 +350,33 @@ export function EndUsersClient({
       setNotice({
         kind: 'error',
         text: error instanceof Error ? error.message : 'Could not revoke device.',
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function resetFactor() {
+    if (!resetTarget) return;
+    setBusy(true);
+    try {
+      await apiRequest(`end-users/${encodeURIComponent(resetTarget.id)}/reset-2fa`, {
+        method: 'POST',
+      });
+      const updated = { ...resetTarget, twoFactorEnabled: false, activeDevices: 0 };
+      setUsers((current) => current.map((user) => (user.id === updated.id ? updated : user)));
+      setSelected(updated);
+      setEnrollment(null);
+      setDevices([]);
+      setNotice({
+        kind: 'success',
+        text: `${updated.email}'s authenticator and paired devices were reset.`,
+      });
+      setResetTarget(null);
+    } catch (error) {
+      setNotice({
+        kind: 'error',
+        text: error instanceof Error ? error.message : 'Could not reset this authenticator.',
       });
     } finally {
       setBusy(false);
@@ -654,6 +682,15 @@ export function EndUsersClient({
                   {selected.twoFactorEnabled ? 'Active' : 'Pending'}
                 </span>
               </div>
+              {selected.twoFactorEnabled && (
+                <button
+                  type="button"
+                  onClick={() => setResetTarget(selected)}
+                  className="mt-3 inline-flex h-8 items-center gap-2 rounded-lg border border-[#f0d8d2] px-3 text-[9px] font-semibold text-[#a35446] hover:bg-[#fff6f3]"
+                >
+                  <RefreshCw size={12} /> Reset authenticator and devices
+                </button>
+              )}
 
               {!enrollment && (
                 <div className="mt-4 space-y-3">
@@ -841,6 +878,16 @@ export function EndUsersClient({
           busy={busy}
           close={() => setDeviceTarget(null)}
           action={() => void revokeDevice()}
+        />
+      )}
+      {resetTarget && (
+        <Confirm
+          title="Reset authenticator?"
+          text={`This removes ${resetTarget.email}'s TOTP factor, revokes all paired PWA devices, and cancels pending enrollment or login requests. The user will need to enroll again.`}
+          confirm="Reset 2FA"
+          busy={busy}
+          close={() => setResetTarget(null)}
+          action={() => void resetFactor()}
         />
       )}
     </div>

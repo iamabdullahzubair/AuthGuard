@@ -2,11 +2,13 @@ import { z } from 'zod';
 import { APIResponse } from '../../common/APIResponse.js';
 import {
   changeTenant,
+  getPlatformAnalytics,
   getTenantDirectory,
   onboardTenant,
   resetTenantOwnerPassword,
 } from './superAdmin.service.js';
 import { SuperAdminError } from './superAdmin.service.js';
+import { getSystemHealth } from '../systemHealth/systemHealth.service.js';
 
 const querySchema = z.object({
   search: z.string().trim().max(120).default(''),
@@ -52,6 +54,14 @@ export const superAdminController = {
       );
     }
     return APIResponse.success(res, await getTenantDirectory(parsed.data));
+  },
+
+  async analytics(_req, res) {
+    return APIResponse.success(res, await getPlatformAnalytics());
+  },
+
+  async systemHealth(_req, res) {
+    return APIResponse.success(res, await getSystemHealth());
   },
 
   async createTenant(req, res) {

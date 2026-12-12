@@ -12,6 +12,7 @@ import {
   recordSuccessfulDelivery,
 } from '../modules/webhooks/webhookRepository.js';
 import { postWebhook } from '../modules/webhooks/webhookTransport.js';
+import { startHeartbeat } from '../infra/health/heartbeat.js';
 
 function buildHeaders(customHeaders, secret, payload, event, tenantId, timestamp, eventId) {
   const reserved = new Set([
@@ -111,10 +112,12 @@ const worker = new Worker(webhookQueueName, deliver, {
   maxStalledCount: 2,
 });
 let stopping = false;
+let stopHeartbeat = null;
 
-worker.on('ready', () =>
-  console.log(`[v2 webhook worker] ready with concurrency ${env.V2_WEBHOOK_WORKER_CONCURRENCY}`)
-);
+worker.on('ready', () => {
+  console.log(`[v2 webhook worker] ready with concurrency ${env.V2_WEBHOOK_WORKER_CONCURRENCY}`);
+  stopHeartbeat ??= startHeartbeat('webhook_worker');
+});
 worker.on('error', (error) => console.error('[v2 webhook worker] queue error', error));
 worker.on('failed', async (job, error) => {
   if (!job) return;
@@ -130,6 +133,9 @@ async function shutdown(signal) {
   if (stopping) return;
   stopping = true;
   console.log(`[v2 webhook worker] received ${signal}; draining active jobs`);
+  await stopHeartbeat?.().catch((error) =>
+    console.error('[v2 webhook worker] heartbeat shutdown failed', error)
+  );
   await worker.close();
   await redis.quit();
   await pool.end();

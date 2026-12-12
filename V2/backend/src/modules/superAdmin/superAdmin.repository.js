@@ -48,6 +48,53 @@ export async function listTenants({ search, limit, offset }) {
   };
 }
 
+export async function getPlatformAnalytics() {
+  const [tenants, users, devices, apiKeys, webhooks, challenges] = await Promise.all([
+    pool.query(
+      `SELECT COUNT(*)::int AS total,
+              COUNT(*) FILTER (WHERE status = 'active')::int AS active,
+              COUNT(*) FILTER (WHERE status = 'suspended')::int AS suspended
+         FROM tenants`
+    ),
+    pool.query(
+      `SELECT COUNT(*)::int AS total,
+              COUNT(*) FILTER (WHERE status = 'active')::int AS active,
+              COUNT(*) FILTER (WHERE status = 'active' AND two_factor_enabled)::int AS protected
+         FROM end_users`
+    ),
+    pool.query(
+      `SELECT COUNT(*)::int AS total FROM end_user_devices
+        WHERE status = 'active' AND revoked_at IS NULL`
+    ),
+    pool.query(
+      `SELECT COUNT(*)::int AS total FROM api_keys WHERE is_active = true AND revoked_at IS NULL`
+    ),
+    pool.query(`SELECT COUNT(*)::int AS total FROM tenant_webhooks WHERE is_active = true`),
+    pool.query(
+      `SELECT COUNT(*)::int AS total,
+              COUNT(*) FILTER (WHERE status = 'approved')::int AS approved,
+              COUNT(*) FILTER (WHERE status = 'denied')::int AS denied
+         FROM end_user_login_challenges
+        WHERE created_at >= NOW() - INTERVAL '30 days'`
+    ),
+  ]);
+  const challenge = challenges.rows[0];
+  const completed = challenge.approved + challenge.denied;
+  return {
+    tenants: tenants.rows[0],
+    endUsers: users.rows[0],
+    activeDevices: devices.rows[0].total,
+    activeApiKeys: apiKeys.rows[0].total,
+    activeWebhooks: webhooks.rows[0].total,
+    pushChallenges: {
+      last30Days: challenge.total,
+      approved: challenge.approved,
+      denied: challenge.denied,
+      approvalRate: completed ? Math.round((challenge.approved / completed) * 100) : null,
+    },
+  };
+}
+
 export async function createTenant({
   id,
   name,

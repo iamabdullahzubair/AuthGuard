@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { pool } from '../../db/pool.js';
+import { recordWebhookEvent } from '../webhooks/webhookEventService.js';
 
 export async function listEndUsers(tenantId, { search, limit, offset }) {
   const params = [tenantId];
@@ -34,6 +35,24 @@ export async function findEndUser(tenantId, userId) {
      JOIN tenants t ON t.id = u.tenant_id
      WHERE u.tenant_id = $1 AND u.id = $2`,
     [tenantId, userId]
+  );
+  return result.rows[0] || null;
+}
+
+export async function getEndUserStatus(tenantId, identifier) {
+  const result = await pool.query(
+    `SELECT u.id, u.email, u.external_id, u.status, u.two_factor_enabled,
+            COUNT(d.id) FILTER (
+              WHERE d.status = 'active' AND d.revoked_at IS NULL
+                AND d.push_subscription IS NOT NULL
+            )::int AS active_devices
+       FROM end_users u
+       LEFT JOIN end_user_devices d ON d.tenant_id = u.tenant_id AND d.end_user_id = u.id
+      WHERE u.tenant_id = $1
+        AND (lower(u.email) = lower($2) OR u.external_id = $2)
+      GROUP BY u.id
+      LIMIT 1`,
+    [tenantId, identifier]
   );
   return result.rows[0] || null;
 }
@@ -279,6 +298,12 @@ export async function completeAuthenticatorEnrollment({ enrollment, counter, dev
       [enrollment.end_user_id, enrollment.id]
     );
 
+    await recordWebhookEvent(client, {
+      tenantId: enrollment.tenant_id,
+      event: 'user.enrolled',
+      data: { userId: enrollment.end_user_id, email: enrollment.email, method: enrollment.mode },
+    });
+
     await client.query('COMMIT');
     return { deviceId };
   } catch (error) {
@@ -391,24 +416,88 @@ export async function revokeDevice(tenantId, userId, deviceId) {
   return Boolean(result.rowCount);
 }
 
+export async function resetEndUserFactor(tenantId, userId) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const user = await client.query(
+      `SELECT id, email FROM end_users WHERE tenant_id = $1 AND id = $2 FOR UPDATE`,
+      [tenantId, userId]
+    );
+    if (!user.rowCount) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+    await client.query(`DELETE FROM end_user_totp WHERE tenant_id = $1 AND end_user_id = $2`, [
+      tenantId,
+      userId,
+    ]);
+    const revoked = await client.query(
+      `UPDATE end_user_devices SET status = 'revoked', revoked_at = NOW()
+        WHERE tenant_id = $1 AND end_user_id = $2 AND revoked_at IS NULL`,
+      [tenantId, userId]
+    );
+    const cancelledEnrollments = await client.query(
+      `UPDATE end_user_enrollments SET completed_at = NOW()
+        WHERE tenant_id = $1 AND end_user_id = $2 AND completed_at IS NULL`,
+      [tenantId, userId]
+    );
+    const cancelledChallenges = await client.query(
+      `UPDATE end_user_login_challenges SET status = 'cancelled'
+        WHERE tenant_id = $1 AND end_user_id = $2 AND status = 'pending'`,
+      [tenantId, userId]
+    );
+    await client.query(
+      `UPDATE end_users SET two_factor_enabled = false, updated_at = NOW()
+        WHERE tenant_id = $1 AND id = $2`,
+      [tenantId, userId]
+    );
+    await client.query('COMMIT');
+    return {
+      ...user.rows[0],
+      revokedDeviceCount: revoked.rowCount,
+      cancelledEnrollmentCount: cancelledEnrollments.rowCount,
+      cancelledChallengeCount: cancelledChallenges.rowCount,
+    };
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 export async function createPushLoginChallenge({
   id,
   tenantId,
   userId,
   tokenHash,
   nonce,
+  challengeNumber,
+  challengeOptions,
   expiresAt,
 }) {
   const result = await pool.query(
-    `INSERT INTO end_user_login_challenges (id, tenant_id, end_user_id, token_hash, nonce, expires_at)
-     SELECT $1, u.tenant_id, u.id, $4, $5, $6
+    `INSERT INTO end_user_login_challenges (
+       id, tenant_id, end_user_id, token_hash, nonce, challenge_number, challenge_options, expires_at
+     )
+     SELECT $1, u.tenant_id, u.id, $4, $5, $6, $7::jsonb, $8
        FROM end_users u
        JOIN tenants t ON t.id = u.tenant_id
        JOIN end_user_totp factor ON factor.end_user_id = u.id
       WHERE u.tenant_id = $2 AND u.id = $3
         AND u.status = 'active' AND u.two_factor_enabled = true AND t.status = 'active'
      RETURNING id`,
-    [id, tenantId, userId, tokenHash, nonce, expiresAt]
+    [
+      id,
+      tenantId,
+      userId,
+      tokenHash,
+      nonce,
+      challengeNumber,
+      JSON.stringify(challengeOptions),
+      expiresAt,
+    ]
   );
   if (!result.rowCount) return null;
 
@@ -467,7 +556,8 @@ export async function getPushChallengeForPoll({ challengeId, tokenHash, tenantId
 
 export async function getPushChallengeForResponse(challengeId, deviceId) {
   const result = await pool.query(
-    `SELECT c.id, c.tenant_id, c.end_user_id, c.nonce, c.status, c.expires_at,
+    `SELECT c.id, c.tenant_id, c.end_user_id, c.nonce, c.challenge_number,
+            c.challenge_options, c.status, c.expires_at,
             u.email, d.public_key, d.device_name
        FROM end_user_login_challenges c
        JOIN end_users u ON u.id = c.end_user_id
@@ -482,9 +572,27 @@ export async function getPushChallengeForResponse(challengeId, deviceId) {
   return result.rows[0] || null;
 }
 
-export async function decidePushChallenge({ challengeId, deviceId, decision }) {
+export async function getPushChallengeForDevice(challengeId) {
   const result = await pool.query(
-    `UPDATE end_user_login_challenges
+    `SELECT c.id, c.status, c.nonce, c.challenge_options, c.expires_at,
+            u.id AS user_id, u.email
+       FROM end_user_login_challenges c
+       JOIN end_users u ON u.id = c.end_user_id
+       JOIN tenants t ON t.id = c.tenant_id
+      WHERE c.id = $1 AND c.status = 'pending'
+        AND c.expires_at > NOW() AND u.status = 'active'
+        AND u.two_factor_enabled = true AND t.status = 'active'`,
+    [challengeId]
+  );
+  return result.rows[0] || null;
+}
+
+export async function decidePushChallenge({ challengeId, deviceId, decision }) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await client.query(
+      `UPDATE end_user_login_challenges
         SET status = $3, responded_by_device_id = $2, responded_at = NOW()
       WHERE id = $1 AND status = 'pending' AND expires_at > NOW()
         AND EXISTS (
@@ -500,11 +608,36 @@ export async function decidePushChallenge({ challengeId, deviceId, decision }) {
              AND t.status = 'active'
         )
       RETURNING tenant_id, end_user_id`,
-    [challengeId, deviceId, decision]
-  );
-  if (!result.rowCount) return null;
-  await pool.query(`UPDATE end_user_devices SET last_used_at = NOW() WHERE id = $1`, [deviceId]);
-  return result.rows[0];
+      [challengeId, deviceId, decision]
+    );
+    if (!result.rowCount) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+    const challenge = await client.query(`SELECT u.email FROM end_users u WHERE u.id = $1`, [
+      result.rows[0].end_user_id,
+    ]);
+    await client.query(`UPDATE end_user_devices SET last_used_at = NOW() WHERE id = $1`, [
+      deviceId,
+    ]);
+    await recordWebhookEvent(client, {
+      tenantId: result.rows[0].tenant_id,
+      event: decision === 'approved' ? 'login.approved' : 'login.denied',
+      data: {
+        userId: result.rows[0].end_user_id,
+        email: challenge.rows[0]?.email,
+        deviceId,
+        reason: decision === 'denied' ? 'user_denied_or_number_mismatch' : undefined,
+      },
+    });
+    await client.query('COMMIT');
+    return result.rows[0];
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 export async function cancelPushChallenge(challengeId) {
