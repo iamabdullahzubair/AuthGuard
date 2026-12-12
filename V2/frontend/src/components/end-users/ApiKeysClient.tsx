@@ -3,6 +3,8 @@
 import { FormEvent, useState } from 'react';
 import { apiRequest } from '@/lib/api';
 import { ClientDateTime } from '@/components/ClientDateTime';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { SelectField } from '@/components/ui/SelectField';
 import { CircleAlert, Code2, Copy, KeyRound, Plus, ShieldAlert, Trash2, X } from 'lucide-react';
 
 type ApiKey = {
@@ -24,6 +26,7 @@ export function ApiKeysClient({
 }) {
   const [keys, setKeys] = useState(initial);
   const [creating, setCreating] = useState(false);
+  const [environment, setEnvironment] = useState<'live' | 'test'>('live');
   const [newKey, setNewKey] = useState<(ApiKey & { secret: string }) | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<null | {
@@ -48,6 +51,7 @@ export function ApiKeysClient({
       setKeys((v) => [data.apiKey, ...v]);
       setNewKey(data.apiKey);
       setCreating(false);
+      setEnvironment('live');
       setNotice({
         kind: 'success',
         text: 'API key created. Copy the secret now; it is only displayed once.',
@@ -65,6 +69,7 @@ export function ApiKeysClient({
   async function revoke() {
     if (!remove) return;
     setBusy(true);
+    setNotice(null);
 
     try {
       await apiRequest(`api-keys/${encodeURIComponent(remove.id)}`, {
@@ -193,7 +198,10 @@ export function ApiKeysClient({
                     </td>
                     <td className="px-4 py-3.5 text-right">
                       <button
-                        onClick={() => setRemove(k)}
+                        onClick={() => {
+                          setNotice(null);
+                          setRemove(k);
+                        }}
                         aria-label={`Revoke ${k.name}`}
                         className="rounded-lg p-2 text-[#9b817b] hover:bg-[#fff2ef] hover:text-[#bd5543]"
                       >
@@ -279,18 +287,18 @@ export function ApiKeysClient({
                 />
               </div>
               <div>
-                <label htmlFor="key-environment" className="label">
-                  Environment
-                </label>
-                <select
-                  id="key-environment"
+                <span className="label">Environment</span>
+                <SelectField
+                  ariaLabel="Environment"
                   name="environment"
-                  className="field h-10 text-[12px]"
-                  defaultValue="live"
-                >
-                  <option value="live">Live</option>
-                  <option value="test">Test</option>
-                </select>
+                  value={environment}
+                  onChange={(value) => setEnvironment(value as 'live' | 'test')}
+                  className="h-10 text-[12px]"
+                  options={[
+                    { value: 'live', label: 'Live', hint: 'Production' },
+                    { value: 'test', label: 'Test', hint: 'Sandbox' },
+                  ]}
+                />
               </div>
               <div className="flex justify-end gap-2 border-t border-[#edf1ee] pt-4">
                 <button
@@ -346,35 +354,16 @@ export function ApiKeysClient({
         </div>
       )}
 
-      {remove && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-[#11241c]/45 p-4">
-          <section
-            role="alertdialog"
-            aria-modal="true"
-            className="surface-shadow w-full max-w-[400px] rounded-[22px] bg-white p-6"
-          >
-            <h2 className="text-[17px] font-semibold text-[#24352c]">Revoke this API key?</h2>
-            <p className="mt-2 text-[11px] leading-5 text-[#79867e]">
-              Requests using <strong>{remove.name}</strong> will stop working immediately.
-            </p>
-            <div className="mt-6 flex justify-end gap-2">
-              <button
-                className="btn-secondary h-9 px-4 text-[11px]"
-                onClick={() => setRemove(null)}
-              >
-                Cancel
-              </button>
-              <button
-                className="h-9 rounded-[10px] bg-[#b94e3c] px-4 text-[11px] font-semibold text-white"
-                disabled={busy}
-                onClick={revoke}
-              >
-                Revoke key
-              </button>
-            </div>
-          </section>
-        </div>
-      )}
+      <ConfirmDialog
+        open={Boolean(remove)}
+        title="Revoke this API key?"
+        description={remove ? `Requests using ${remove.name} will stop working immediately.` : ''}
+        confirmLabel="Revoke key"
+        loading={busy}
+        error={notice?.kind === 'error' ? notice.text : null}
+        onCancel={() => setRemove(null)}
+        onConfirm={revoke}
+      />
     </div>
   );
 }

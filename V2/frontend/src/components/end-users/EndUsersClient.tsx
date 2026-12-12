@@ -4,6 +4,8 @@ import { FormEvent, useEffect, useState } from 'react';
 import Image from 'next/image';
 import { apiRequest } from '@/lib/api';
 import { ClientDateTime } from '@/components/ClientDateTime';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { SelectField } from '@/components/ui/SelectField';
 import {
   CircleAlert,
   Check,
@@ -540,7 +542,10 @@ export function EndUsersClient({
                           {user.status === 'active' ? 'Disable' : 'Enable'}
                         </button>
                         <button
-                          onClick={() => setRemoveTarget(user)}
+                          onClick={() => {
+                            setNotice(null);
+                            setRemoveTarget(user);
+                          }}
                           aria-label={`Remove ${user.email}`}
                           className="rounded-lg p-2 text-[#9b817b] hover:bg-[#fff2ef] hover:text-[#bd5543]"
                         >
@@ -685,7 +690,10 @@ export function EndUsersClient({
               {selected.twoFactorEnabled && (
                 <button
                   type="button"
-                  onClick={() => setResetTarget(selected)}
+                  onClick={() => {
+                    setNotice(null);
+                    setResetTarget(selected);
+                  }}
                   className="mt-3 inline-flex h-8 items-center gap-2 rounded-lg border border-[#f0d8d2] px-3 text-[9px] font-semibold text-[#a35446] hover:bg-[#fff6f3]"
                 >
                   <RefreshCw size={12} /> Reset authenticator and devices
@@ -694,18 +702,29 @@ export function EndUsersClient({
 
               {!enrollment && (
                 <div className="mt-4 space-y-3">
-                  <label className="label" htmlFor="enrollment-mode">
+                  <span className="label">
                     {selected.twoFactorEnabled ? 'Add or rotate a factor' : 'QR setup method'}
-                  </label>
-                  <select
-                    id="enrollment-mode"
+                  </span>
+                  <SelectField
+                    ariaLabel={
+                      selected.twoFactorEnabled ? 'Add or rotate a factor' : 'QR setup method'
+                    }
                     value={mode}
-                    onChange={(event) => setMode(event.target.value as typeof mode)}
-                    className="field h-10 text-[12px]"
-                  >
-                    <option value="authenticator">Standard authenticator app</option>
-                    <option value="authguard_pwa">AuthGuard PWA device pairing</option>
-                  </select>
+                    onChange={(nextMode) => setMode(nextMode as typeof mode)}
+                    className="h-10 text-[12px]"
+                    options={[
+                      {
+                        value: 'authenticator',
+                        label: 'Standard authenticator app',
+                        icon: <KeyRound size={13} />,
+                      },
+                      {
+                        value: 'authguard_pwa',
+                        label: 'AuthGuard PWA device pairing',
+                        icon: <Smartphone size={13} />,
+                      },
+                    ]}
+                  />
                   <p className="text-[10px] leading-5 text-[#87938b]">
                     Pairing another PWA reuses the active TOTP secret, so existing devices keep
                     working. Standard authenticator setup rotates the secret after proof.
@@ -845,7 +864,10 @@ export function EndUsersClient({
                         </div>
                       </div>
                       <button
-                        onClick={() => setDeviceTarget(device)}
+                        onClick={() => {
+                          setNotice(null);
+                          setDeviceTarget(device);
+                        }}
                         className="rounded-lg px-2.5 py-1.5 text-[9px] font-semibold text-[#9b5549] hover:bg-[#fff2ef]"
                       >
                         Revoke
@@ -859,37 +881,49 @@ export function EndUsersClient({
         </div>
       )}
 
-      {removeTarget && (
-        <Confirm
-          title="Remove end user?"
-          text={`This permanently removes ${removeTarget.email}, their enrolled TOTP secret and paired devices.`}
-          confirm="Remove user"
-          busy={busy}
-          close={() => setRemoveTarget(null)}
-          action={() => void remove()}
-        />
-      )}
+      <ConfirmDialog
+        open={Boolean(removeTarget)}
+        title="Remove end user?"
+        description={
+          removeTarget
+            ? `This permanently removes ${removeTarget.email}, their enrolled TOTP secret and paired devices.`
+            : ''
+        }
+        confirmLabel="Remove user"
+        loading={busy}
+        error={notice?.kind === 'error' ? notice.text : null}
+        onCancel={() => setRemoveTarget(null)}
+        onConfirm={() => void remove()}
+      />
 
-      {deviceTarget && (
-        <Confirm
-          title="Revoke this device?"
-          text={`${deviceTarget.device_name} will no longer be registered for this end user.`}
-          confirm="Revoke device"
-          busy={busy}
-          close={() => setDeviceTarget(null)}
-          action={() => void revokeDevice()}
-        />
-      )}
-      {resetTarget && (
-        <Confirm
-          title="Reset authenticator?"
-          text={`This removes ${resetTarget.email}'s TOTP factor, revokes all paired PWA devices, and cancels pending enrollment or login requests. The user will need to enroll again.`}
-          confirm="Reset 2FA"
-          busy={busy}
-          close={() => setResetTarget(null)}
-          action={() => void resetFactor()}
-        />
-      )}
+      <ConfirmDialog
+        open={Boolean(deviceTarget)}
+        title="Revoke this device?"
+        description={
+          deviceTarget
+            ? `${deviceTarget.device_name} will no longer be registered for this end user.`
+            : ''
+        }
+        confirmLabel="Revoke device"
+        loading={busy}
+        error={notice?.kind === 'error' ? notice.text : null}
+        onCancel={() => setDeviceTarget(null)}
+        onConfirm={() => void revokeDevice()}
+      />
+      <ConfirmDialog
+        open={Boolean(resetTarget)}
+        title="Reset authenticator?"
+        description={
+          resetTarget
+            ? `This removes ${resetTarget.email}'s TOTP factor, revokes all paired PWA devices, and cancels pending enrollment or login requests. The user will need to enroll again.`
+            : ''
+        }
+        confirmLabel="Reset 2FA"
+        loading={busy}
+        error={notice?.kind === 'error' ? notice.text : null}
+        onCancel={() => setResetTarget(null)}
+        onConfirm={() => void resetFactor()}
+      />
     </div>
   );
 }
@@ -930,47 +964,6 @@ function Modal({
           </button>
         </div>
         {children}
-      </section>
-    </div>
-  );
-}
-
-function Confirm({
-  title,
-  text,
-  confirm,
-  busy,
-  close,
-  action,
-}: {
-  title: string;
-  text: string;
-  confirm: string;
-  busy: boolean;
-  close: () => void;
-  action: () => void;
-}) {
-  return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-[#11241c]/45 p-4">
-      <section
-        role="alertdialog"
-        aria-modal="true"
-        className="surface-shadow w-full max-w-[400px] rounded-[22px] bg-white p-6"
-      >
-        <h2 className="text-[17px] font-semibold text-[#24352c]">{title}</h2>
-        <p className="mt-2 text-[11px] leading-5 text-[#79867e]">{text}</p>
-        <div className="mt-6 flex justify-end gap-2">
-          <button className="btn-secondary h-9 px-4 text-[11px]" onClick={close}>
-            Cancel
-          </button>
-          <button
-            className="h-9 rounded-[10px] bg-[#b94e3c] px-4 text-[11px] font-semibold text-white disabled:opacity-60"
-            disabled={busy}
-            onClick={action}
-          >
-            {confirm}
-          </button>
-        </div>
       </section>
     </div>
   );

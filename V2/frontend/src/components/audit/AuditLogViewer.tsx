@@ -24,6 +24,7 @@ import {
   UserRoundX,
 } from 'lucide-react';
 import { ClientDateTime } from '@/components/ClientDateTime';
+import { SelectField, type SelectOption } from '@/components/ui/SelectField';
 import { apiRequest } from '@/lib/api';
 
 const PAGE_SIZE = 25;
@@ -280,21 +281,33 @@ export function AuditLogViewer({
               />
             </span>
           </label>
-          <label className="text-[9px] font-bold uppercase tracking-[.1em] text-[#89968e]">
+          <div className="text-[9px] font-bold uppercase tracking-[.1em] text-[#89968e]">
             Activity type
-            <select
+            <SelectField
+              ariaLabel="Activity type"
               value={filters.event}
-              onChange={(event) => setFilters({ ...filters, event: event.target.value })}
-              className="field select-field mt-1 h-10 px-3 pr-9 text-[10px] normal-case tracking-normal"
-            >
-              <option value="">All activity</option>
-              {eventOptions.map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
+              onChange={(nextEvent) => setFilters({ ...filters, event: nextEvent })}
+              searchable
+              searchPlaceholder="Search activity type..."
+              emptyText="No matching activity type"
+              className="mt-1"
+              options={[
+                {
+                  value: '',
+                  label: 'All activity',
+                  icon: <Activity size={13} />,
+                },
+                ...eventOptions.map(([value, label]): SelectOption => {
+                  const Icon = iconFor(value);
+                  return {
+                    value,
+                    label,
+                    icon: <Icon size={13} />,
+                  };
+                }),
+              ]}
+            />
+          </div>
           <label className="text-[9px] font-bold uppercase tracking-[.1em] text-[#89968e]">
             From date
             <input

@@ -18,6 +18,8 @@ import {
 import { useRouter } from 'next/navigation';
 import { apiRequest } from '@/lib/api';
 import { ClientDateTime } from '@/components/ClientDateTime';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { SelectField } from '@/components/ui/SelectField';
 import type { TenantSummary } from '@/app/admin/tenants/page';
 
 const PAGE_SIZE = 10;
@@ -75,6 +77,10 @@ export function AdminConsole({
   } | null>(null);
   const [formError, setFormError] = useState('');
   const [resetTarget, setResetTarget] = useState<TenantSummary | null>(null);
+  const [statusChangeTarget, setStatusChangeTarget] = useState<{
+    tenant: TenantSummary;
+    status: 'active' | 'suspended';
+  } | null>(null);
   const [resetPassword, setResetPassword] = useState('');
   const [resetting, setResetting] = useState(false);
   const [copiedSlug, setCopiedSlug] = useState<string | null>(null);
@@ -120,14 +126,10 @@ export function AdminConsole({
     }
   }
 
-  async function updateTenant(tenant: TenantSummary, changes: { status?: string; tier?: string }) {
-    if (
-      changes.status &&
-      !window.confirm(
-        `${changes.status === 'suspended' ? 'Suspend' : 'Reactivate'} “${tenant.name}”? ${changes.status === 'suspended' ? 'Tenant members and tenant API access will be blocked.' : 'Tenant members can sign in again.'}`
-      )
-    )
-      return;
+  async function updateTenant(
+    tenant: TenantSummary,
+    changes: { status?: string; tier?: string }
+  ): Promise<boolean> {
     setError('');
     setBusyTenant(tenant.id);
     try {
@@ -136,11 +138,21 @@ export function AdminConsole({
         body: JSON.stringify(changes),
       });
       await loadTenants(activeQuery, offset);
+      return true;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not update tenant.');
+      return false;
     } finally {
       setBusyTenant(null);
     }
+  }
+
+  async function confirmStatusChange() {
+    if (!statusChangeTarget) return;
+    const saved = await updateTenant(statusChangeTarget.tenant, {
+      status: statusChangeTarget.status,
+    });
+    if (saved) setStatusChangeTarget(null);
   }
 
   function setName(value: string) {
@@ -366,37 +378,33 @@ export function AdminConsole({
                       {tenant.status}
                     </span>
                   </div>
-                  <div>
-                    <label className="sr-only" htmlFor={`tier-${tenant.id}`}>
-                      Service tier for {tenant.name}
-                    </label>
-                    <select
-                      id={`tier-${tenant.id}`}
+                  <div className="min-w-[140px]">
+                    <SelectField
+                      ariaLabel={`Service tier for ${tenant.name}`}
                       value={
                         tenant.tier && ['developer', 'pro', 'enterprise'].includes(tenant.tier)
                           ? tenant.tier
                           : '__legacy__'
                       }
                       disabled={busyTenant === tenant.id}
-                      onChange={(event) => void updateTenant(tenant, { tier: event.target.value })}
-                      className="field select-field h-9 px-3 pr-9 text-[10px] capitalize"
-                    >
-                      {(!tenant.tier ||
-                        !['developer', 'pro', 'enterprise'].includes(tenant.tier)) && (
-                        <option value="__legacy__" disabled>
-                          {tenant.tier ? `Legacy tier: ${tenant.tier}` : 'Tier not set'}
-                        </option>
-                      )}
-                      <option value="developer">Developer</option>
-                      <option value="pro">Pro</option>
-                      <option value="enterprise">Enterprise</option>
-                      {(!tenant.tier ||
-                        !['developer', 'pro', 'enterprise'].includes(tenant.tier)) && (
-                        <option value="__legacy__" disabled>
-                          {tenant.tier ? `Legacy tier: ${tenant.tier}` : 'Tier not set'}
-                        </option>
-                      )}
-                    </select>
+                      onChange={(nextTier) => void updateTenant(tenant, { tier: nextTier })}
+                      className="h-9 text-[10px]"
+                      options={[
+                        ...(!tenant.tier ||
+                        !['developer', 'pro', 'enterprise'].includes(tenant.tier)
+                          ? [
+                              {
+                                value: '__legacy__',
+                                label: tenant.tier ? `Legacy tier: ${tenant.tier}` : 'Tier not set',
+                                disabled: true,
+                              },
+                            ]
+                          : []),
+                        { value: 'developer', label: 'Developer' },
+                        { value: 'pro', label: 'Pro' },
+                        { value: 'enterprise', label: 'Enterprise' },
+                      ]}
+                    />
                   </div>
                   <div className="flex flex-col items-start gap-2 xl:items-end">
                     <span className="inline-flex items-center gap-1 text-[9px] text-[#929e96]">
@@ -429,11 +437,13 @@ export function AdminConsole({
                         Reset owner
                       </button>
                       <button
-                        onClick={() =>
-                          void updateTenant(tenant, {
+                        onClick={() => {
+                          setError('');
+                          setStatusChangeTarget({
+                            tenant,
                             status: tenant.status === 'active' ? 'suspended' : 'active',
-                          })
-                        }
+                          });
+                        }}
                         disabled={busyTenant !== null}
                         className={`inline-flex h-8 items-center rounded-lg border px-2 text-[9px] font-semibold disabled:opacity-50 ${tenant.status === 'active' ? 'border-[#efd7cf] text-[#a45a48] hover:bg-[#fff6f3]' : 'border-[#dce7df] text-[#3e7654] hover:bg-[#f2f8f3]'}`}
                       >
@@ -584,18 +594,20 @@ export function AdminConsole({
                     className="field mt-1 h-10 text-[11px]"
                   />
                 </label>
-                <label className="block text-[10px] font-semibold text-[#58685e]">
+                <div className="block text-[10px] font-semibold text-[#58685e]">
                   Initial tier
-                  <select
+                  <SelectField
+                    ariaLabel="Initial tier"
                     value={draft.tier}
-                    onChange={(event) => setDraft({ ...draft, tier: event.target.value as Tier })}
-                    className="field select-field mt-1 h-10 px-3 pr-9 text-[11px]"
-                  >
-                    <option value="developer">Developer</option>
-                    <option value="pro">Pro</option>
-                    <option value="enterprise">Enterprise</option>
-                  </select>
-                </label>
+                    onChange={(nextTier) => setDraft({ ...draft, tier: nextTier as Tier })}
+                    className="mt-1 h-10 text-[11px]"
+                    options={[
+                      { value: 'developer', label: 'Developer' },
+                      { value: 'pro', label: 'Pro' },
+                      { value: 'enterprise', label: 'Enterprise' },
+                    ]}
+                  />
+                </div>
                 <label className="block text-[10px] font-semibold text-[#58685e]">
                   Temporary owner password
                   <input
@@ -701,6 +713,27 @@ export function AdminConsole({
             </form>
           </section>
         </div>
+      )}
+      {statusChangeTarget && (
+        <ConfirmDialog
+          open
+          title={
+            statusChangeTarget.status === 'suspended' ? 'Suspend tenant?' : 'Reactivate tenant?'
+          }
+          description={
+            statusChangeTarget.status === 'suspended'
+              ? `${statusChangeTarget.tenant.name} and its tenant members and API access will be blocked.`
+              : `${statusChangeTarget.tenant.name} will become active again, and its members can sign in.`
+          }
+          confirmLabel={
+            statusChangeTarget.status === 'suspended' ? 'Suspend tenant' : 'Reactivate tenant'
+          }
+          variant={statusChangeTarget.status === 'suspended' ? 'danger' : 'primary'}
+          loading={busyTenant === statusChangeTarget.tenant.id}
+          error={error}
+          onCancel={() => setStatusChangeTarget(null)}
+          onConfirm={confirmStatusChange}
+        />
       )}
     </div>
   );
