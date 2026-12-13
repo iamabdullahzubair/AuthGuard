@@ -15,12 +15,13 @@ import { SelectField } from '@/components/ui/SelectField';
 type Operation = {
   id: string;
   title: string;
-  method: 'GET' | 'POST';
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   path: string;
   summary: string;
   auth: 'key' | 'device';
   body?: string;
-  fields?: Array<'userId' | 'challengeId' | 'email'>;
+  fields?: Array<'userId' | 'challengeId' | 'email' | 'deviceId'>;
+  destructive?: boolean;
 };
 
 const operations: Operation[] = [
@@ -42,6 +43,56 @@ const operations: Operation[] = [
     summary: 'Look up one user by email, username, or externalId. Provide exactly one identifier.',
     auth: 'key',
     fields: ['email'],
+  },
+  {
+    id: 'user-status-change',
+    title: 'Enable or disable user',
+    method: 'PATCH',
+    path: '/users/:userId/status',
+    summary: 'Disable sign-in and revoke devices, pending enrollments, and challenges; or re-enable the user.',
+    auth: 'key',
+    fields: ['userId'],
+    body: '{\n  "status": "disabled"\n}',
+  },
+  {
+    id: 'user-devices',
+    title: 'List paired devices',
+    method: 'GET',
+    path: '/users/:userId/devices',
+    summary: 'Lists active and revoked device IDs so you can manage PWA access.',
+    auth: 'key',
+    fields: ['userId'],
+  },
+  {
+    id: 'user-delete',
+    title: 'Permanently delete user',
+    method: 'DELETE',
+    path: '/users/:userId',
+    summary: 'Permanently removes the user and cascaded MFA/device records. Audit event remains.',
+    auth: 'key',
+    fields: ['userId'],
+    destructive: true,
+  },
+  {
+    id: 'factor-reset',
+    title: 'Reset user MFA factor',
+    method: 'POST',
+    path: '/users/:userId/factor/reset',
+    summary: 'Removes TOTP, revokes paired devices, and cancels pending enrollments/challenges.',
+    auth: 'key',
+    fields: ['userId'],
+    destructive: true,
+    body: '{}',
+  },
+  {
+    id: 'revoke-device',
+    title: 'Revoke a paired device',
+    method: 'DELETE',
+    path: '/users/:userId/devices/:deviceId',
+    summary: 'Revokes one PWA device so it can no longer approve sign-in requests.',
+    auth: 'key',
+    fields: ['userId', 'deviceId'],
+    destructive: true,
   },
   {
     id: 'enroll',
@@ -132,16 +183,25 @@ const operations: Operation[] = [
 ];
 
 const methodStyle = (method: string) =>
-  method === 'GET' ? 'bg-[#e8f2ff] text-[#37618c]' : 'bg-[#e9f6ed] text-[#347555]';
+  method === 'GET'
+    ? 'bg-[#e8f2ff] text-[#37618c]'
+    : method === 'DELETE'
+      ? 'bg-[#fff0ed] text-[#ad5144]'
+      : method === 'PATCH'
+        ? 'bg-[#fff7e7] text-[#99722d]'
+        : 'bg-[#e9f6ed] text-[#347555]';
 
 export function DeveloperPortalClient() {
   const [selectedId, setSelectedId] = useState(operations[0].id);
   const [apiKey, setApiKey] = useState('');
   const [userId, setUserId] = useState('');
   const [challengeId, setChallengeId] = useState('');
+  const [deviceId, setDeviceId] = useState('');
   const [lookupType, setLookupType] = useState<'email' | 'username' | 'externalId'>('email');
   const [lookupValue, setLookupValue] = useState('user@example.com');
   const [body, setBody] = useState(operations[0].body || '{}');
+  const [idempotencyKey, setIdempotencyKey] = useState('');
+  const [confirmDestructive, setConfirmDestructive] = useState(false);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ status: number; duration: number; text: string } | null>(
     null
@@ -151,11 +211,12 @@ export function DeveloperPortalClient() {
   const path = useMemo(() => {
     let value = selected.path
       .replace(':userId', encodeURIComponent(userId || '<userId>'))
-      .replace(':challengeId', encodeURIComponent(challengeId || '<challengeId>'));
+      .replace(':challengeId', encodeURIComponent(challengeId || '<challengeId>'))
+      .replace(':deviceId', encodeURIComponent(deviceId || '<deviceId>'));
     if (selected.id === 'status')
       value = `/users/status?${lookupType}=${encodeURIComponent(lookupValue)}`;
     return value;
-  }, [selected, userId, challengeId, lookupType, lookupValue]);
+  }, [selected, userId, challengeId, deviceId, lookupType, lookupValue]);
 
   function choose(id: string) {
     const item = operations.find((operation) => operation.id === id) || operations[0];
@@ -163,6 +224,8 @@ export function DeveloperPortalClient() {
     setBody(item.body || '{}');
     setResult(null);
     setError('');
+    setIdempotencyKey('');
+    setConfirmDestructive(false);
   }
 
   async function send() {
@@ -174,8 +237,12 @@ export function DeveloperPortalClient() {
       return setError('Enter the end-user ID.');
     if (selected.fields?.includes('challengeId') && !challengeId.trim())
       return setError('Enter the challenge ID.');
+    if (selected.fields?.includes('deviceId') && !deviceId.trim())
+      return setError('Enter the paired device ID.');
+    if (selected.destructive && !confirmDestructive)
+      return setError('Confirm that you understand this operation changes or deletes real user data.');
     let jsonBody: unknown;
-    if (selected.method === 'POST') {
+    if (selected.method === 'POST' || selected.method === 'PATCH') {
       try {
         jsonBody = JSON.parse(body);
       } catch {
@@ -200,9 +267,16 @@ export function DeveloperPortalClient() {
         method: selected.method,
         headers: {
           ...(selected.auth === 'key' ? { 'X-API-Key': apiKey.trim() } : {}),
-          ...(selected.method === 'POST' ? { 'Content-Type': 'application/json' } : {}),
+          ...(selected.auth === 'key' && idempotencyKey.trim()
+            ? { 'Idempotency-Key': idempotencyKey.trim() }
+            : {}),
+          ...(selected.method === 'POST' || selected.method === 'PATCH'
+            ? { 'Content-Type': 'application/json' }
+            : {}),
         },
-        ...(selected.method === 'POST' ? { body: JSON.stringify(jsonBody) } : {}),
+        ...(selected.method === 'POST' || selected.method === 'PATCH'
+          ? { body: JSON.stringify(jsonBody) }
+          : {}),
         cache: 'no-store',
       });
       const raw = await response.text();
@@ -272,6 +346,11 @@ export function DeveloperPortalClient() {
             </div>
           </article>
         ))}
+      </section>
+
+      <section className="card grid gap-4 p-5 lg:grid-cols-2">
+        <div><h2 className="text-[12px] font-semibold text-[#304037]">Scoped, expiring credentials</h2><p className="mt-1 text-[10px] leading-5 text-[#87938b]">Create one key per integration and grant only what it needs: <code>users:read</code>, <code>users:write</code>, <code>users:manage</code>, <code>mfa:verify</code>, and <code>push:request</code>. Keys expire on the date chosen during creation.</p></div>
+        <div><h2 className="text-[12px] font-semibold text-[#304037]">Safe retries</h2><p className="mt-1 text-[10px] leading-5 text-[#87938b]">For POST/PATCH/DELETE integration requests, send an <code>Idempotency-Key</code>. A matching request replays the same response for 24 hours; reusing the key with a different body returns <code>409 IDEMPOTENCY_KEY_REUSED</code>. Setup responses are encrypted while cached.</p></div>
       </section>
 
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(390px,0.92fr)]">
@@ -412,6 +491,18 @@ export function DeveloperPortalClient() {
                 />
               </div>
             )}
+            {selected.fields?.includes('deviceId') && (
+              <div>
+                <label htmlFor="test-device-id" className="label">Device ID</label>
+                <input
+                  id="test-device-id"
+                  className="field mt-1.5 h-9 w-full font-mono text-[10px]"
+                  value={deviceId}
+                  onChange={(event) => setDeviceId(event.target.value)}
+                  placeholder="UUID from paired-device list"
+                />
+              </div>
+            )}
             {selected.fields?.includes('challengeId') && (
               <div>
                 <label htmlFor="test-challenge-id" className="label">
@@ -436,7 +527,7 @@ export function DeveloperPortalClient() {
                 <code className="min-w-0 break-all text-[9px] text-[#52645a]">/api/v2{path}</code>
               </div>
             </div>
-            {selected.method === 'POST' && (
+            {(selected.method === 'POST' || selected.method === 'PATCH') && (
               <div>
                 <label htmlFor="developer-request-body" className="label">
                   JSON request body
@@ -450,8 +541,32 @@ export function DeveloperPortalClient() {
                 />
               </div>
             )}
+            {selected.auth === 'key' && selected.method !== 'GET' && (
+              <div>
+                <label htmlFor="developer-idempotency-key" className="label">
+                  Idempotency-Key <span className="font-normal text-[#98a39c]">(optional; reuse on retry)</span>
+                </label>
+                <div className="mt-1.5 flex gap-2">
+                  <input
+                    id="developer-idempotency-key"
+                    value={idempotencyKey}
+                    onChange={(event) => setIdempotencyKey(event.target.value)}
+                    className="field h-9 min-w-0 flex-1 font-mono text-[10px]"
+                    placeholder="e.g. customer-123-enroll-v1"
+                  />
+                  <button type="button" onClick={() => setIdempotencyKey(globalThis.crypto.randomUUID())} className="btn-secondary h-9 shrink-0 px-3 text-[9px]">Generate</button>
+                </div>
+                <p className="mt-1 text-[9px] text-[#929d96]">Reuse for the same request retry. Change the key if the request body changes.</p>
+              </div>
+            )}
+            {selected.destructive && (
+              <label className="flex items-start gap-2 rounded-xl border border-[#f0d2cb] bg-[#fff6f3] p-3 text-[9px] leading-4 text-[#9b4b3c]">
+                <input type="checkbox" checked={confirmDestructive} onChange={(event) => setConfirmDestructive(event.target.checked)} className="mt-0.5" />
+                I understand this real request changes or permanently deletes user authentication data.
+              </label>
+            )}
             <div className="flex flex-wrap items-center gap-2">
-              <button onClick={send} disabled={busy} className="btn-primary h-9 px-4 text-[10px]">
+              <button onClick={send} disabled={busy || Boolean(selected.destructive && !confirmDestructive)} className="btn-primary h-9 px-4 text-[10px]">
                 <Play size={13} /> {busy ? 'Sending…' : 'Send request'}
               </button>
               {result && (

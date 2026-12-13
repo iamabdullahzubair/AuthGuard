@@ -4,7 +4,11 @@ import {
   requireSession,
   requireTenantOwner,
 } from '../auth/auth.middleware.js';
-import { requireTenantApiKey } from '../apiKeys/apiKeyAuth.middleware.js';
+import {
+  requireApiKeyScope,
+  requireTenantApiKey,
+} from '../apiKeys/apiKeyAuth.middleware.js';
+import { idempotencyMiddleware } from '../apiKeys/idempotency.middleware.js';
 import {
   limitEndUserTotpAttempts,
   limitPushLoginCreation,
@@ -62,30 +66,41 @@ endUserIntegrationRouter.use((_req, res, next) => {
   return next();
 });
 endUserIntegrationRouter.use(requireTenantApiKey);
+endUserIntegrationRouter.use(idempotencyMiddleware);
 
-endUserIntegrationRouter.get('/users/status', wrap(endUsersController.integrationUserStatus));
-endUserIntegrationRouter.post('/users', wrap(endUsersController.integrationCreate));
+endUserIntegrationRouter.get('/users/status', requireApiKeyScope('users:read'), wrap(endUsersController.integrationUserStatus));
+endUserIntegrationRouter.get('/users/:userId/devices', requireApiKeyScope('users:read'), wrap(endUsersController.integrationDevices));
+endUserIntegrationRouter.post('/users', requireApiKeyScope('users:write'), wrap(endUsersController.integrationCreate));
+endUserIntegrationRouter.patch('/users/:userId/status', requireApiKeyScope('users:manage'), wrap(endUsersController.integrationStatus));
+endUserIntegrationRouter.delete('/users/:userId', requireApiKeyScope('users:manage'), wrap(endUsersController.integrationRemove));
+endUserIntegrationRouter.post('/users/:userId/factor/reset', requireApiKeyScope('users:manage'), wrap(endUsersController.integrationResetFactor));
+endUserIntegrationRouter.delete('/users/:userId/devices/:deviceId', requireApiKeyScope('users:manage'), wrap(endUsersController.integrationRevokeDevice));
 endUserIntegrationRouter.post(
   '/users/:userId/push-login-challenges',
+  requireApiKeyScope('push:request'),
   limitPushLoginCreation,
   wrap(endUsersController.createPushLoginChallenge)
 );
 endUserIntegrationRouter.post(
   '/push-login-challenges/:challengeId/poll',
+  requireApiKeyScope('push:request'),
   limitPushLoginPolls,
   wrap(endUsersController.pollPushLoginChallenge)
 );
 endUserIntegrationRouter.post(
   '/users/:userId/enrollments',
+  requireApiKeyScope('users:write'),
   wrap(endUsersController.integrationEnroll)
 );
 endUserIntegrationRouter.post(
   '/users/:userId/enrollments/verify',
+  requireApiKeyScope('mfa:verify'),
   limitEndUserTotpAttempts,
   wrap(endUsersController.integrationVerifyEnrollment)
 );
 endUserIntegrationRouter.post(
   '/users/:userId/totp/verify',
+  requireApiKeyScope('mfa:verify'),
   limitEndUserTotpAttempts,
   wrap(endUsersController.integrationVerify)
 );

@@ -116,6 +116,17 @@ export async function setUserStatus(tenantId, userId, status) {
          WHERE end_user_id = $1 AND revoked_at IS NULL`,
         [userId]
       );
+      await client.query(
+        `UPDATE end_user_enrollments
+            SET completed_at = COALESCE(completed_at, NOW())
+          WHERE tenant_id = $1 AND end_user_id = $2 AND completed_at IS NULL`,
+        [tenantId, userId]
+      );
+      await client.query(
+        `UPDATE end_user_login_challenges SET status = 'cancelled'
+          WHERE tenant_id = $1 AND end_user_id = $2 AND status = 'pending'`,
+        [tenantId, userId]
+      );
     }
 
     await client.query('COMMIT');

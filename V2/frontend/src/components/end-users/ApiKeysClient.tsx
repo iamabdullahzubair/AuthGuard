@@ -1,6 +1,6 @@
 'use client';
 
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { apiRequest } from '@/lib/api';
 import { ClientDateTime } from '@/components/ClientDateTime';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -13,6 +13,7 @@ import {
   Plus,
   Search,
   ShieldAlert,
+  RotateCw,
   Trash2,
   X,
 } from 'lucide-react';
@@ -26,7 +27,19 @@ type ApiKey = {
   last_used_at: string | null;
   created_at: string;
   revoked_at: string | null;
+  scopes: string[];
+  expires_at: string | null;
+  is_expired: boolean;
 };
+
+const apiScopes = [
+  ['users:read', 'Look up user and enrollment status'],
+  ['users:write', 'Create users and start enrollment'],
+  ['users:manage', 'Disable, delete, reset factors, revoke devices'],
+  ['mfa:verify', 'Verify enrollment and TOTP codes'],
+  ['push:request', 'Create and poll push login challenges'],
+] as const;
+const recommendedScopes = ['users:read', 'users:write', 'mfa:verify'];
 
 export function ApiKeysClient({
   keys: initial,
@@ -36,8 +49,11 @@ export function ApiKeysClient({
   initialError: string;
 }) {
   const [keys, setKeys] = useState(initial);
+  const [clientNow, setClientNow] = useState<number | null>(null);
   const [creating, setCreating] = useState(false);
   const [environment, setEnvironment] = useState<'live' | 'test'>('live');
+  const [scopes, setScopes] = useState<string[]>(recommendedScopes);
+  const [expiresInDays, setExpiresInDays] = useState('365');
   const [newKey, setNewKey] = useState<(ApiKey & { secret: string }) | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<null | {
@@ -45,17 +61,31 @@ export function ApiKeysClient({
     text: string;
   }>(initialError ? { kind: 'error', text: initialError } : null);
   const [remove, setRemove] = useState<ApiKey | null>(null);
+  const [rotateTarget, setRotateTarget] = useState<ApiKey | null>(null);
+  const [gracePeriodHours, setGracePeriodHours] = useState('24');
+  const [rotationExpiresInDays, setRotationExpiresInDays] = useState('365');
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'revoked'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'revoked' | 'expired'>('all');
   const [environmentFilter, setEnvironmentFilter] = useState<'all' | 'live' | 'test'>('all');
+  useEffect(() => {
+    const update = () => setClientNow(Date.now());
+    update();
+    const timer = setInterval(update, 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  const isExpired = (key: ApiKey) => clientNow === null
+    ? key.is_expired
+    : Boolean(key.expires_at && new Date(key.expires_at).getTime() <= clientNow);
+  const isUsable = (key: ApiKey) => key.is_active && !key.revoked_at && !isExpired(key);
   const filteredKeys = keys.filter((key) => {
     const matchesSearch = `${key.name} ${key.key_prefix}`
       .toLowerCase()
       .includes(search.toLowerCase());
     const matchesStatus =
       statusFilter === 'all' ||
-      (statusFilter === 'active' && key.is_active && !key.revoked_at) ||
-      (statusFilter === 'revoked' && (!key.is_active || Boolean(key.revoked_at)));
+      (statusFilter === 'active' && isUsable(key)) ||
+      (statusFilter === 'revoked' && (!key.is_active || Boolean(key.revoked_at))) ||
+      (statusFilter === 'expired' && isExpired(key));
     const matchesEnvironment = environmentFilter === 'all' || key.environment === environmentFilter;
     return matchesSearch && matchesStatus && matchesEnvironment;
   });
@@ -71,12 +101,16 @@ export function ApiKeysClient({
         body: JSON.stringify({
           name: form.get('name'),
           environment: form.get('environment'),
+          scopes,
+          expiresInDays: Number(expiresInDays),
         }),
       });
       setKeys((v) => [data.apiKey, ...v]);
       setNewKey(data.apiKey);
       setCreating(false);
       setEnvironment('live');
+      setScopes(recommendedScopes);
+      setExpiresInDays('365');
       setNotice({
         kind: 'success',
         text: 'API key created. Copy the secret now; it is only displayed once.',
@@ -91,13 +125,42 @@ export function ApiKeysClient({
     }
   }
 
+  async function rotate() {
+    if (!rotateTarget) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const data = await apiRequest<{
+        apiKey: ApiKey & { secret: string };
+        previousKey: ApiKey;
+      }>(`api-keys/${encodeURIComponent(rotateTarget.id)}/rotate`, {
+        method: 'POST',
+        body: JSON.stringify({
+          gracePeriodHours: Number(gracePeriodHours),
+          expiresInDays: Number(rotationExpiresInDays),
+        }),
+      });
+      setKeys((current) => [
+        data.apiKey,
+        ...current.map((key) => (key.id === data.previousKey.id ? data.previousKey : key)),
+      ]);
+      setNewKey(data.apiKey);
+      setRotateTarget(null);
+      setNotice({ kind: 'success', text: 'Replacement key created. Copy it now; the previous key has a limited grace period.' });
+    } catch (e) {
+      setNotice({ kind: 'error', text: e instanceof Error ? e.message : 'Could not rotate API key.' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function revoke() {
     if (!remove) return;
     setBusy(true);
     setNotice(null);
 
     try {
-      if (remove.is_active && !remove.revoked_at) {
+      if (isUsable(remove)) {
         const result = await apiRequest<{ key: ApiKey }>(
           `api-keys/${encodeURIComponent(remove.id)}`,
           { method: 'DELETE' }
@@ -175,7 +238,7 @@ export function ApiKeysClient({
               Treat API keys like passwords
             </h2>
             <p className="mt-1 text-[10px] leading-5 text-[#8a7138]">
-              Keys grant access to onboarding and TOTP verification for this tenant. Store them in
+              Keys grant only their selected permissions for this tenant. Store them in
               your server’s secret manager, send them in the{' '}
               <code className="font-semibold">X-API-Key</code> header, and revoke keys that are no
               longer used. The full value is shown only once.
@@ -223,6 +286,7 @@ export function ApiKeysClient({
                 { value: 'all', label: 'All statuses' },
                 { value: 'active', label: 'Active' },
                 { value: 'revoked', label: 'Revoked history' },
+                { value: 'expired', label: 'Expired' },
               ]}
             />
             <SelectField
@@ -257,12 +321,14 @@ export function ApiKeysClient({
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[700px] text-left">
+            <table className="w-full min-w-[1060px] text-left">
               <thead>
                 <tr className="bg-[#fafcfa] text-[9px] font-bold uppercase tracking-[.12em] text-[#99a49d]">
                   <th className="px-5 py-3">Key</th>
                   <th className="px-4 py-3">Environment</th>
                   <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3">Permissions</th>
+                  <th className="px-4 py-3">Expires</th>
                   <th className="px-4 py-3">Last used</th>
                   <th className="px-4 py-3">Created</th>
                   <th className="px-4 py-3 text-right">Manage</th>
@@ -283,16 +349,24 @@ export function ApiKeysClient({
                       </span>
                     </td>
                     <td className="px-4 py-3.5">
-                      <span
-                        className={`status-pill ${k.is_active && !k.revoked_at ? 'bg-[#e9f6ed] text-[#347555]' : 'bg-[#fff1e9] text-[#a45b39]'}`}
-                      >
-                        {k.is_active && !k.revoked_at ? 'Active' : 'Revoked'}
+                      <span className={`status-pill ${isUsable(k) ? 'bg-[#e9f6ed] text-[#347555]' : 'bg-[#fff1e9] text-[#a45b39]'}`}>
+                        {isUsable(k) ? 'Active' : isExpired(k) ? 'Expired' : 'Revoked'}
                       </span>
                       {k.revoked_at && (
                         <div className="mt-1 text-[9px] text-[#9a8a7d]">
                           Revoked <ClientDateTime value={k.revoked_at} />
                         </div>
                       )}
+                    </td>
+                    <td className="max-w-[210px] px-4 py-3.5">
+                      <div className="flex flex-wrap gap-1">
+                        {k.scopes.map((scope) => (
+                          <span key={scope} className="rounded-md bg-[#f1f5f2] px-1.5 py-1 font-mono text-[8px] text-[#607268]">{scope}</span>
+                        ))}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3.5 text-[10px] text-[#8e9a92]">
+                      {k.expires_at ? <ClientDateTime value={k.expires_at} /> : 'No expiry'}
                     </td>
                     <td className="px-4 py-3.5 text-[10px] text-[#8e9a92]">
                       {k.last_used_at ? (
@@ -305,23 +379,15 @@ export function ApiKeysClient({
                       <ClientDateTime value={k.created_at} />
                     </td>
                     <td className="px-4 py-3.5 text-right">
-                      <button
-                        onClick={() => {
-                          setNotice(null);
-                          setRemove(k);
-                        }}
-                        aria-label={
-                          k.is_active && !k.revoked_at
-                            ? `Revoke ${k.name}`
-                            : `Permanently delete ${k.name} history`
-                        }
-                        title={
-                          k.is_active && !k.revoked_at ? 'Revoke key' : 'Permanently delete history'
-                        }
-                        className="rounded-lg p-2 text-[#9b817b] hover:bg-[#fff2ef] hover:text-[#bd5543]"
-                      >
-                        <Trash2 size={14} />
-                      </button>
+                      <div className="flex justify-end gap-1">
+                        {isUsable(k) && <button onClick={() => { setNotice(null); setRotateTarget(k); }} aria-label={`Rotate ${k.name}`} title="Rotate key" className="rounded-lg p-2 text-[#668273] hover:bg-[#eef6f0] hover:text-[#286344]"><RotateCw size={14} /></button>}
+                        <button
+                          onClick={() => { setNotice(null); setRemove(k); }}
+                          aria-label={isUsable(k) ? `Revoke ${k.name}` : `Permanently delete ${k.name} history`}
+                          title={isUsable(k) ? 'Revoke key' : 'Permanently delete history'}
+                          className="rounded-lg p-2 text-[#9b817b] hover:bg-[#fff2ef] hover:text-[#bd5543]"
+                        ><Trash2 size={14} /></button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -411,7 +477,40 @@ export function ApiKeysClient({
                   className="h-10 text-[12px]"
                   options={[
                     { value: 'live', label: 'Live', hint: 'Production' },
-                    { value: 'test', label: 'Test', hint: 'Sandbox' },
+                    { value: 'test', label: 'Test', hint: 'Label only' },
+                  ]}
+                />
+              </div>
+              <div>
+                <span className="label">Permissions</span>
+                <div className="mt-2 space-y-2 rounded-xl border border-[#e7ede9] bg-[#fbfcfb] p-3">
+                  {apiScopes.map(([scope, description]) => (
+                    <label key={scope} className="flex items-start gap-2 text-[10px] text-[#607268]">
+                      <input
+                        type="checkbox"
+                        checked={scopes.includes(scope)}
+                        onChange={(event) => setScopes((current) => event.target.checked
+                          ? [...current, scope]
+                          : current.filter((value) => value !== scope))}
+                        className="mt-0.5"
+                      />
+                      <span><code className="font-mono font-semibold text-[#34443b]">{scope}</code><span className="ml-2 text-[#8b9890]">{description}</span></span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <span className="label">Key expiry</span>
+                <SelectField
+                  ariaLabel="Key expiry"
+                  value={expiresInDays}
+                  onChange={setExpiresInDays}
+                  className="mt-1.5 h-10 text-[11px]"
+                  options={[
+                    { value: '30', label: '30 days' },
+                    { value: '90', label: '90 days' },
+                    { value: '180', label: '180 days' },
+                    { value: '365', label: '1 year', hint: 'Recommended' },
                   ]}
                 />
               </div>
@@ -423,11 +522,27 @@ export function ApiKeysClient({
                 >
                   Cancel
                 </button>
-                <button className="btn-primary h-9 px-4 text-[11px]" disabled={busy}>
+                <button className="btn-primary h-9 px-4 text-[11px]" disabled={busy || !scopes.length}>
                   {busy ? 'Creating…' : 'Create key'}
                 </button>
               </div>
             </form>
+          </section>
+        </div>
+      )}
+
+      {rotateTarget && (
+        <div className="fixed inset-0 z-[65] flex items-center justify-center bg-[#11241c]/45 p-4 backdrop-blur-[3px]">
+          <section role="dialog" aria-modal="true" className="surface-shadow w-full max-w-[440px] rounded-[22px] bg-white p-6">
+            <div className="flex items-center justify-between">
+              <div><h2 className="text-[18px] font-semibold text-[#203229]">Rotate API key</h2><p className="mt-1 text-[10px] text-[#87938b]">{rotateTarget.name} · replacement keeps the same permissions</p></div>
+              <button onClick={() => setRotateTarget(null)} aria-label="Close"><X size={16} /></button>
+            </div>
+            <div className="mt-5 space-y-4">
+              <div><span className="label">Previous key grace period</span><SelectField ariaLabel="Previous key grace period" value={gracePeriodHours} onChange={setGracePeriodHours} className="mt-1.5 h-10 text-[11px]" options={[{ value: '0', label: 'Revoke immediately' }, { value: '1', label: '1 hour' }, { value: '24', label: '24 hours', hint: 'Recommended' }, { value: '72', label: '72 hours' }, { value: '168', label: '7 days' }]} /><p className="mt-1 text-[9px] leading-4 text-[#8b9890]">The old key stops working at the earlier of this grace period or its existing expiry.</p></div>
+              <div><span className="label">Replacement key expiry</span><SelectField ariaLabel="Replacement key expiry" value={rotationExpiresInDays} onChange={setRotationExpiresInDays} className="mt-1.5 h-10 text-[11px]" options={[{ value: '30', label: '30 days' }, { value: '90', label: '90 days' }, { value: '180', label: '180 days' }, { value: '365', label: '1 year' }]} /></div>
+              <div className="flex justify-end gap-2 border-t border-[#edf1ee] pt-4"><button className="btn-secondary h-9 px-4 text-[11px]" onClick={() => setRotateTarget(null)}>Cancel</button><button className="btn-primary h-9 px-4 text-[11px]" onClick={rotate} disabled={busy}>{busy ? 'Rotating…' : 'Create replacement key'}</button></div>
+            </div>
           </section>
         </div>
       )}
@@ -472,18 +587,18 @@ export function ApiKeysClient({
       <ConfirmDialog
         open={Boolean(remove)}
         title={
-          remove?.is_active && !remove.revoked_at
+          remove && isUsable(remove)
             ? 'Revoke this API key?'
             : 'Delete key history permanently?'
         }
         description={
-          remove?.is_active && !remove.revoked_at
+          remove && isUsable(remove)
             ? `Requests using ${remove.name} will stop working immediately. The revoked key will remain in history.`
             : remove
-              ? `This permanently removes ${remove.name} from the key history. The key must already be revoked. The audit record of this deletion is retained.`
+              ? `This permanently removes ${remove.name} from key history. Only revoked or expired keys can be deleted. The audit record of this deletion is retained.`
               : ''
         }
-        confirmLabel={remove?.is_active && !remove.revoked_at ? 'Revoke key' : 'Delete history'}
+        confirmLabel={remove && isUsable(remove) ? 'Revoke key' : 'Delete history'}
         loading={busy}
         error={notice?.kind === 'error' ? notice.text : null}
         onCancel={() => setRemove(null)}

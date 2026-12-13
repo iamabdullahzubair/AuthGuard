@@ -235,6 +235,8 @@ test('end-user onboarding, TOTP, PWA push login, API key revocation and tenant s
       body: JSON.stringify({
         name: 'e2e integration key',
         environment: 'live',
+        scopes: ['users:read', 'users:write', 'users:manage', 'mfa:verify', 'push:request'],
+        expiresInDays: 90,
       }),
     });
     assert.equal(keyCreate.status, 201);
@@ -242,6 +244,38 @@ test('end-user onboarding, TOTP, PWA push login, API key revocation and tenant s
     apiSecret = managedKey.secret;
     keyId = managedKey.id;
     assert.match(apiSecret, /^agv2_live_/);
+    assert.deepEqual(managedKey.scopes, [
+      'users:read',
+      'users:write',
+      'users:manage',
+      'mfa:verify',
+      'push:request',
+    ]);
+    assert.ok(new Date(managedKey.expires_at).getTime() > Date.now());
+
+    const expiredKeyId = uuid();
+    const expiredSecret = `agv2_test_${crypto.randomBytes(32).toString('base64url')}`;
+    await pool.query(
+      `INSERT INTO api_keys(id, tenant_id, name, key_prefix, key_hash, environment, is_active, expires_at)
+       VALUES($1, $2, 'expired e2e key', $3, $4, 'test', true, NOW() - INTERVAL '1 minute')`,
+      [
+        expiredKeyId,
+        tenantId,
+        expiredSecret.slice(0, 16),
+        crypto.createHash('sha256').update(expiredSecret).digest('hex'),
+      ]
+    );
+    const expiredAuth = await fetch(`${base}/integration/users/status?email=expired@example.invalid`, {
+      headers: { 'X-API-Key': expiredSecret },
+    });
+    assert.equal(expiredAuth.status, 401);
+    const expiredList = await fetch(`${base}/api-keys?status=expired`, { headers: ownerHeaders });
+    assert.ok((await expiredList.json()).data.keys.some((key) => key.id === expiredKeyId));
+    const expiredHistoryDelete = await fetch(`${base}/api-keys/${expiredKeyId}/permanent`, {
+      method: 'DELETE',
+      headers: ownerHeaders,
+    });
+    assert.equal(expiredHistoryDelete.status, 200);
 
     const keyHeaders = {
       'X-API-Key': apiSecret,
@@ -250,7 +284,7 @@ test('end-user onboarding, TOTP, PWA push login, API key revocation and tenant s
 
     const onboardRes = await fetch(`${base}/integration/users`, {
       method: 'POST',
-      headers: keyHeaders,
+      headers: { ...keyHeaders, 'Idempotency-Key': `onboard-${suffix}` },
       body: JSON.stringify({
         email: `api-user-${suffix}@example.invalid`,
         externalId: `ext-${suffix}`,
@@ -262,6 +296,24 @@ test('end-user onboarding, TOTP, PWA push login, API key revocation and tenant s
     assert.match(onboard.data.enrollment.provisioningUri, /^otpauth:\/\/totp\//);
     assert.match(onboard.data.enrollment.provisioningQr, /^data:image\/png;base64,/);
     assert.equal(onboard.data.user.twoFactorEnabled, false);
+
+    const onboardReplay = await fetch(`${base}/integration/users`, {
+      method: 'POST',
+      headers: { ...keyHeaders, 'Idempotency-Key': `onboard-${suffix}` },
+      body: JSON.stringify({
+        externalId: `ext-${suffix}`,
+        email: `api-user-${suffix}@example.invalid`,
+      }),
+    });
+    assert.equal(onboardReplay.status, 201);
+    assert.equal((await onboardReplay.json()).data.user.id, onboard.data.user.id);
+
+    const mismatchedReplay = await fetch(`${base}/integration/users`, {
+      method: 'POST',
+      headers: { ...keyHeaders, 'Idempotency-Key': `onboard-${suffix}` },
+      body: JSON.stringify({ email: `different-${suffix}@example.invalid` }),
+    });
+    assert.equal(mismatchedReplay.status, 409);
 
     const userId = onboard.data.user.id;
     const secret = onboard.data.enrollment.secret;
@@ -277,6 +329,26 @@ test('end-user onboarding, TOTP, PWA push login, API key revocation and tenant s
       }),
     });
     assert.equal(duplicate.status, 409);
+
+    const restrictedCreate = await fetch(`${base}/api-keys`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({
+        name: 'e2e read-only key',
+        environment: 'test',
+        scopes: ['users:read'],
+        expiresInDays: 30,
+      }),
+    });
+    assert.equal(restrictedCreate.status, 201);
+    const restrictedKey = (await restrictedCreate.json()).data.apiKey;
+    const scopeDenied = await fetch(`${base}/integration/users`, {
+      method: 'POST',
+      headers: { 'X-API-Key': restrictedKey.secret, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: `denied-${suffix}@example.invalid` }),
+    });
+    assert.equal(scopeDenied.status, 403);
+    await fetch(`${base}/api-keys/${restrictedKey.id}`, { method: 'DELETE', headers: ownerHeaders });
 
     const crossTenant = await fetch(`${base}/integration/users/${userId}/totp/verify`, {
       method: 'POST',
@@ -319,6 +391,14 @@ test('end-user onboarding, TOTP, PWA push login, API key revocation and tenant s
     });
     assert.equal((await replayRes.json()).data.valid, false);
 
+    const integrationResetFactor = await fetch(`${base}/integration/users/${userId}/factor/reset`, {
+      method: 'POST',
+      headers: keyHeaders,
+      body: '{}',
+    });
+    assert.equal(integrationResetFactor.status, 200);
+    assert.equal((await integrationResetFactor.json()).data.twoFactorEnabled, false);
+
     const bruteUser = await fetch(`${base}/integration/users`, {
       method: 'POST',
       headers: keyHeaders,
@@ -360,6 +440,36 @@ test('end-user onboarding, TOTP, PWA push login, API key revocation and tenant s
     });
     assert.equal(throttled.status, 429);
     assert.equal((await throttled.json()).error.code, 'TOTP_RATE_LIMITED');
+
+    const lifecycleDisable = await fetch(`${base}/integration/users/${brute.user.id}/status`, {
+      method: 'PATCH',
+      headers: keyHeaders,
+      body: JSON.stringify({ status: 'disabled' }),
+    });
+    assert.equal(lifecycleDisable.status, 200);
+    const lifecycleEnable = await fetch(`${base}/integration/users/${brute.user.id}/status`, {
+      method: 'PATCH',
+      headers: keyHeaders,
+      body: JSON.stringify({ status: 'active' }),
+    });
+    assert.equal(lifecycleEnable.status, 200);
+    const lifecycleReset = await fetch(`${base}/integration/users/${brute.user.id}/factor/reset`, {
+      method: 'POST',
+      headers: keyHeaders,
+      body: '{}',
+    });
+    assert.equal(lifecycleReset.status, 200);
+    const lifecycleDelete = await fetch(`${base}/integration/users/${brute.user.id}`, {
+      method: 'DELETE',
+      headers: keyHeaders,
+    });
+    assert.equal(lifecycleDelete.status, 200);
+    const lifecycleDeletedStatus = await fetch(
+      `${base}/integration/users/status?email=${encodeURIComponent(`rate-user-${suffix}@example.invalid`)}`,
+      { headers: keyHeaders }
+    );
+    assert.equal(lifecycleDeletedStatus.status, 200);
+    assert.equal((await lifecycleDeletedStatus.json()).data.status, 'not_found');
 
     const listRes = await fetch(`${base}/end-users?limit=10`, {
       headers: ownerHeaders,
@@ -512,6 +622,17 @@ test('end-user onboarding, TOTP, PWA push login, API key revocation and tenant s
     });
     assert.equal(replayResponse.status, 404);
 
+    const integrationDevices = await fetch(`${base}/integration/users/${pwaUser.id}/devices`, {
+      headers: keyHeaders,
+    });
+    assert.equal(integrationDevices.status, 200);
+    assert.equal((await integrationDevices.json()).data.devices.length, 1);
+    const integrationDeviceRevoke = await fetch(
+      `${base}/integration/users/${pwaUser.id}/devices/${paired.deviceId}`,
+      { method: 'DELETE', headers: keyHeaders }
+    );
+    assert.equal(integrationDeviceRevoke.status, 200);
+
     const disable = await fetch(`${base}/end-users/${pwaUser.id}/status`, {
       method: 'PATCH',
       headers: ownerHeaders,
@@ -572,6 +693,22 @@ test('end-user onboarding, TOTP, PWA push login, API key revocation and tenant s
       false
     );
 
+    const rotate = await fetch(`${base}/api-keys/${keyId}/rotate`, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({ gracePeriodHours: 1, expiresInDays: 30 }),
+    });
+    assert.equal(rotate.status, 201);
+    const rotatedKey = (await rotate.json()).data.apiKey;
+    const rotatedCheck = await fetch(`${base}/integration/users/status?email=${encodeURIComponent(`api-user-${suffix}@example.invalid`)}`, {
+      headers: { 'X-API-Key': rotatedKey.secret },
+    });
+    assert.equal(rotatedCheck.status, 200);
+    const oldKeyGraceCheck = await fetch(`${base}/integration/users/status?email=${encodeURIComponent(`api-user-${suffix}@example.invalid`)}`, {
+      headers: keyHeaders,
+    });
+    assert.equal(oldKeyGraceCheck.status, 200);
+
     const revoke = await fetch(`${base}/api-keys/${keyId}`, {
       method: 'DELETE',
       headers: ownerHeaders,
@@ -584,6 +721,11 @@ test('end-user onboarding, TOTP, PWA push login, API key revocation and tenant s
       body: JSON.stringify({ code: code(secret, Date.now() + 60_000) }),
     });
     assert.equal(rejected.status, 401);
+    const revokeRotated = await fetch(`${base}/api-keys/${rotatedKey.id}`, {
+      method: 'DELETE',
+      headers: ownerHeaders,
+    });
+    assert.equal(revokeRotated.status, 200);
 
     t.diagnostic(
       'HTTP/database flow passed: end-user onboarding/TOTP, PWA push approvals, tenant settings, webhook management/retry, audit records and API-key revocation.'

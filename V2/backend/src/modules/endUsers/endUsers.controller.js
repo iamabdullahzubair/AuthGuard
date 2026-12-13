@@ -217,6 +217,65 @@ export const endUsersController = {
     );
   },
 
+  async integrationStatus(req, res) {
+    const { status } = parse(z.object({ status: z.enum(['active', 'disabled']) }), req.body);
+    return APIResponse.success(
+      res,
+      await service.changeUserStatus({
+        tenantId: req.tenant.id,
+        userId: req.params.userId,
+        status,
+        req,
+      })
+    );
+  },
+
+  async integrationRemove(req, res) {
+    return APIResponse.success(
+      res,
+      await service.removeUser({
+        tenantId: req.tenant.id,
+        userId: req.params.userId,
+        req,
+      }),
+      { message: 'End user removed' }
+    );
+  },
+
+  async integrationResetFactor(req, res) {
+    return APIResponse.success(
+      res,
+      await service.resetUserFactor({
+        tenantId: req.tenant.id,
+        userId: req.params.userId,
+        req,
+      }),
+      { message: 'End-user authenticator reset' }
+    );
+  },
+
+  async integrationRevokeDevice(req, res) {
+    return APIResponse.success(
+      res,
+      await service.removeDevice({
+        tenantId: req.tenant.id,
+        userId: req.params.userId,
+        deviceId: req.params.deviceId,
+        req,
+      })
+    );
+  },
+
+  async integrationDevices(req, res) {
+    return APIResponse.success(
+      res,
+      await service.getDevices({
+        tenantId: req.tenant.id,
+        userId: req.params.userId,
+      })
+    );
+  },
+
   async integrationEnroll(req, res) {
     const { mode } = parse(enrollmentSchema, req.body || {});
     const data = await service.beginEnrollment({

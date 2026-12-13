@@ -16,6 +16,9 @@ type Key = {
   last_used_at: string | null;
   created_at: string;
   revoked_at: string | null;
+  scopes: string[];
+  expires_at: string | null;
+  is_expired: boolean;
 };
 
 export default async function ApiKeysPage() {

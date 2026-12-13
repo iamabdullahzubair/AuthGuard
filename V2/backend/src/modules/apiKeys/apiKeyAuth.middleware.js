@@ -29,6 +29,8 @@ export async function requireTenantApiKey(req, res, next) {
       id: record.id,
       name: record.name,
       environment: record.environment,
+      scopes: record.scopes || [],
+      expiresAt: record.expires_at,
     };
     req.tenant = { id: record.tenant_id };
 
@@ -36,4 +38,17 @@ export async function requireTenantApiKey(req, res, next) {
   } catch (error) {
     return next(error);
   }
+}
+
+export function requireApiKeyScope(scope) {
+  return (req, res, next) => {
+    if (!req.apiKey?.scopes?.includes(scope)) {
+      return APIResponse.error(res, {
+        statusCode: 403,
+        code: 'API_KEY_SCOPE_REQUIRED',
+        message: `This API key does not have the required ${scope} permission.`,
+      });
+    }
+    return next();
+  };
 }
