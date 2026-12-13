@@ -152,7 +152,8 @@ export async function loadDeliveryContext(id) {
     const result = await client.query(
       `SELECT job.*, event.tenant_id, event.event, event.payload,
               hook.url, hook.secret_ciphertext, hook.secret_iv, hook.secret_tag,
-              hook.custom_headers_ciphertext, hook.custom_headers_iv, hook.custom_headers_tag
+              hook.custom_headers_ciphertext, hook.custom_headers_iv, hook.custom_headers_tag,
+              hook.custom_query_ciphertext, hook.custom_query_iv, hook.custom_query_tag
          FROM webhook_delivery_jobs job
          JOIN webhook_outbox event ON event.id = job.outbox_id
          JOIN tenant_webhooks hook ON hook.id = job.webhook_id

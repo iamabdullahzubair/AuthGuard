@@ -46,6 +46,16 @@ function buildHeaders(customHeaders, secret, payload, event, tenantId, timestamp
   };
 }
 
+function buildPayload(context, timestamp) {
+  return JSON.stringify({
+    id: context.outbox_id,
+    event: context.event,
+    tenantId: context.tenant_id,
+    timestamp,
+    data: context.payload.data,
+  });
+}
+
 async function deliver(job) {
   const context = await loadDeliveryContext(job.data.deliveryId);
   if (!context) {
@@ -67,13 +77,16 @@ async function deliver(job) {
       tag: context.custom_headers_tag,
     });
     const timestamp = new Date().toISOString();
-    const payload = JSON.stringify({
-      id: context.outbox_id,
-      event: context.event,
-      tenantId: context.tenant_id,
-      timestamp,
-      data: context.payload.data,
-    });
+    const payload = buildPayload(context, timestamp);
+    const queryParams = context.custom_query_ciphertext
+      ? JSON.parse(
+          decryptWebhookValue({
+            ciphertext: context.custom_query_ciphertext,
+            iv: context.custom_query_iv,
+            tag: context.custom_query_tag,
+          })
+        )
+      : {};
     const headers = buildHeaders(
       JSON.parse(customHeadersText),
       secret,
@@ -83,7 +96,7 @@ async function deliver(job) {
       timestamp,
       context.outbox_id
     );
-    response = await postWebhook(context.url, headers, payload);
+    response = await postWebhook(context.url, headers, payload, queryParams);
     response.durationMs = Date.now() - startedAt;
     if (!response.ok) throw new Error(`Webhook returned HTTP ${response.status}`);
   } catch (caught) {

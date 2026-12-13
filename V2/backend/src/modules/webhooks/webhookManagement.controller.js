@@ -38,6 +38,18 @@ const customHeadersSchema = z
     }
   });
 
+const customQueryParamsSchema = z
+  .record(
+    z
+      .string()
+      .min(1)
+      .max(128)
+      .refine((key) => !/[\r\n]/.test(key), 'Query keys cannot contain newlines'),
+    z.string().max(2000)
+  )
+  .default({})
+  .refine((params) => Object.keys(params).length <= 50, 'Use no more than 50 query parameters');
+
 const urlSchema = z
   .string()
   .trim()
@@ -75,6 +87,7 @@ export const webhookManagementController = {
         .object({
           url: urlSchema,
           customHeaders: customHeadersSchema,
+          queryParams: customQueryParamsSchema,
           events: z
             .array(z.enum(allowedEvents))
             .min(1)
@@ -100,6 +113,7 @@ export const webhookManagementController = {
         .object({
           url: urlSchema.optional(),
           customHeaders: customHeadersSchema.optional(),
+          queryParams: customQueryParamsSchema.optional(),
           events: z.array(z.enum(allowedEvents)).min(1).max(3).optional(),
           isActive: z.boolean().optional(),
         })

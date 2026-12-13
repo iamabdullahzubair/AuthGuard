@@ -20,6 +20,7 @@ type Endpoint = {
   id: string;
   url: string;
   customHeaderNames: string[];
+  queryParamNames: string[];
   events: string[];
   isActive: boolean;
   deliveryCount: number;
@@ -45,6 +46,19 @@ const eventOptions = [
   { id: 'user.enrolled', label: 'User enrolled' },
 ];
 
+function parseStringMap(value: string, label: string): Record<string, string> {
+  const parsed: unknown = JSON.parse(value || '{}');
+  if (
+    !parsed ||
+    typeof parsed !== 'object' ||
+    Array.isArray(parsed) ||
+    Object.values(parsed).some((item) => typeof item !== 'string')
+  ) {
+    throw new Error(`${label} must be a JSON object with string values.`);
+  }
+  return parsed as Record<string, string>;
+}
+
 export function WebhooksClient({
   initialWebhooks,
   initialDeliveries,
@@ -58,6 +72,8 @@ export function WebhooksClient({
   const [deliveries, setDeliveries] = useState(initialDeliveries);
   const [url, setUrl] = useState('');
   const [events, setEvents] = useState(['login.approved', 'login.denied']);
+  const [headersText, setHeadersText] = useState('{}');
+  const [queryParamsText, setQueryParamsText] = useState('{}');
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState('');
   const [notice, setNotice] = useState(initialError);
@@ -66,6 +82,7 @@ export function WebhooksClient({
   const [editUrl, setEditUrl] = useState('');
   const [editEvents, setEditEvents] = useState<string[]>([]);
   const [editHeaders, setEditHeaders] = useState('');
+  const [editQueryParams, setEditQueryParams] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<Endpoint | null>(null);
 
   async function refresh() {
@@ -79,17 +96,35 @@ export function WebhooksClient({
 
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    let customHeaders: Record<string, string>;
+    let queryParams: Record<string, string>;
+    try {
+      customHeaders = parseStringMap(headersText, 'Headers');
+      queryParams = parseStringMap(queryParamsText, 'Query parameters');
+    } catch (error) {
+      setNotice(
+        error instanceof Error ? error.message : 'Webhook request configuration is invalid.'
+      );
+      return;
+    }
     setBusy('create');
     setNotice('');
     setSecret('');
     try {
       const result = await apiRequest<{ webhook: Endpoint; secret: string }>('webhooks', {
         method: 'POST',
-        body: JSON.stringify({ url, events, customHeaders: {} }),
+        body: JSON.stringify({
+          url,
+          events,
+          customHeaders,
+          queryParams,
+        }),
       });
       setHooks((current) => [result.webhook, ...current]);
       setSecret(result.secret);
       setUrl('');
+      setHeadersText('{}');
+      setQueryParamsText('{}');
       setCreating(false);
       setNotice('Endpoint created. Copy the signing secret now; it is only shown once.');
     } catch (error) {
@@ -122,12 +157,14 @@ export function WebhooksClient({
     setEditUrl(hook.url);
     setEditEvents(hook.events);
     setEditHeaders('');
+    setEditQueryParams('');
   }
 
   async function saveEdit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!editing) return;
     let customHeaders: Record<string, string> | undefined;
+    let queryParams: Record<string, string> | undefined;
     if (editHeaders.trim()) {
       try {
         const parsed: unknown = JSON.parse(editHeaders);
@@ -137,11 +174,19 @@ export function WebhooksClient({
           Array.isArray(parsed) ||
           Object.values(parsed).some((value) => typeof value !== 'string')
         ) {
-          throw new Error('Custom headers must be a JSON object with string values.');
+          throw new Error('Headers must be a JSON object with string values.');
         }
         customHeaders = parsed as Record<string, string>;
       } catch (error) {
-        setNotice(error instanceof Error ? error.message : 'Custom headers JSON is invalid.');
+        setNotice(error instanceof Error ? error.message : 'Headers JSON is invalid.');
+        return;
+      }
+    }
+    if (editQueryParams.trim()) {
+      try {
+        queryParams = parseStringMap(editQueryParams, 'Query parameters');
+      } catch (error) {
+        setNotice(error instanceof Error ? error.message : 'Query parameters JSON is invalid.');
         return;
       }
     }
@@ -154,6 +199,7 @@ export function WebhooksClient({
           url: editUrl,
           events: editEvents,
           ...(customHeaders ? { customHeaders } : {}),
+          ...(queryParams ? { queryParams } : {}),
         }),
       });
       await refresh();
@@ -219,7 +265,7 @@ export function WebhooksClient({
           </div>
           <h1 className="text-[27px] font-semibold tracking-[-.05em] text-[#1d3027]">Webhooks</h1>
           <p className="mt-1.5 text-[12px] text-[#849088]">
-            Deliver signed tenant events to your application and inspect each attempt.
+            Configure signed event deliveries, then inspect each request and delivery attempt.
           </p>
         </div>
         <button
@@ -291,6 +337,13 @@ export function WebhooksClient({
               ))}
             </div>
           </fieldset>
+          <RequestConfigFields
+            prefix="create"
+            headers={headersText}
+            queryParams={queryParamsText}
+            onHeadersChange={setHeadersText}
+            onQueryParamsChange={setQueryParamsText}
+          />
           <div className="flex justify-end gap-2">
             <button
               type="button"
@@ -361,24 +414,14 @@ export function WebhooksClient({
               ))}
             </div>
           </fieldset>
-          <div>
-            <label className="label" htmlFor="edit-webhook-headers">
-              Custom headers replacement (JSON)
-            </label>
-            <textarea
-              id="edit-webhook-headers"
-              className="field mt-2 min-h-24 w-full font-mono text-[10px]"
-              placeholder={'{"Authorization":"Bearer …"}'}
-              value={editHeaders}
-              onChange={(e) => setEditHeaders(e.target.value)}
-              spellCheck={false}
-            />
-            <p className="mt-1 text-[9px] text-[#8b9890]">
-              Existing values are hidden and retained if left blank. Enter a JSON object to replace
-              them. Values are encrypted at rest; AuthGuard signature headers are managed
-              automatically.
-            </p>
-          </div>
+          <RequestConfigFields
+            prefix="edit"
+            headers={editHeaders}
+            queryParams={editQueryParams}
+            onHeadersChange={setEditHeaders}
+            onQueryParamsChange={setEditQueryParams}
+            editMode
+          />
           <div className="flex justify-end">
             <button
               className="btn-primary h-9 px-4 text-[10px]"
@@ -426,6 +469,17 @@ export function WebhooksClient({
                         {eventName}
                       </span>
                     ))}
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-1.5 text-[8px] font-medium text-[#7f8d84]">
+                    <span className="rounded-md bg-[#f4f7f4] px-2 py-1">
+                      {hook.customHeaderNames.length} custom headers
+                    </span>
+                    <span className="rounded-md bg-[#f4f7f4] px-2 py-1">
+                      {hook.queryParamNames.length} query params
+                    </span>
+                    <span className="rounded-md bg-[#eef5f0] px-2 py-1 text-[#397451]">
+                      Fixed AuthGuard JSON body
+                    </span>
                   </div>
                   <div className="mt-1.5 text-[9px] text-[#9aa49e]">
                     {hook.deliveryCount} deliveries
@@ -579,6 +633,289 @@ export function WebhooksClient({
         onCancel={() => setDeleteTarget(null)}
         onConfirm={() => (deleteTarget ? remove(deleteTarget) : undefined)}
       />
+    </div>
+  );
+}
+
+function RequestConfigFields({
+  prefix,
+  headers,
+  queryParams,
+  onHeadersChange,
+  onQueryParamsChange,
+  editMode = false,
+}: {
+  prefix: string;
+  headers: string;
+  queryParams: string;
+  onHeadersChange: (value: string) => void;
+  onQueryParamsChange: (value: string) => void;
+  editMode?: boolean;
+}) {
+  return (
+    <section className="space-y-4 rounded-2xl border border-[#e7ede9] bg-[#fbfcfb] p-4 sm:p-5">
+      <div>
+        <h3 className="text-[12px] font-semibold text-[#34443b]">Delivery request</h3>
+        <p className="mt-1 text-[10px] leading-4 text-[#87938b]">
+          Customize POST headers and query parameters. AuthGuard sends its standard event body.
+        </p>
+      </div>
+      <div className="grid gap-4 md:grid-cols-2">
+        <JsonConfigField
+          id={`${prefix}-webhook-headers`}
+          label="Custom headers"
+          value={headers}
+          onChange={onHeadersChange}
+          placeholder={'{"Authorization":"Bearer your-token"}'}
+          hint={
+            editMode
+              ? 'Values stay hidden. Leave blank to keep existing headers; enter {} to clear them.'
+              : 'Use a JSON object. Header values are encrypted at rest.'
+          }
+        />
+        <JsonConfigField
+          id={`${prefix}-webhook-query`}
+          label="Query parameters"
+          value={queryParams}
+          onChange={onQueryParamsChange}
+          placeholder={'{"source":"authguard","token":"your-token"}'}
+          hint={
+            editMode
+              ? 'Values stay hidden. Leave blank to keep them; enter {} to clear query parameters.'
+              : 'Merged with the endpoint URL. Values are encrypted at rest.'
+          }
+        />
+      </div>
+      <WebhookContract />
+    </section>
+  );
+}
+
+function WebhookContract() {
+  const [selectedEvent, setSelectedEvent] = useState(eventOptions[0].id);
+  const contractEvents = [...eventOptions, { id: 'webhook.test', label: 'Test delivery' }];
+  const eventSamples: Record<string, string> = {
+    'login.approved': `{
+  "id": "7f31c4b2-1a6d-4e8b-9d20-4a8e6b1c2f30",
+  "event": "login.approved",
+  "tenantId": "42a1b65e-8c31-4c2f-9a17-5d60e3b82f14",
+  "timestamp": "2026-12-13T10:15:30.000Z",
+  "data": {
+    "userId": "91bd4f63-2c80-45a1-a734-836c90e1fd52",
+    "email": "alex@example.com",
+    "deviceId": "23c8de70-5b12-4a9f-88a1-6f3d1c7e20ab"
+  }
+}`,
+    'login.denied': `{
+  "id": "7f31c4b2-1a6d-4e8b-9d20-4a8e6b1c2f30",
+  "event": "login.denied",
+  "tenantId": "42a1b65e-8c31-4c2f-9a17-5d60e3b82f14",
+  "timestamp": "2026-12-13T10:15:30.000Z",
+  "data": {
+    "userId": "91bd4f63-2c80-45a1-a734-836c90e1fd52",
+    "email": "alex@example.com",
+    "deviceId": "23c8de70-5b12-4a9f-88a1-6f3d1c7e20ab",
+    "reason": "user_denied_or_number_mismatch"
+  }
+}`,
+    'user.enrolled': `{
+  "id": "7f31c4b2-1a6d-4e8b-9d20-4a8e6b1c2f30",
+  "event": "user.enrolled",
+  "tenantId": "42a1b65e-8c31-4c2f-9a17-5d60e3b82f14",
+  "timestamp": "2026-12-13T10:15:30.000Z",
+  "data": {
+    "userId": "91bd4f63-2c80-45a1-a734-836c90e1fd52",
+    "email": "alex@example.com",
+    "method": "authenticator"
+  }
+}`,
+    'webhook.test': `{
+  "id": "7f31c4b2-1a6d-4e8b-9d20-4a8e6b1c2f30",
+  "event": "webhook.test",
+  "tenantId": "42a1b65e-8c31-4c2f-9a17-5d60e3b82f14",
+  "timestamp": "2026-12-13T10:15:30.000Z",
+  "data": {
+    "message": "AuthGuard webhook test",
+    "timestamp": "2026-12-13T10:15:30.000Z"
+  }
+}`,
+  };
+  const eventFields: Record<string, Array<[string, string]>> = {
+    'login.approved': [
+      ['userId', 'End user ID'],
+      ['email', 'End user email'],
+      ['deviceId', 'Device that approved the login'],
+    ],
+    'login.denied': [
+      ['userId', 'End user ID'],
+      ['email', 'End user email'],
+      ['deviceId', 'Device that denied the login'],
+      ['reason', 'Denial reason'],
+    ],
+    'user.enrolled': [
+      ['userId', 'Newly enrolled end user ID'],
+      ['email', 'End user email'],
+      ['method', 'authenticator or authguard_pwa'],
+    ],
+    'webhook.test': [
+      ['message', 'AuthGuard webhook test'],
+      ['timestamp', 'Test payload creation time (UTC ISO-8601)'],
+    ],
+  };
+
+  return (
+    <section className="overflow-hidden rounded-2xl border border-[#dce8df] bg-white shadow-[0_8px_24px_rgba(31,48,39,0.04)]">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#e8eeea] px-4 py-4 sm:px-5">
+        <div>
+          <div className="flex items-center gap-2">
+            <span className="rounded-lg bg-[#eaf3ec] p-2 text-[#397451]">
+              <Webhook size={15} />
+            </span>
+            <h3 className="text-[12px] font-semibold text-[#293a31]">Webhook contract</h3>
+            <span className="rounded-full bg-[#eef5f0] px-2 py-1 text-[8px] font-semibold uppercase tracking-wide text-[#397451]">
+              v2
+            </span>
+          </div>
+          <p className="mt-2 text-[10px] leading-4 text-[#87938b]">
+            Exact request format and event data your HTTPS endpoint will receive.
+          </p>
+        </div>
+        <span className="rounded-lg border border-[#e7ede9] bg-[#fbfcfb] px-2.5 py-1.5 font-mono text-[9px] font-semibold text-[#52645a]">
+          POST · application/json
+        </span>
+      </div>
+
+      <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+        <div className="space-y-4 border-b border-[#e8eeea] p-4 sm:p-5 lg:border-b-0 lg:border-r">
+          <div>
+            <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#89968e]">
+              Choose an event
+            </p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {contractEvents.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-pressed={selectedEvent === item.id}
+                  onClick={() => setSelectedEvent(item.id)}
+                  className={`rounded-lg px-2.5 py-2 text-[9px] font-medium transition ${selectedEvent === item.id ? 'bg-[#24392e] text-white shadow-sm' : 'border border-[#e5ebe7] bg-white text-[#64756b] hover:bg-[#f5f8f5]'}`}
+                >
+                  {item.id}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#89968e]">
+              data fields
+            </p>
+            <dl className="mt-2 divide-y divide-[#edf1ee] rounded-xl border border-[#e8eeea]">
+              {eventFields[selectedEvent].map(([field, description]) => (
+                <div
+                  key={field}
+                  className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-3 py-2"
+                >
+                  <dt className="min-w-[70px] font-mono text-[9px] font-semibold text-[#34443b]">
+                    {field}
+                  </dt>
+                  <dd className="text-[9px] leading-4 text-[#7b8980]">{description}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+          <div className="rounded-xl bg-[#f3f7f4] p-3">
+            <p className="text-[9px] font-semibold text-[#34443b]">Delivery guarantees</p>
+            <p className="mt-1 text-[9px] leading-4 text-[#718078]">
+              Retries reuse the same event ID. Deduplicate with{' '}
+              <code className="font-mono text-[#52645a]">id</code> or{' '}
+              <code className="font-mono text-[#52645a]">Idempotency-Key</code>. Return any 2xx
+              response to acknowledge delivery.
+            </p>
+          </div>
+        </div>
+
+        <div className="min-w-0 space-y-4 p-4 sm:p-5">
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#89968e]">
+                Example request body
+              </p>
+              <span className="font-mono text-[8px] text-[#99a49d]">{selectedEvent}</span>
+            </div>
+            <pre className="mt-2 overflow-x-auto rounded-xl bg-[#1f3027] p-4 text-[9px] leading-[1.75] text-[#e1eee5]">
+              {eventSamples[selectedEvent]}
+            </pre>
+            <p className="mt-2 text-[9px] leading-4 text-[#87938b]">
+              IDs and timestamp above are illustrative. The body envelope is fixed; these event
+              fields match the V2 payload.
+            </p>
+          </div>
+          <div>
+            <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#89968e]">
+              AuthGuard system headers
+            </p>
+            <div className="mt-2 grid gap-1.5 sm:grid-cols-2">
+              {[
+                ['X-AuthGuard-Signature', 'sha256=<64-character-hex-digest>'],
+                ['X-AuthGuard-Event', selectedEvent],
+                ['X-AuthGuard-Tenant', '<tenantId>'],
+                ['X-AuthGuard-Timestamp', '<UTC ISO-8601>'],
+                ['X-AuthGuard-Event-Id', '<same as body id>'],
+                ['Idempotency-Key', '<same event id>'],
+                ['Content-Type', 'application/json'],
+                ['User-Agent', 'AuthGuard-Webhook-Dispatcher/2.0'],
+              ].map(([name, value]) => (
+                <div
+                  key={name}
+                  className="flex min-w-0 flex-col rounded-lg border border-[#edf1ee] bg-[#fbfcfb] px-2.5 py-2"
+                >
+                  <span className="truncate font-mono text-[8px] font-semibold text-[#42564a]">
+                    {name}
+                  </span>
+                  <span className="mt-1 truncate font-mono text-[8px] text-[#89968e]">{value}</span>
+                </div>
+              ))}
+            </div>
+            <p className="mt-2 text-[9px] leading-4 text-[#87938b]">
+              Signature is HMAC-SHA256 of the exact raw body, using the endpoint signing secret.
+              Verify the raw body before parsing JSON. System headers are reserved; custom headers
+              are added separately.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+function JsonConfigField({
+  id,
+  label,
+  value,
+  onChange,
+  placeholder,
+  hint,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder: string;
+  hint: string;
+}) {
+  return (
+    <div>
+      <label htmlFor={id} className="text-[10px] font-semibold text-[#58685e]">
+        {label} <span className="font-normal text-[#9aa59e]">(JSON)</span>
+      </label>
+      <textarea
+        id={id}
+        className="field mt-1.5 min-h-24 w-full font-mono text-[10px] leading-5"
+        placeholder={placeholder}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        spellCheck={false}
+      />
+      <p className="mt-1 text-[9px] leading-4 text-[#8b9890]">{hint}</p>
     </div>
   );
 }

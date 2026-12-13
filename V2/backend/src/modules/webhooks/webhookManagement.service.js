@@ -20,6 +20,17 @@ const readCustomHeaders = (row) =>
     })
   );
 
+const readQueryParams = (row) => {
+  if (!row.custom_query_ciphertext) return {};
+  return JSON.parse(
+    decryptWebhookValue({
+      ciphertext: row.custom_query_ciphertext,
+      iv: row.custom_query_iv,
+      tag: row.custom_query_tag,
+    })
+  );
+};
+
 export async function listWebhooks(tenantId) {
   const rows = await repo.listWebhookEndpoints(tenantId);
   return {
@@ -27,6 +38,7 @@ export async function listWebhooks(tenantId) {
       id: row.id,
       url: row.url,
       customHeaderNames: Object.keys(readCustomHeaders(row)),
+      queryParamNames: Object.keys(readQueryParams(row)),
       events: row.events,
       isActive: row.is_active,
       deliveryCount: row.delivery_count,
@@ -37,7 +49,7 @@ export async function listWebhooks(tenantId) {
   };
 }
 
-export async function createWebhook({ tenantId, url, customHeaders, events, req }) {
+export async function createWebhook({ tenantId, url, customHeaders, queryParams, events, req }) {
   const secretValue = crypto.randomBytes(32).toString('base64url');
   const id = crypto.randomUUID();
   await repo.insertWebhook({
@@ -46,15 +58,29 @@ export async function createWebhook({ tenantId, url, customHeaders, events, req 
     url,
     secret: encryptWebhookValue(secretValue),
     customHeaders: encryptWebhookValue(JSON.stringify(customHeaders)),
+    queryParams: encryptWebhookValue(JSON.stringify(queryParams)),
     events,
   });
   await auditRequest(req, {
     event: 'TENANT_WEBHOOK_CREATED',
     tenantId,
-    metadata: { webhookId: id, url, events },
+    metadata: {
+      webhookId: id,
+      url,
+      events,
+      customHeaderNames: Object.keys(customHeaders),
+      queryParamNames: Object.keys(queryParams),
+    },
   });
   return {
-    webhook: { id, url, customHeaderNames: Object.keys(customHeaders), events, isActive: true },
+    webhook: {
+      id,
+      url,
+      customHeaderNames: Object.keys(customHeaders),
+      queryParamNames: Object.keys(queryParams),
+      events,
+      isActive: true,
+    },
     secret: secretValue,
   };
 }
@@ -70,6 +96,12 @@ export async function updateWebhook({ tenantId, webhookId, input, req }) {
     changes.customHeadersIv = encrypted.iv;
     changes.customHeadersTag = encrypted.tag;
   }
+  if (input.queryParams !== undefined) {
+    const encrypted = encryptWebhookValue(JSON.stringify(input.queryParams));
+    changes.customQueryCiphertext = encrypted.ciphertext;
+    changes.customQueryIv = encrypted.iv;
+    changes.customQueryTag = encrypted.tag;
+  }
   if (!Object.keys(changes).length)
     throw new WebhookManagementError(400, 'Provide a webhook setting to update', 'EMPTY_UPDATE');
   const row = await repo.updateWebhook({ tenantId, webhookId, changes });
@@ -84,6 +116,7 @@ export async function updateWebhook({ tenantId, webhookId, input, req }) {
       id: row.id,
       url: row.url,
       customHeaderNames: Object.keys(readCustomHeaders(row)),
+      queryParamNames: Object.keys(readQueryParams(row)),
       events: row.events,
       isActive: row.is_active,
       updatedAt: row.updated_at,

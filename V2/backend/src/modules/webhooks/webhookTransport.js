@@ -86,10 +86,13 @@ async function readResponsePreview(body, limit = 4096) {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-export async function postWebhook(urlValue, headers, body) {
+export async function postWebhook(urlValue, headers, body, queryParams = {}) {
   const url = new URL(urlValue);
   if (url.protocol !== 'https:' || url.username || url.password) {
     throw new Error('Webhook URL must use HTTPS and must not contain credentials');
+  }
+  for (const [key, value] of Object.entries(queryParams)) {
+    url.searchParams.set(key, value);
   }
   const agent = await createPinnedAgent(url);
   try {

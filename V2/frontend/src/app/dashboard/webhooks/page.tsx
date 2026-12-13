@@ -9,6 +9,7 @@ type Webhook = {
   id: string;
   url: string;
   customHeaderNames: string[];
+  queryParamNames: string[];
   events: string[];
   isActive: boolean;
   deliveryCount: number;

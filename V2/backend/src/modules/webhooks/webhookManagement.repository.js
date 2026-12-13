@@ -5,6 +5,7 @@ export async function listWebhookEndpoints(tenantId) {
   const result = await pool.query(
     `SELECT h.id, h.url, h.secret_ciphertext, h.secret_iv, h.secret_tag,
             h.custom_headers_ciphertext, h.custom_headers_iv, h.custom_headers_tag,
+            h.custom_query_ciphertext, h.custom_query_iv, h.custom_query_tag,
             h.events, h.is_active, h.created_at, h.updated_at,
             COUNT(DISTINCT d.id)::int AS delivery_count,
             MAX(d.created_at) AS last_delivery_at
@@ -19,12 +20,21 @@ export async function listWebhookEndpoints(tenantId) {
   return result.rows;
 }
 
-export async function insertWebhook({ tenantId, id, url, secret, customHeaders, events }) {
+export async function insertWebhook({
+  tenantId,
+  id,
+  url,
+  secret,
+  customHeaders,
+  queryParams,
+  events,
+}) {
   await pool.query(
     `INSERT INTO tenant_webhooks (
        id, tenant_id, url, secret_ciphertext, secret_iv, secret_tag,
-       custom_headers_ciphertext, custom_headers_iv, custom_headers_tag, events, is_active
-     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,true)`,
+       custom_headers_ciphertext, custom_headers_iv, custom_headers_tag,
+       custom_query_ciphertext, custom_query_iv, custom_query_tag, events, is_active
+     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,true)`,
     [
       id,
       tenantId,
@@ -35,6 +45,9 @@ export async function insertWebhook({ tenantId, id, url, secret, customHeaders, 
       customHeaders.ciphertext,
       customHeaders.iv,
       customHeaders.tag,
+      queryParams.ciphertext,
+      queryParams.iv,
+      queryParams.tag,
       JSON.stringify(events),
     ]
   );
@@ -70,6 +83,9 @@ export async function updateWebhook({ tenantId, webhookId, changes }) {
       customHeadersCiphertext: 'custom_headers_ciphertext',
       customHeadersIv: 'custom_headers_iv',
       customHeadersTag: 'custom_headers_tag',
+      customQueryCiphertext: 'custom_query_ciphertext',
+      customQueryIv: 'custom_query_iv',
+      customQueryTag: 'custom_query_tag',
     };
     for (const [key, column] of Object.entries(map)) {
       if (update[key] === undefined) continue;
