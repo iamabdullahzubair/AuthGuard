@@ -73,9 +73,10 @@ export function ApiKeysClient({
     const timer = setInterval(update, 60_000);
     return () => clearInterval(timer);
   }, []);
-  const isExpired = (key: ApiKey) => clientNow === null
-    ? key.is_expired
-    : Boolean(key.expires_at && new Date(key.expires_at).getTime() <= clientNow);
+  const isExpired = (key: ApiKey) =>
+    clientNow === null
+      ? key.is_expired
+      : Boolean(key.expires_at && new Date(key.expires_at).getTime() <= clientNow);
   const isUsable = (key: ApiKey) => key.is_active && !key.revoked_at && !isExpired(key);
   const filteredKeys = keys.filter((key) => {
     const matchesSearch = `${key.name} ${key.key_prefix}`
@@ -146,9 +147,15 @@ export function ApiKeysClient({
       ]);
       setNewKey(data.apiKey);
       setRotateTarget(null);
-      setNotice({ kind: 'success', text: 'Replacement key created. Copy it now; the previous key has a limited grace period.' });
+      setNotice({
+        kind: 'success',
+        text: 'Replacement key created. Copy it now; the previous key has a limited grace period.',
+      });
     } catch (e) {
-      setNotice({ kind: 'error', text: e instanceof Error ? e.message : 'Could not rotate API key.' });
+      setNotice({
+        kind: 'error',
+        text: e instanceof Error ? e.message : 'Could not rotate API key.',
+      });
     } finally {
       setBusy(false);
     }
@@ -238,8 +245,8 @@ export function ApiKeysClient({
               Treat API keys like passwords
             </h2>
             <p className="mt-1 text-[10px] leading-5 text-[#8a7138]">
-              Keys grant only their selected permissions for this tenant. Store them in
-              your server’s secret manager, send them in the{' '}
+              Keys grant only their selected permissions for this tenant. Store them in your
+              server’s secret manager, send them in the{' '}
               <code className="font-semibold">X-API-Key</code> header, and revoke keys that are no
               longer used. The full value is shown only once.
             </p>
@@ -349,7 +356,9 @@ export function ApiKeysClient({
                       </span>
                     </td>
                     <td className="px-4 py-3.5">
-                      <span className={`status-pill ${isUsable(k) ? 'bg-[#e9f6ed] text-[#347555]' : 'bg-[#fff1e9] text-[#a45b39]'}`}>
+                      <span
+                        className={`status-pill ${isUsable(k) ? 'bg-[#e9f6ed] text-[#347555]' : 'bg-[#fff1e9] text-[#a45b39]'}`}
+                      >
                         {isUsable(k) ? 'Active' : isExpired(k) ? 'Expired' : 'Revoked'}
                       </span>
                       {k.revoked_at && (
@@ -361,7 +370,12 @@ export function ApiKeysClient({
                     <td className="max-w-[210px] px-4 py-3.5">
                       <div className="flex flex-wrap gap-1">
                         {k.scopes.map((scope) => (
-                          <span key={scope} className="rounded-md bg-[#f1f5f2] px-1.5 py-1 font-mono text-[8px] text-[#607268]">{scope}</span>
+                          <span
+                            key={scope}
+                            className="rounded-md bg-[#f1f5f2] px-1.5 py-1 font-mono text-[8px] text-[#607268]"
+                          >
+                            {scope}
+                          </span>
                         ))}
                       </div>
                     </td>
@@ -380,13 +394,34 @@ export function ApiKeysClient({
                     </td>
                     <td className="px-4 py-3.5 text-right">
                       <div className="flex justify-end gap-1">
-                        {isUsable(k) && <button onClick={() => { setNotice(null); setRotateTarget(k); }} aria-label={`Rotate ${k.name}`} title="Rotate key" className="rounded-lg p-2 text-[#668273] hover:bg-[#eef6f0] hover:text-[#286344]"><RotateCw size={14} /></button>}
+                        {isUsable(k) && (
+                          <button
+                            onClick={() => {
+                              setNotice(null);
+                              setRotateTarget(k);
+                            }}
+                            aria-label={`Rotate ${k.name}`}
+                            title="Rotate key"
+                            className="rounded-lg p-2 text-[#668273] hover:bg-[#eef6f0] hover:text-[#286344]"
+                          >
+                            <RotateCw size={14} />
+                          </button>
+                        )}
                         <button
-                          onClick={() => { setNotice(null); setRemove(k); }}
-                          aria-label={isUsable(k) ? `Revoke ${k.name}` : `Permanently delete ${k.name} history`}
+                          onClick={() => {
+                            setNotice(null);
+                            setRemove(k);
+                          }}
+                          aria-label={
+                            isUsable(k)
+                              ? `Revoke ${k.name}`
+                              : `Permanently delete ${k.name} history`
+                          }
                           title={isUsable(k) ? 'Revoke key' : 'Permanently delete history'}
                           className="rounded-lg p-2 text-[#9b817b] hover:bg-[#fff2ef] hover:text-[#bd5543]"
-                        ><Trash2 size={14} /></button>
+                        >
+                          <Trash2 size={14} />
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -485,16 +520,26 @@ export function ApiKeysClient({
                 <span className="label">Permissions</span>
                 <div className="mt-2 space-y-2 rounded-xl border border-[#e7ede9] bg-[#fbfcfb] p-3">
                   {apiScopes.map(([scope, description]) => (
-                    <label key={scope} className="flex items-start gap-2 text-[10px] text-[#607268]">
+                    <label
+                      key={scope}
+                      className="flex items-start gap-2 text-[10px] text-[#607268]"
+                    >
                       <input
                         type="checkbox"
                         checked={scopes.includes(scope)}
-                        onChange={(event) => setScopes((current) => event.target.checked
-                          ? [...current, scope]
-                          : current.filter((value) => value !== scope))}
+                        onChange={(event) =>
+                          setScopes((current) =>
+                            event.target.checked
+                              ? [...current, scope]
+                              : current.filter((value) => value !== scope)
+                          )
+                        }
                         className="mt-0.5"
                       />
-                      <span><code className="font-mono font-semibold text-[#34443b]">{scope}</code><span className="ml-2 text-[#8b9890]">{description}</span></span>
+                      <span>
+                        <code className="font-mono font-semibold text-[#34443b]">{scope}</code>
+                        <span className="ml-2 text-[#8b9890]">{description}</span>
+                      </span>
                     </label>
                   ))}
                 </div>
@@ -522,7 +567,10 @@ export function ApiKeysClient({
                 >
                   Cancel
                 </button>
-                <button className="btn-primary h-9 px-4 text-[11px]" disabled={busy || !scopes.length}>
+                <button
+                  className="btn-primary h-9 px-4 text-[11px]"
+                  disabled={busy || !scopes.length}
+                >
                   {busy ? 'Creating…' : 'Create key'}
                 </button>
               </div>
@@ -533,15 +581,73 @@ export function ApiKeysClient({
 
       {rotateTarget && (
         <div className="fixed inset-0 z-[65] flex items-center justify-center bg-[#11241c]/45 p-4 backdrop-blur-[3px]">
-          <section role="dialog" aria-modal="true" className="surface-shadow w-full max-w-[440px] rounded-[22px] bg-white p-6">
+          <section
+            role="dialog"
+            aria-modal="true"
+            className="surface-shadow w-full max-w-[440px] rounded-[22px] bg-white p-6"
+          >
             <div className="flex items-center justify-between">
-              <div><h2 className="text-[18px] font-semibold text-[#203229]">Rotate API key</h2><p className="mt-1 text-[10px] text-[#87938b]">{rotateTarget.name} · replacement keeps the same permissions</p></div>
-              <button onClick={() => setRotateTarget(null)} aria-label="Close"><X size={16} /></button>
+              <div>
+                <h2 className="text-[18px] font-semibold text-[#203229]">Rotate API key</h2>
+                <p className="mt-1 text-[10px] text-[#87938b]">
+                  {rotateTarget.name} · replacement keeps the same permissions
+                </p>
+              </div>
+              <button onClick={() => setRotateTarget(null)} aria-label="Close">
+                <X size={16} />
+              </button>
             </div>
             <div className="mt-5 space-y-4">
-              <div><span className="label">Previous key grace period</span><SelectField ariaLabel="Previous key grace period" value={gracePeriodHours} onChange={setGracePeriodHours} className="mt-1.5 h-10 text-[11px]" options={[{ value: '0', label: 'Revoke immediately' }, { value: '1', label: '1 hour' }, { value: '24', label: '24 hours', hint: 'Recommended' }, { value: '72', label: '72 hours' }, { value: '168', label: '7 days' }]} /><p className="mt-1 text-[9px] leading-4 text-[#8b9890]">The old key stops working at the earlier of this grace period or its existing expiry.</p></div>
-              <div><span className="label">Replacement key expiry</span><SelectField ariaLabel="Replacement key expiry" value={rotationExpiresInDays} onChange={setRotationExpiresInDays} className="mt-1.5 h-10 text-[11px]" options={[{ value: '30', label: '30 days' }, { value: '90', label: '90 days' }, { value: '180', label: '180 days' }, { value: '365', label: '1 year' }]} /></div>
-              <div className="flex justify-end gap-2 border-t border-[#edf1ee] pt-4"><button className="btn-secondary h-9 px-4 text-[11px]" onClick={() => setRotateTarget(null)}>Cancel</button><button className="btn-primary h-9 px-4 text-[11px]" onClick={rotate} disabled={busy}>{busy ? 'Rotating…' : 'Create replacement key'}</button></div>
+              <div>
+                <span className="label">Previous key grace period</span>
+                <SelectField
+                  ariaLabel="Previous key grace period"
+                  value={gracePeriodHours}
+                  onChange={setGracePeriodHours}
+                  className="mt-1.5 h-10 text-[11px]"
+                  options={[
+                    { value: '0', label: 'Revoke immediately' },
+                    { value: '1', label: '1 hour' },
+                    { value: '24', label: '24 hours', hint: 'Recommended' },
+                    { value: '72', label: '72 hours' },
+                    { value: '168', label: '7 days' },
+                  ]}
+                />
+                <p className="mt-1 text-[9px] leading-4 text-[#8b9890]">
+                  The old key stops working at the earlier of this grace period or its existing
+                  expiry.
+                </p>
+              </div>
+              <div>
+                <span className="label">Replacement key expiry</span>
+                <SelectField
+                  ariaLabel="Replacement key expiry"
+                  value={rotationExpiresInDays}
+                  onChange={setRotationExpiresInDays}
+                  className="mt-1.5 h-10 text-[11px]"
+                  options={[
+                    { value: '30', label: '30 days' },
+                    { value: '90', label: '90 days' },
+                    { value: '180', label: '180 days' },
+                    { value: '365', label: '1 year' },
+                  ]}
+                />
+              </div>
+              <div className="flex justify-end gap-2 border-t border-[#edf1ee] pt-4">
+                <button
+                  className="btn-secondary h-9 px-4 text-[11px]"
+                  onClick={() => setRotateTarget(null)}
+                >
+                  Cancel
+                </button>
+                <button
+                  className="btn-primary h-9 px-4 text-[11px]"
+                  onClick={rotate}
+                  disabled={busy}
+                >
+                  {busy ? 'Rotating…' : 'Create replacement key'}
+                </button>
+              </div>
             </div>
           </section>
         </div>
@@ -587,9 +693,7 @@ export function ApiKeysClient({
       <ConfirmDialog
         open={Boolean(remove)}
         title={
-          remove && isUsable(remove)
-            ? 'Revoke this API key?'
-            : 'Delete key history permanently?'
+          remove && isUsable(remove) ? 'Revoke this API key?' : 'Delete key history permanently?'
         }
         description={
           remove && isUsable(remove)

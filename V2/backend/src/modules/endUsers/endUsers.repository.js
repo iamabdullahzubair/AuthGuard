@@ -598,6 +598,33 @@ export async function getPushChallengeForDevice(challengeId) {
   return result.rows[0] || null;
 }
 
+export async function getActiveDeviceForPoll(deviceId) {
+  const result = await pool.query(
+    `SELECT d.id, d.tenant_id, d.end_user_id, d.public_key, u.email
+       FROM end_user_devices d
+       JOIN end_users u ON u.id = d.end_user_id
+       JOIN tenants t ON t.id = d.tenant_id
+      WHERE d.id = $1 AND d.status = 'active' AND d.revoked_at IS NULL
+        AND u.status = 'active' AND u.two_factor_enabled = true
+        AND t.status = 'active'`,
+    [deviceId]
+  );
+  return result.rows[0] || null;
+}
+
+export async function listPendingPushChallengesForUser(tenantId, userId) {
+  const result = await pool.query(
+    `SELECT id, nonce, challenge_options, expires_at
+       FROM end_user_login_challenges
+      WHERE tenant_id = $1 AND end_user_id = $2
+        AND status = 'pending' AND expires_at > NOW()
+      ORDER BY created_at DESC
+      LIMIT 5`,
+    [tenantId, userId]
+  );
+  return result.rows;
+}
+
 export async function decidePushChallenge({ challengeId, deviceId, decision }) {
   const client = await pool.connect();
   try {

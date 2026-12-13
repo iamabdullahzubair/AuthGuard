@@ -621,6 +621,8 @@ export async function removeDevice({ tenantId, userId, deviceId, req }) {
 const pushDecisionMessage = (challengeId, nonce, decision, chosenNumber, deviceId) =>
   `AuthGuard-Push-Login\nv1\n${challengeId}\n${nonce}\n${decision}\n${chosenNumber}\n${deviceId}`;
 
+const pendingPollMessage = (deviceId, ts) => `AuthGuard-Pending-Poll\nv1\n${deviceId}\n${ts}`;
+
 export async function createPushLoginChallenge({ tenantId, userId, req }) {
   if (!env.V2_VAPID_PUBLIC_KEY || !env.V2_VAPID_PRIVATE_KEY || !env.V2_PUBLIC_API_BASE_URL) {
     throw new EndUserError(503, 'Push login is not configured', 'PUSH_NOT_CONFIGURED');
@@ -670,6 +672,9 @@ export async function createPushLoginChallenge({ tenantId, userId, req }) {
   const endUser = await repo.findEndUser(tenantId, userId);
   const deliveries = await Promise.allSettled(
     devices.map(async (device) => {
+      if (device.push_subscription?.type === 'mobile_poll') {
+        return device.id;
+      }
       const result = await sendWebPush(device.push_subscription, {
         type: 'login_request',
         challenge_id: id,
@@ -744,6 +749,42 @@ export async function getPushLoginDetails(challengeId) {
     expiresAt: challenge.expires_at,
     userId: challenge.user_id,
     account: challenge.email,
+  };
+}
+
+export async function getPendingPushChallenges({ deviceId, ts, signature }) {
+  if (Math.abs(Date.now() - ts) > 60_000) {
+    throw new EndUserError(401, 'Poll request timestamp expired', 'POLL_TIMESTAMP_EXPIRED');
+  }
+  const device = await repo.getActiveDeviceForPoll(deviceId);
+  if (!device) {
+    throw new EndUserError(404, 'Paired device not found or revoked', 'DEVICE_NOT_FOUND');
+  }
+  let publicKey;
+  try {
+    publicKey = crypto.createPublicKey({ key: device.public_key, format: 'jwk' });
+  } catch {
+    throw new EndUserError(400, 'Paired device key is invalid', 'INVALID_DEVICE_KEY');
+  }
+  const signed = Buffer.from(pendingPollMessage(deviceId, ts));
+  const signatureBytes = Buffer.from(signature, 'base64url');
+  const valid =
+    signatureBytes.length === 64 &&
+    crypto.verify('sha256', signed, { key: publicKey, dsaEncoding: 'ieee-p1363' }, signatureBytes);
+  if (!valid) {
+    throw new EndUserError(401, 'Device proof is invalid', 'INVALID_DEVICE_PROOF');
+  }
+
+  const rows = await repo.listPendingPushChallengesForUser(device.tenant_id, device.end_user_id);
+  return {
+    challenges: rows.map((row) => ({
+      challengeId: row.id,
+      nonce: row.nonce,
+      options: row.challenge_options,
+      expiresAt: row.expires_at,
+      userId: device.end_user_id,
+      account: device.email,
+    })),
   };
 }
 

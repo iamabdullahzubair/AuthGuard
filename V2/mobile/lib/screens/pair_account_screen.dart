@@ -1,0 +1,271 @@
+import 'dart:convert';
+import 'package:material_ui/material_ui.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
+import '../models/paired_account.dart';
+import '../services/authguard_api.dart';
+import '../services/crypto_service.dart';
+
+class PairAccountScreen extends StatefulWidget {
+  final String defaultDeviceName;
+  final String apiOverride;
+
+  const PairAccountScreen({
+    super.key,
+    required this.defaultDeviceName,
+    required this.apiOverride,
+  });
+
+  @override
+  State<PairAccountScreen> createState() => _PairAccountScreenState();
+}
+
+class _PairAccountScreenState extends State<PairAccountScreen>
+    with SingleTickerProviderStateMixin {
+  late TabController _tabController;
+  final _payloadController = TextEditingController();
+  final _deviceNameController = TextEditingController();
+  bool _processing = false;
+  bool _scannedOnce = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: 2, vsync: this);
+    _deviceNameController.text = widget.defaultDeviceName;
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    _payloadController.dispose();
+    _deviceNameController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _handleRawInput(String raw) async {
+    if (_processing) return;
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) {
+      setState(() => _error = 'Please scan a QR code or paste a pairing payload.');
+      return;
+    }
+
+    setState(() {
+      _processing = true;
+      _error = null;
+    });
+
+    try {
+      PairedAccount account;
+      if (trimmed.startsWith('otpauth://')) {
+        account = _parseOtpAuthUri(trimmed);
+      } else {
+        account = await _enrollAuthGuardV2(trimmed);
+      }
+      if (!mounted) return;
+      Navigator.of(context).pop(account);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _processing = false;
+        _scannedOnce = false;
+        _error = e.toString();
+      });
+    }
+  }
+
+  PairedAccount _parseOtpAuthUri(String rawUri) {
+    final uri = Uri.parse(rawUri);
+    final secret = uri.queryParameters['secret'] ?? '';
+    if (secret.isEmpty) {
+      throw AuthGuardApiException('otpauth URI does not contain a secret');
+    }
+    final label = uri.pathSegments.isNotEmpty
+        ? Uri.decodeComponent(uri.pathSegments.last)
+        : 'Account';
+    final issuer = uri.queryParameters['issuer'] ??
+        (label.contains(':') ? label.split(':').first : 'Authenticator');
+    final accountName =
+        label.contains(':') ? label.split(':').sublist(1).join(':') : label;
+
+    return PairedAccount(
+      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      account: accountName,
+      issuer: issuer,
+      secret: secret,
+      apiBaseUrl: '',
+      deviceId: '',
+      deviceName: _deviceNameController.text.trim().isEmpty
+          ? widget.defaultDeviceName
+          : _deviceNameController.text.trim(),
+      privateKeyD: '',
+      publicKeyX: '',
+      publicKeyY: '',
+      pairedAt: DateTime.now(),
+      pushCapable: false,
+    );
+  }
+
+  Future<PairedAccount> _enrollAuthGuardV2(String rawJson) async {
+    final decoded = jsonDecode(rawJson);
+    if (decoded is! Map<String, dynamic>) {
+      throw AuthGuardApiException('Invalid AuthGuard pairing payload');
+    }
+
+    final enrollToken = decoded['enroll_token']?.toString() ?? '';
+    final secret = decoded['secret']?.toString() ?? '';
+    final accountName = decoded['account']?.toString() ?? 'User';
+    final issuer = decoded['issuer']?.toString() ?? 'AuthGuard';
+
+    // Always use our pinned backend URL (or explicit debug override in Settings)
+    // instead of trusting an arbitrary URL from a scanned QR payload.
+    final apiBaseUrl = AuthGuardApi.resolveBaseUrl(
+      AuthGuardApi.defaultApiBaseUrl,
+      override: widget.apiOverride,
+    );
+
+    if (enrollToken.isEmpty || secret.isEmpty) {
+      throw AuthGuardApiException(
+        'Payload missing enroll_token or secret',
+      );
+    }
+
+    final deviceName = _deviceNameController.text.trim().isEmpty
+        ? widget.defaultDeviceName
+        : _deviceNameController.text.trim();
+
+    final keyPair = await CryptoService.generateDeviceKeyPair();
+    final totpCode = CryptoService.generateTotp(secret);
+
+    final deviceId = await AuthGuardApi.completeEnrollment(
+      apiBaseUrl: apiBaseUrl,
+      enrollToken: enrollToken,
+      keyPair: keyPair,
+      deviceName: deviceName,
+      totpCode: totpCode,
+    );
+
+    return PairedAccount(
+      id: deviceId,
+      account: accountName,
+      issuer: issuer,
+      secret: secret,
+      apiBaseUrl: apiBaseUrl,
+      deviceId: deviceId,
+      deviceName: deviceName,
+      privateKeyD: keyPair.privateKeyD,
+      publicKeyX: keyPair.publicKeyX,
+      publicKeyY: keyPair.publicKeyY,
+      pairedAt: DateTime.now(),
+      pushCapable: true,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Pair Account'),
+        bottom: TabBar(
+          controller: _tabController,
+          tabs: const [
+            Tab(icon: Icon(Icons.qr_code_scanner_rounded), text: 'Scan QR'),
+            Tab(icon: Icon(Icons.paste_rounded), text: 'Paste Payload'),
+          ],
+        ),
+      ),
+      body: TabBarView(
+        controller: _tabController,
+        children: [
+          Stack(
+            children: [
+              MobileScanner(
+                onDetect: (capture) {
+                  if (_scannedOnce || _processing) return;
+                  final code = capture.barcodes.firstOrNull?.rawValue;
+                  if (code != null && code.isNotEmpty) {
+                    _scannedOnce = true;
+                    _handleRawInput(code);
+                  }
+                },
+              ),
+              Align(
+                alignment: Alignment.bottomCenter,
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(16),
+                  color: Colors.black.withValues(alpha: 0.7),
+                  child: Text(
+                    _processing
+                        ? 'Pairing device with AuthGuard...'
+                        : 'Point camera at the AuthGuard V2 Pairing QR or TOTP QR',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Useful for Android Emulator or manual pairing: paste the AuthGuard V2 pairing JSON payload or otpauth:// URI below.',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: _deviceNameController,
+                  decoration: const InputDecoration(
+                    labelText: 'Device Name',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: _payloadController,
+                  maxLines: 6,
+                  decoration: const InputDecoration(
+                    labelText: 'Pairing JSON or otpauth:// URI',
+                    hintText: '{"api_base_url": "...", "enroll_token": "...", "secret": "..."}',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                if (_error != null) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    _error!,
+                    style: TextStyle(color: theme.colorScheme.error),
+                  ),
+                ],
+                const SizedBox(height: 18),
+                FilledButton.icon(
+                  onPressed: _processing
+                      ? null
+                      : () => _handleRawInput(_payloadController.text),
+                  icon: _processing
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.link_rounded),
+                  label: Text(_processing ? 'Pairing...' : 'Complete Pairing'),
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

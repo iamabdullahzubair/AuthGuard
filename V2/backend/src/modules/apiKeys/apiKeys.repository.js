@@ -1,7 +1,15 @@
 import crypto from 'node:crypto';
 import { pool } from '../../db/pool.js';
 
-export async function insertApiKey({ tenantId, name, prefix, hash, environment, scopes, expiresAt }) {
+export async function insertApiKey({
+  tenantId,
+  name,
+  prefix,
+  hash,
+  environment,
+  scopes,
+  expiresAt,
+}) {
   const result = await pool.query(
     `INSERT INTO api_keys (
        id, tenant_id, name, key_prefix, key_hash, environment, is_active, scopes, expires_at
@@ -26,9 +34,13 @@ export async function listApiKeys(tenantId, { search, status, environment }) {
     where.push(`(name ILIKE ${pattern} OR key_prefix ILIKE ${pattern})`);
   }
   if (environment !== 'all') where.push(`environment = ${add(environment)}`);
-  if (status === 'active') where.push('is_active = true AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > NOW())');
+  if (status === 'active')
+    where.push(
+      'is_active = true AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > NOW())'
+    );
   if (status === 'revoked') where.push('(is_active = false OR revoked_at IS NOT NULL)');
-  if (status === 'expired') where.push('is_active = true AND revoked_at IS NULL AND expires_at <= NOW()');
+  if (status === 'expired')
+    where.push('is_active = true AND revoked_at IS NULL AND expires_at <= NOW()');
 
   const result = await pool.query(
     `SELECT id, name, key_prefix, environment, is_active, scopes, expires_at,
@@ -68,8 +80,16 @@ export async function rotateApiKey({ tenantId, keyId, replacement, gracePeriodHo
        RETURNING id, name, key_prefix, environment, is_active, scopes, expires_at,
                  COALESCE(expires_at <= NOW(), false) AS is_expired,
                  last_used_at, created_at, revoked_at`,
-      [replacement.id, tenantId, oldKey.name, replacement.prefix, replacement.hash,
-        oldKey.environment, oldKey.scopes, replacement.expiresAt]
+      [
+        replacement.id,
+        tenantId,
+        oldKey.name,
+        replacement.prefix,
+        replacement.hash,
+        oldKey.environment,
+        oldKey.scopes,
+        replacement.expiresAt,
+      ]
     );
     const updated = await client.query(
       `UPDATE api_keys

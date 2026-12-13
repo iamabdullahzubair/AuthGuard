@@ -52,15 +52,28 @@ router.post(
       z.object({
         name: z.string().trim().min(2).max(80),
         environment: z.enum(['live', 'test']).default('live'),
-        scopes: z.array(z.string().refine((scope) => API_KEY_SCOPES.includes(scope))).min(1).max(API_KEY_SCOPES.length).default(DEFAULT_API_KEY_SCOPES),
-        expiresInDays: z.union([z.literal(30), z.literal(90), z.literal(180), z.literal(365)]).default(365),
+        scopes: z
+          .array(z.string().refine((scope) => API_KEY_SCOPES.includes(scope)))
+          .min(1)
+          .max(API_KEY_SCOPES.length)
+          .default(DEFAULT_API_KEY_SCOPES),
+        expiresInDays: z
+          .union([z.literal(30), z.literal(90), z.literal(180), z.literal(365)])
+          .default(365),
       }),
       req.body
     );
 
     return APIResponse.success(
       res,
-      await createApiKey({ tenantId: req.tenant.id, name, environment, scopes, expiresInDays, req }),
+      await createApiKey({
+        tenantId: req.tenant.id,
+        name,
+        environment,
+        scopes,
+        expiresInDays,
+        req,
+      }),
       {
         statusCode: 201,
         message: 'API key created. Copy it now; it will not be shown again.',
@@ -75,7 +88,9 @@ router.post(
     const { gracePeriodHours, expiresInDays } = parse(
       z.object({
         gracePeriodHours: z.number().int().min(0).max(168).default(24),
-        expiresInDays: z.union([z.literal(30), z.literal(90), z.literal(180), z.literal(365)]).default(365),
+        expiresInDays: z
+          .union([z.literal(30), z.literal(90), z.literal(180), z.literal(365)])
+          .default(365),
       }),
       req.body || {}
     );

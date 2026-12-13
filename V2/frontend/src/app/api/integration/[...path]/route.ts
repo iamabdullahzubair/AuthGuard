@@ -35,7 +35,13 @@ function allowedUpstreamPath(method: string, parts: string[]) {
   if (method === 'GET' && parts.length === 2 && parts[0] === 'users' && parts[1] === 'status') {
     return '/api/v2/integration/users/status';
   }
-  if (method === 'GET' && parts.length === 3 && parts[0] === 'users' && uuid.test(parts[1]) && parts[2] === 'devices') {
+  if (
+    method === 'GET' &&
+    parts.length === 3 &&
+    parts[0] === 'users' &&
+    uuid.test(parts[1]) &&
+    parts[2] === 'devices'
+  ) {
     return `/api/v2/integration/users/${encodeURIComponent(parts[1])}/devices`;
   }
   if (method === 'POST' && parts.length === 1 && parts[0] === 'users')
@@ -44,17 +50,31 @@ function allowedUpstreamPath(method: string, parts: string[]) {
     return `/api/v2/integration/users/${encodeURIComponent(parts[1])}`;
   }
   if (
-    method === 'PATCH' && parts.length === 3 && parts[0] === 'users' &&
-    uuid.test(parts[1]) && parts[2] === 'status'
-  ) return `/api/v2/integration/users/${encodeURIComponent(parts[1])}/status`;
+    method === 'PATCH' &&
+    parts.length === 3 &&
+    parts[0] === 'users' &&
+    uuid.test(parts[1]) &&
+    parts[2] === 'status'
+  )
+    return `/api/v2/integration/users/${encodeURIComponent(parts[1])}/status`;
   if (
-    method === 'POST' && parts.length === 4 && parts[0] === 'users' &&
-    uuid.test(parts[1]) && parts[2] === 'factor' && parts[3] === 'reset'
-  ) return `/api/v2/integration/users/${encodeURIComponent(parts[1])}/factor/reset`;
+    method === 'POST' &&
+    parts.length === 4 &&
+    parts[0] === 'users' &&
+    uuid.test(parts[1]) &&
+    parts[2] === 'factor' &&
+    parts[3] === 'reset'
+  )
+    return `/api/v2/integration/users/${encodeURIComponent(parts[1])}/factor/reset`;
   if (
-    method === 'DELETE' && parts.length === 4 && parts[0] === 'users' &&
-    uuid.test(parts[1]) && parts[2] === 'devices' && uuid.test(parts[3])
-  ) return `/api/v2/integration/users/${encodeURIComponent(parts[1])}/devices/${encodeURIComponent(parts[3])}`;
+    method === 'DELETE' &&
+    parts.length === 4 &&
+    parts[0] === 'users' &&
+    uuid.test(parts[1]) &&
+    parts[2] === 'devices' &&
+    uuid.test(parts[3])
+  )
+    return `/api/v2/integration/users/${encodeURIComponent(parts[1])}/devices/${encodeURIComponent(parts[3])}`;
   if (
     method === 'POST' &&
     parts.length === 3 &&

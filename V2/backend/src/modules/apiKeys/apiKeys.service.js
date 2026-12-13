@@ -11,7 +11,8 @@ export class ApiKeyError extends Error {
   }
 }
 
-const createSecret = (environment) => `agv2_${environment}_${crypto.randomBytes(32).toString('base64url')}`;
+const createSecret = (environment) =>
+  `agv2_${environment}_${crypto.randomBytes(32).toString('base64url')}`;
 
 function expirationFromDays(days) {
   return new Date(Date.now() + days * 24 * 60 * 60 * 1000);
@@ -54,10 +55,20 @@ export async function createApiKey({
   return { apiKey: { ...key, secret } };
 }
 
-export async function rotateApiKey({ tenantId, keyId, gracePeriodHours = 24, expiresInDays = 365, req }) {
+export async function rotateApiKey({
+  tenantId,
+  keyId,
+  gracePeriodHours = 24,
+  expiresInDays = 365,
+  req,
+}) {
   const oldSecretRecord = await repo.findApiKeyForRotation(tenantId, keyId);
   if (!oldSecretRecord) {
-    throw new ApiKeyError(404, 'Active API key not found or already expired.', 'API_KEY_NOT_ROTATABLE');
+    throw new ApiKeyError(
+      404,
+      'Active API key not found or already expired.',
+      'API_KEY_NOT_ROTATABLE'
+    );
   }
   const secret = createSecret(oldSecretRecord.environment);
   const result = await repo.rotateApiKey({
@@ -71,7 +82,12 @@ export async function rotateApiKey({ tenantId, keyId, gracePeriodHours = 24, exp
       expiresAt: expirationFromDays(expiresInDays),
     },
   });
-  if (!result) throw new ApiKeyError(404, 'Active API key not found or already expired.', 'API_KEY_NOT_ROTATABLE');
+  if (!result)
+    throw new ApiKeyError(
+      404,
+      'Active API key not found or already expired.',
+      'API_KEY_NOT_ROTATABLE'
+    );
 
   await auditRequest(req, {
     event: 'TENANT_API_KEY_ROTATED',

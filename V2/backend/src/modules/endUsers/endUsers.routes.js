@@ -4,10 +4,7 @@ import {
   requireSession,
   requireTenantOwner,
 } from '../auth/auth.middleware.js';
-import {
-  requireApiKeyScope,
-  requireTenantApiKey,
-} from '../apiKeys/apiKeyAuth.middleware.js';
+import { requireApiKeyScope, requireTenantApiKey } from '../apiKeys/apiKeyAuth.middleware.js';
 import { idempotencyMiddleware } from '../apiKeys/idempotency.middleware.js';
 import {
   limitEndUserTotpAttempts,
@@ -32,6 +29,11 @@ router.post(
   wrap(endUsersController.completePwa)
 );
 router.get('/enrollments/vapid-public-key', wrap(endUsersController.vapidKey));
+router.post(
+  '/push-login/pending',
+  limitPushLoginDetails,
+  wrap(endUsersController.getPendingPushChallenges)
+);
 router.post(
   '/push-login/respond',
   limitPushLoginResponses,
@@ -68,13 +70,41 @@ endUserIntegrationRouter.use((_req, res, next) => {
 endUserIntegrationRouter.use(requireTenantApiKey);
 endUserIntegrationRouter.use(idempotencyMiddleware);
 
-endUserIntegrationRouter.get('/users/status', requireApiKeyScope('users:read'), wrap(endUsersController.integrationUserStatus));
-endUserIntegrationRouter.get('/users/:userId/devices', requireApiKeyScope('users:read'), wrap(endUsersController.integrationDevices));
-endUserIntegrationRouter.post('/users', requireApiKeyScope('users:write'), wrap(endUsersController.integrationCreate));
-endUserIntegrationRouter.patch('/users/:userId/status', requireApiKeyScope('users:manage'), wrap(endUsersController.integrationStatus));
-endUserIntegrationRouter.delete('/users/:userId', requireApiKeyScope('users:manage'), wrap(endUsersController.integrationRemove));
-endUserIntegrationRouter.post('/users/:userId/factor/reset', requireApiKeyScope('users:manage'), wrap(endUsersController.integrationResetFactor));
-endUserIntegrationRouter.delete('/users/:userId/devices/:deviceId', requireApiKeyScope('users:manage'), wrap(endUsersController.integrationRevokeDevice));
+endUserIntegrationRouter.get(
+  '/users/status',
+  requireApiKeyScope('users:read'),
+  wrap(endUsersController.integrationUserStatus)
+);
+endUserIntegrationRouter.get(
+  '/users/:userId/devices',
+  requireApiKeyScope('users:read'),
+  wrap(endUsersController.integrationDevices)
+);
+endUserIntegrationRouter.post(
+  '/users',
+  requireApiKeyScope('users:write'),
+  wrap(endUsersController.integrationCreate)
+);
+endUserIntegrationRouter.patch(
+  '/users/:userId/status',
+  requireApiKeyScope('users:manage'),
+  wrap(endUsersController.integrationStatus)
+);
+endUserIntegrationRouter.delete(
+  '/users/:userId',
+  requireApiKeyScope('users:manage'),
+  wrap(endUsersController.integrationRemove)
+);
+endUserIntegrationRouter.post(
+  '/users/:userId/factor/reset',
+  requireApiKeyScope('users:manage'),
+  wrap(endUsersController.integrationResetFactor)
+);
+endUserIntegrationRouter.delete(
+  '/users/:userId/devices/:deviceId',
+  requireApiKeyScope('users:manage'),
+  wrap(endUsersController.integrationRevokeDevice)
+);
 endUserIntegrationRouter.post(
   '/users/:userId/push-login-challenges',
   requireApiKeyScope('push:request'),

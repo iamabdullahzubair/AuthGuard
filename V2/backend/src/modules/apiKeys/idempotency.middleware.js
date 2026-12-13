@@ -15,7 +15,8 @@ function stableValue(value) {
 
 function encryptResponse(text) {
   const key = Buffer.from(env.V2_ENCRYPTION_KEY || '', 'hex');
-  if (key.length !== 32) throw new Error('V2_ENCRYPTION_KEY must be configured for idempotent API responses');
+  if (key.length !== 32)
+    throw new Error('V2_ENCRYPTION_KEY must be configured for idempotent API responses');
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
   const ciphertext = Buffer.concat([cipher.update(text, 'utf8'), cipher.final()]);
@@ -29,7 +30,11 @@ function encryptResponse(text) {
 function decryptResponse(record) {
   const key = Buffer.from(env.V2_ENCRYPTION_KEY || '', 'hex');
   if (key.length !== 32) throw new Error('V2_ENCRYPTION_KEY is not configured');
-  const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(record.response_iv, 'base64'));
+  const decipher = crypto.createDecipheriv(
+    'aes-256-gcm',
+    key,
+    Buffer.from(record.response_iv, 'base64')
+  );
   decipher.setAuthTag(Buffer.from(record.response_tag, 'base64'));
   return Buffer.concat([
     decipher.update(Buffer.from(record.response_ciphertext, 'base64')),
@@ -52,7 +57,8 @@ export async function idempotencyMiddleware(req, res, next) {
     return APIResponse.error(res, {
       statusCode: 400,
       code: 'INVALID_IDEMPOTENCY_KEY',
-      message: 'Idempotency-Key must be 8–128 letters, numbers, dots, underscores, colons or hyphens.',
+      message:
+        'Idempotency-Key must be 8–128 letters, numbers, dots, underscores, colons or hyphens.',
     });
   }
 

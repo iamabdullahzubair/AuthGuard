@@ -49,7 +49,8 @@ const operations: Operation[] = [
     title: 'Enable or disable user',
     method: 'PATCH',
     path: '/users/:userId/status',
-    summary: 'Disable sign-in and revoke devices, pending enrollments, and challenges; or re-enable the user.',
+    summary:
+      'Disable sign-in and revoke devices, pending enrollments, and challenges; or re-enable the user.',
     auth: 'key',
     fields: ['userId'],
     body: '{\n  "status": "disabled"\n}',
@@ -240,7 +241,9 @@ export function DeveloperPortalClient() {
     if (selected.fields?.includes('deviceId') && !deviceId.trim())
       return setError('Enter the paired device ID.');
     if (selected.destructive && !confirmDestructive)
-      return setError('Confirm that you understand this operation changes or deletes real user data.');
+      return setError(
+        'Confirm that you understand this operation changes or deletes real user data.'
+      );
     let jsonBody: unknown;
     if (selected.method === 'POST' || selected.method === 'PATCH') {
       try {
@@ -349,8 +352,23 @@ export function DeveloperPortalClient() {
       </section>
 
       <section className="card grid gap-4 p-5 lg:grid-cols-2">
-        <div><h2 className="text-[12px] font-semibold text-[#304037]">Scoped, expiring credentials</h2><p className="mt-1 text-[10px] leading-5 text-[#87938b]">Create one key per integration and grant only what it needs: <code>users:read</code>, <code>users:write</code>, <code>users:manage</code>, <code>mfa:verify</code>, and <code>push:request</code>. Keys expire on the date chosen during creation.</p></div>
-        <div><h2 className="text-[12px] font-semibold text-[#304037]">Safe retries</h2><p className="mt-1 text-[10px] leading-5 text-[#87938b]">For POST/PATCH/DELETE integration requests, send an <code>Idempotency-Key</code>. A matching request replays the same response for 24 hours; reusing the key with a different body returns <code>409 IDEMPOTENCY_KEY_REUSED</code>. Setup responses are encrypted while cached.</p></div>
+        <div>
+          <h2 className="text-[12px] font-semibold text-[#304037]">Scoped, expiring credentials</h2>
+          <p className="mt-1 text-[10px] leading-5 text-[#87938b]">
+            Create one key per integration and grant only what it needs: <code>users:read</code>,{' '}
+            <code>users:write</code>, <code>users:manage</code>, <code>mfa:verify</code>, and{' '}
+            <code>push:request</code>. Keys expire on the date chosen during creation.
+          </p>
+        </div>
+        <div>
+          <h2 className="text-[12px] font-semibold text-[#304037]">Safe retries</h2>
+          <p className="mt-1 text-[10px] leading-5 text-[#87938b]">
+            For POST/PATCH/DELETE integration requests, send an <code>Idempotency-Key</code>. A
+            matching request replays the same response for 24 hours; reusing the key with a
+            different body returns <code>409 IDEMPOTENCY_KEY_REUSED</code>. Setup responses are
+            encrypted while cached.
+          </p>
+        </div>
       </section>
 
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(390px,0.92fr)]">
@@ -493,7 +511,9 @@ export function DeveloperPortalClient() {
             )}
             {selected.fields?.includes('deviceId') && (
               <div>
-                <label htmlFor="test-device-id" className="label">Device ID</label>
+                <label htmlFor="test-device-id" className="label">
+                  Device ID
+                </label>
                 <input
                   id="test-device-id"
                   className="field mt-1.5 h-9 w-full font-mono text-[10px]"
@@ -544,7 +564,8 @@ export function DeveloperPortalClient() {
             {selected.auth === 'key' && selected.method !== 'GET' && (
               <div>
                 <label htmlFor="developer-idempotency-key" className="label">
-                  Idempotency-Key <span className="font-normal text-[#98a39c]">(optional; reuse on retry)</span>
+                  Idempotency-Key{' '}
+                  <span className="font-normal text-[#98a39c]">(optional; reuse on retry)</span>
                 </label>
                 <div className="mt-1.5 flex gap-2">
                   <input
@@ -554,19 +575,37 @@ export function DeveloperPortalClient() {
                     className="field h-9 min-w-0 flex-1 font-mono text-[10px]"
                     placeholder="e.g. customer-123-enroll-v1"
                   />
-                  <button type="button" onClick={() => setIdempotencyKey(globalThis.crypto.randomUUID())} className="btn-secondary h-9 shrink-0 px-3 text-[9px]">Generate</button>
+                  <button
+                    type="button"
+                    onClick={() => setIdempotencyKey(globalThis.crypto.randomUUID())}
+                    className="btn-secondary h-9 shrink-0 px-3 text-[9px]"
+                  >
+                    Generate
+                  </button>
                 </div>
-                <p className="mt-1 text-[9px] text-[#929d96]">Reuse for the same request retry. Change the key if the request body changes.</p>
+                <p className="mt-1 text-[9px] text-[#929d96]">
+                  Reuse for the same request retry. Change the key if the request body changes.
+                </p>
               </div>
             )}
             {selected.destructive && (
               <label className="flex items-start gap-2 rounded-xl border border-[#f0d2cb] bg-[#fff6f3] p-3 text-[9px] leading-4 text-[#9b4b3c]">
-                <input type="checkbox" checked={confirmDestructive} onChange={(event) => setConfirmDestructive(event.target.checked)} className="mt-0.5" />
-                I understand this real request changes or permanently deletes user authentication data.
+                <input
+                  type="checkbox"
+                  checked={confirmDestructive}
+                  onChange={(event) => setConfirmDestructive(event.target.checked)}
+                  className="mt-0.5"
+                />
+                I understand this real request changes or permanently deletes user authentication
+                data.
               </label>
             )}
             <div className="flex flex-wrap items-center gap-2">
-              <button onClick={send} disabled={busy || Boolean(selected.destructive && !confirmDestructive)} className="btn-primary h-9 px-4 text-[10px]">
+              <button
+                onClick={send}
+                disabled={busy || Boolean(selected.destructive && !confirmDestructive)}
+                className="btn-primary h-9 px-4 text-[10px]"
+              >
                 <Play size={13} /> {busy ? 'Sending…' : 'Send request'}
               </button>
               {result && (

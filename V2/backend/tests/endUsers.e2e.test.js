@@ -265,9 +265,12 @@ test('end-user onboarding, TOTP, PWA push login, API key revocation and tenant s
         crypto.createHash('sha256').update(expiredSecret).digest('hex'),
       ]
     );
-    const expiredAuth = await fetch(`${base}/integration/users/status?email=expired@example.invalid`, {
-      headers: { 'X-API-Key': expiredSecret },
-    });
+    const expiredAuth = await fetch(
+      `${base}/integration/users/status?email=expired@example.invalid`,
+      {
+        headers: { 'X-API-Key': expiredSecret },
+      }
+    );
     assert.equal(expiredAuth.status, 401);
     const expiredList = await fetch(`${base}/api-keys?status=expired`, { headers: ownerHeaders });
     assert.ok((await expiredList.json()).data.keys.some((key) => key.id === expiredKeyId));
@@ -348,7 +351,10 @@ test('end-user onboarding, TOTP, PWA push login, API key revocation and tenant s
       body: JSON.stringify({ email: `denied-${suffix}@example.invalid` }),
     });
     assert.equal(scopeDenied.status, 403);
-    await fetch(`${base}/api-keys/${restrictedKey.id}`, { method: 'DELETE', headers: ownerHeaders });
+    await fetch(`${base}/api-keys/${restrictedKey.id}`, {
+      method: 'DELETE',
+      headers: ownerHeaders,
+    });
 
     const crossTenant = await fetch(`${base}/integration/users/${userId}/totp/verify`, {
       method: 'POST',
@@ -700,13 +706,19 @@ test('end-user onboarding, TOTP, PWA push login, API key revocation and tenant s
     });
     assert.equal(rotate.status, 201);
     const rotatedKey = (await rotate.json()).data.apiKey;
-    const rotatedCheck = await fetch(`${base}/integration/users/status?email=${encodeURIComponent(`api-user-${suffix}@example.invalid`)}`, {
-      headers: { 'X-API-Key': rotatedKey.secret },
-    });
+    const rotatedCheck = await fetch(
+      `${base}/integration/users/status?email=${encodeURIComponent(`api-user-${suffix}@example.invalid`)}`,
+      {
+        headers: { 'X-API-Key': rotatedKey.secret },
+      }
+    );
     assert.equal(rotatedCheck.status, 200);
-    const oldKeyGraceCheck = await fetch(`${base}/integration/users/status?email=${encodeURIComponent(`api-user-${suffix}@example.invalid`)}`, {
-      headers: keyHeaders,
-    });
+    const oldKeyGraceCheck = await fetch(
+      `${base}/integration/users/status?email=${encodeURIComponent(`api-user-${suffix}@example.invalid`)}`,
+      {
+        headers: keyHeaders,
+      }
+    );
     assert.equal(oldKeyGraceCheck.status, 200);
 
     const revoke = await fetch(`${base}/api-keys/${keyId}`, {

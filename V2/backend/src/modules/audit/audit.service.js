@@ -54,7 +54,8 @@ export function auditRequest(
       tenantId: tenantId ?? req.tenant?.id ?? null,
       actorId: req.member?.id || null,
       actorEmail: actorEmail ?? req.member?.email,
-      actorRole: actorRole ?? (req.apiKey ? 'api_key' : isSuperAdmin ? 'super_admin' : req.member?.role),
+      actorRole:
+        actorRole ?? (req.apiKey ? 'api_key' : isSuperAdmin ? 'super_admin' : req.member?.role),
       actorIsSuperAdmin: isSuperAdmin,
       event,
       targetMemberId,

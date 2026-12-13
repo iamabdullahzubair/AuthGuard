@@ -30,19 +30,30 @@ const enrollmentSchema = z.object({
   mode: z.enum(['authguard_pwa', 'authenticator']).default('authenticator'),
 });
 
+const webPushSubscriptionSchema = z
+  .object({
+    endpoint: z.string().url().max(2048),
+    keys: z
+      .object({
+        p256dh: z.string().min(16).max(256),
+        auth: z.string().min(8).max(128),
+      })
+      .strict(),
+  })
+  .strict();
+
+const mobilePushSubscriptionSchema = z
+  .object({
+    type: z.enum(['mobile_poll', 'fcm']),
+    platform: z.enum(['android', 'ios']).optional(),
+    token: z.string().min(10).max(4096).optional(),
+  })
+  .strict()
+  .refine((val) => val.type !== 'fcm' || Boolean(val.token), 'FCM token is required for fcm push');
+
 const completeSchema = z.object({
   enroll_token: z.string().min(32).max(100),
-  push_subscription: z
-    .object({
-      endpoint: z.string().url().max(2048),
-      keys: z
-        .object({
-          p256dh: z.string().min(16).max(256),
-          auth: z.string().min(8).max(128),
-        })
-        .strict(),
-    })
-    .strict(),
+  push_subscription: z.union([webPushSubscriptionSchema, mobilePushSubscriptionSchema]),
   public_key: z
     .object({
       kty: z.literal('EC'),
@@ -55,6 +66,16 @@ const completeSchema = z.object({
     .passthrough(),
   device_name: z.string().trim().min(1).max(120),
   totp_code: z.string().regex(/^\d{6}$/),
+});
+
+const pendingPushSchema = z.object({
+  device_id: z.string().min(1).max(64),
+  ts: z.number().int(),
+  signature: z
+    .string()
+    .min(80)
+    .max(100)
+    .regex(/^[A-Za-z0-9_-]+$/),
 });
 const pushDecisionSchema = z.object({
   challenge_id: z.string().uuid(),
@@ -358,6 +379,18 @@ export const endUsersController = {
         chosenNumber: input.chosen_number,
         signature: input.signature,
         req,
+      })
+    );
+  },
+
+  async getPendingPushChallenges(req, res) {
+    const input = parse(pendingPushSchema, req.body);
+    return APIResponse.success(
+      res,
+      await service.getPendingPushChallenges({
+        deviceId: input.device_id,
+        ts: input.ts,
+        signature: input.signature,
       })
     );
   },
