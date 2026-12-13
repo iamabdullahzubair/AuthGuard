@@ -5,21 +5,37 @@ export async function insertApiKey({ tenantId, name, prefix, hash, environment }
   const result = await pool.query(
     `INSERT INTO api_keys (id, tenant_id, name, key_prefix, key_hash, environment, is_active)
      VALUES ($1, $2, $3, $4, $5, $6, true)
-     RETURNING id, name, key_prefix, environment, is_active, last_used_at, created_at`,
+     RETURNING id, name, key_prefix, environment, is_active, last_used_at, created_at, revoked_at`,
     [crypto.randomUUID(), tenantId, name, prefix, hash, environment]
   );
   return result.rows[0];
 }
 
-export async function listApiKeys(tenantId) {
+export async function listApiKeys(tenantId, { search, status, environment }) {
+  const values = [tenantId];
+  const where = ['tenant_id = $1'];
+  const add = (value) => {
+    values.push(value);
+    return `$${values.length}`;
+  };
+  if (search) {
+    const pattern = add(`%${search}%`);
+    where.push(`(name ILIKE ${pattern} OR key_prefix ILIKE ${pattern})`);
+  }
+  if (environment !== 'all') where.push(`environment = ${add(environment)}`);
+  if (status === 'active') where.push('is_active = true AND revoked_at IS NULL');
+  if (status === 'revoked') where.push('(is_active = false OR revoked_at IS NOT NULL)');
+
   const result = await pool.query(
-    `SELECT id, name, key_prefix, environment, is_active, last_used_at, created_at
-     FROM api_keys
-     WHERE tenant_id = $1 AND revoked_at IS NULL
-     ORDER BY created_at DESC`,
-    [tenantId]
+    `SELECT id, name, key_prefix, environment, is_active, last_used_at, created_at, revoked_at,
+            COUNT(*) OVER()::int AS total_count
+       FROM api_keys
+      WHERE ${where.join(' AND ')}
+      ORDER BY created_at DESC`,
+    values
   );
-  return result.rows;
+  const total = result.rows[0]?.total_count || 0;
+  return { keys: result.rows.map(({ total_count, ...key }) => key), total };
 }
 
 export async function revokeApiKey(tenantId, keyId) {
@@ -27,7 +43,17 @@ export async function revokeApiKey(tenantId, keyId) {
     `UPDATE api_keys
      SET is_active = false, revoked_at = NOW()
      WHERE tenant_id = $1 AND id = $2 AND revoked_at IS NULL
-     RETURNING id, name, key_prefix`,
+     RETURNING id, name, key_prefix, environment, is_active, revoked_at, last_used_at, created_at`,
+    [tenantId, keyId]
+  );
+  return result.rows[0] || null;
+}
+
+export async function deleteRevokedApiKey(tenantId, keyId) {
+  const result = await pool.query(
+    `DELETE FROM api_keys
+      WHERE tenant_id = $1 AND id = $2 AND (is_active = false OR revoked_at IS NOT NULL)
+      RETURNING id, name, key_prefix, environment`,
     [tenantId, keyId]
   );
   return result.rows[0] || null;

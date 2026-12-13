@@ -5,7 +5,17 @@ import { apiRequest } from '@/lib/api';
 import { ClientDateTime } from '@/components/ClientDateTime';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { SelectField } from '@/components/ui/SelectField';
-import { CircleAlert, Code2, Copy, KeyRound, Plus, ShieldAlert, Trash2, X } from 'lucide-react';
+import {
+  CircleAlert,
+  Code2,
+  Copy,
+  KeyRound,
+  Plus,
+  Search,
+  ShieldAlert,
+  Trash2,
+  X,
+} from 'lucide-react';
 
 type ApiKey = {
   id: string;
@@ -15,6 +25,7 @@ type ApiKey = {
   is_active: boolean;
   last_used_at: string | null;
   created_at: string;
+  revoked_at: string | null;
 };
 
 export function ApiKeysClient({
@@ -34,6 +45,20 @@ export function ApiKeysClient({
     text: string;
   }>(initialError ? { kind: 'error', text: initialError } : null);
   const [remove, setRemove] = useState<ApiKey | null>(null);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'revoked'>('all');
+  const [environmentFilter, setEnvironmentFilter] = useState<'all' | 'live' | 'test'>('all');
+  const filteredKeys = keys.filter((key) => {
+    const matchesSearch = `${key.name} ${key.key_prefix}`
+      .toLowerCase()
+      .includes(search.toLowerCase());
+    const matchesStatus =
+      statusFilter === 'all' ||
+      (statusFilter === 'active' && key.is_active && !key.revoked_at) ||
+      (statusFilter === 'revoked' && (!key.is_active || Boolean(key.revoked_at)));
+    const matchesEnvironment = environmentFilter === 'all' || key.environment === environmentFilter;
+    return matchesSearch && matchesStatus && matchesEnvironment;
+  });
 
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -72,11 +97,26 @@ export function ApiKeysClient({
     setNotice(null);
 
     try {
-      await apiRequest(`api-keys/${encodeURIComponent(remove.id)}`, {
-        method: 'DELETE',
-      });
-      setKeys((v) => v.filter((k) => k.id !== remove.id));
-      setNotice({ kind: 'success', text: `${remove.name} has been revoked.` });
+      if (remove.is_active && !remove.revoked_at) {
+        const result = await apiRequest<{ key: ApiKey }>(
+          `api-keys/${encodeURIComponent(remove.id)}`,
+          { method: 'DELETE' }
+        );
+        setKeys((v) => v.map((key) => (key.id === remove.id ? result.key : key)));
+        setNotice({
+          kind: 'success',
+          text: `${remove.name} has been revoked and added to history.`,
+        });
+      } else {
+        await apiRequest(`api-keys/${encodeURIComponent(remove.id)}/permanent`, {
+          method: 'DELETE',
+        });
+        setKeys((v) => v.filter((key) => key.id !== remove.id));
+        setNotice({
+          kind: 'success',
+          text: `${remove.name} was permanently removed from key history.`,
+        });
+      }
       setRemove(null);
     } catch (e) {
       setNotice({
@@ -100,9 +140,14 @@ export function ApiKeysClient({
             Issue and revoke tenant scoped credentials for end-user onboarding.
           </p>
         </div>
-        <button onClick={() => setCreating(true)} className="btn-primary h-10 px-4 text-[11px]">
-          <Plus size={15} /> Create API key
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <a href="/dashboard/api-reference" className="btn-secondary h-10 px-4 text-[11px]">
+            <Code2 size={14} /> API reference
+          </a>
+          <button onClick={() => setCreating(true)} className="btn-primary h-10 px-4 text-[11px]">
+            <Plus size={15} /> Create API key
+          </button>
+        </div>
       </header>
 
       {notice && (
@@ -141,15 +186,57 @@ export function ApiKeysClient({
 
       <section className="card overflow-hidden">
         <div className="border-b border-[#edf1ee] px-5 py-4">
-          <h2 className="text-[12px] font-semibold text-[#304037]">
-            Tenant API credentials{' '}
-            <span className="ml-1 rounded-full bg-[#f0f4f1] px-2 py-0.5 text-[9px] text-[#77867c]">
-              {keys.length}
-            </span>
-          </h2>
-          <p className="mt-1 text-[10px] text-[#98a39c]">
-            Credentials are hashed at rest and cannot be recovered after creation.
-          </p>
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 className="text-[12px] font-semibold text-[#304037]">
+                Tenant API credentials{' '}
+                <span className="ml-1 rounded-full bg-[#f0f4f1] px-2 py-0.5 text-[9px] text-[#77867c]">
+                  {filteredKeys.length} / {keys.length}
+                </span>
+              </h2>
+              <p className="mt-1 text-[10px] text-[#98a39c]">
+                Active credentials and revoked-key history. Secrets are hashed and cannot be
+                recovered.
+              </p>
+            </div>
+          </div>
+          <div className="mt-4 grid gap-2 sm:grid-cols-[minmax(220px,1fr)_150px_150px]">
+            <label className="relative block">
+              <Search
+                size={14}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-[#93a098]"
+              />
+              <input
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Search name or key prefix"
+                aria-label="Search API keys"
+                className="field h-9 w-full pl-9 text-[11px]"
+              />
+            </label>
+            <SelectField
+              value={statusFilter}
+              onChange={(value) => setStatusFilter(value as typeof statusFilter)}
+              aria-label="Filter by key status"
+              className="h-9 text-[11px]"
+              options={[
+                { value: 'all', label: 'All statuses' },
+                { value: 'active', label: 'Active' },
+                { value: 'revoked', label: 'Revoked history' },
+              ]}
+            />
+            <SelectField
+              value={environmentFilter}
+              onChange={(value) => setEnvironmentFilter(value as typeof environmentFilter)}
+              aria-label="Filter by environment"
+              className="h-9 text-[11px]"
+              options={[
+                { value: 'all', label: 'All environments' },
+                { value: 'live', label: 'Live' },
+                { value: 'test', label: 'Test' },
+              ]}
+            />
+          </div>
         </div>
 
         {keys.length === 0 ? (
@@ -160,6 +247,14 @@ export function ApiKeysClient({
               Create a key to onboard end users from your application server.
             </p>
           </div>
+        ) : filteredKeys.length === 0 ? (
+          <div className="px-5 py-12 text-center">
+            <Search size={20} className="mx-auto text-[#91a097]" />
+            <p className="mt-3 text-[12px] font-semibold text-[#34453c]">No matching API keys</p>
+            <p className="mt-1 text-[10px] text-[#8b9890]">
+              Change or clear the filters to see other keys.
+            </p>
+          </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[700px] text-left">
@@ -167,13 +262,14 @@ export function ApiKeysClient({
                 <tr className="bg-[#fafcfa] text-[9px] font-bold uppercase tracking-[.12em] text-[#99a49d]">
                   <th className="px-5 py-3">Key</th>
                   <th className="px-4 py-3">Environment</th>
+                  <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3">Last used</th>
                   <th className="px-4 py-3">Created</th>
                   <th className="px-4 py-3 text-right">Manage</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#eff2f0]">
-                {keys.map((k) => (
+                {filteredKeys.map((k) => (
                   <tr key={k.id}>
                     <td className="px-5 py-3.5">
                       <div className="text-[11px] font-semibold text-[#34443b]">{k.name}</div>
@@ -185,6 +281,18 @@ export function ApiKeysClient({
                       <span className="status-pill bg-[#e9f6ed] text-[#347555]">
                         {k.environment}
                       </span>
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <span
+                        className={`status-pill ${k.is_active && !k.revoked_at ? 'bg-[#e9f6ed] text-[#347555]' : 'bg-[#fff1e9] text-[#a45b39]'}`}
+                      >
+                        {k.is_active && !k.revoked_at ? 'Active' : 'Revoked'}
+                      </span>
+                      {k.revoked_at && (
+                        <div className="mt-1 text-[9px] text-[#9a8a7d]">
+                          Revoked <ClientDateTime value={k.revoked_at} />
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-3.5 text-[10px] text-[#8e9a92]">
                       {k.last_used_at ? (
@@ -202,7 +310,14 @@ export function ApiKeysClient({
                           setNotice(null);
                           setRemove(k);
                         }}
-                        aria-label={`Revoke ${k.name}`}
+                        aria-label={
+                          k.is_active && !k.revoked_at
+                            ? `Revoke ${k.name}`
+                            : `Permanently delete ${k.name} history`
+                        }
+                        title={
+                          k.is_active && !k.revoked_at ? 'Revoke key' : 'Permanently delete history'
+                        }
                         className="rounded-lg p-2 text-[#9b817b] hover:bg-[#fff2ef] hover:text-[#bd5543]"
                       >
                         <Trash2 size={14} />
@@ -356,9 +471,19 @@ export function ApiKeysClient({
 
       <ConfirmDialog
         open={Boolean(remove)}
-        title="Revoke this API key?"
-        description={remove ? `Requests using ${remove.name} will stop working immediately.` : ''}
-        confirmLabel="Revoke key"
+        title={
+          remove?.is_active && !remove.revoked_at
+            ? 'Revoke this API key?'
+            : 'Delete key history permanently?'
+        }
+        description={
+          remove?.is_active && !remove.revoked_at
+            ? `Requests using ${remove.name} will stop working immediately. The revoked key will remain in history.`
+            : remove
+              ? `This permanently removes ${remove.name} from the key history. The key must already be revoked. The audit record of this deletion is retained.`
+              : ''
+        }
+        confirmLabel={remove?.is_active && !remove.revoked_at ? 'Revoke key' : 'Delete history'}
         loading={busy}
         error={notice?.kind === 'error' ? notice.text : null}
         onCancel={() => setRemove(null)}

@@ -35,8 +35,8 @@ export async function createApiKey({ tenantId, name, environment = 'live', req }
   return { apiKey: { ...key, secret } };
 }
 
-export async function listApiKeys(tenantId) {
-  return { keys: await repo.listApiKeys(tenantId) };
+export async function listApiKeys(tenantId, filters) {
+  return repo.listApiKeys(tenantId, filters);
 }
 
 export async function revokeApiKey({ tenantId, keyId, req }) {
@@ -52,6 +52,30 @@ export async function revokeApiKey({ tenantId, keyId, req }) {
       apiKeyId: key.id,
       name: key.name,
       prefix: key.key_prefix,
+    },
+  });
+
+  return { key };
+}
+
+export async function deleteRevokedApiKey({ tenantId, keyId, req }) {
+  const key = await repo.deleteRevokedApiKey(tenantId, keyId);
+  if (!key) {
+    throw new ApiKeyError(
+      404,
+      'Revoked API key history not found. Only revoked keys can be permanently deleted.',
+      'REVOKED_API_KEY_NOT_FOUND'
+    );
+  }
+
+  await auditRequest(req, {
+    event: 'TENANT_API_KEY_HISTORY_DELETED',
+    tenantId,
+    metadata: {
+      apiKeyId: key.id,
+      name: key.name,
+      prefix: key.key_prefix,
+      environment: key.environment,
     },
   });
 

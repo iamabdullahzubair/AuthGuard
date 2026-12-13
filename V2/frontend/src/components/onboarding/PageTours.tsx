@@ -83,14 +83,30 @@ const tenantTours: Record<string, Tour> = {
         target: 'main h1',
       },
       {
-        title: 'Create a scoped key',
-        body: 'Use a test key while integrating, then create a live key for production. Give each key a clear name so it can be rotated independently.',
+        title: 'Create an environment-labeled key',
+        body: 'Give each key a clear name so it can be rotated independently. Test keys are currently labels only and still access this tenant’s real data.',
         target: 'main button',
       },
       {
         title: 'Copy once and rotate safely',
         body: 'The secret is displayed only at creation. Store it in a secret manager and revoke keys that are lost or no longer used.',
         target: 'main table',
+      },
+    ],
+  },
+  '/dashboard/api-reference': {
+    key: 'tenant.api_reference',
+    title: 'API integration guide',
+    steps: [
+      {
+        title: 'Find the integration endpoints',
+        body: 'Browse the supported tenant API and PWA device endpoints, including authentication and request requirements.',
+        target: 'main h1',
+      },
+      {
+        title: 'Run a live request',
+        body: 'Use your tenant API key to call the real V2 API and inspect its status and response payload. Requests may create real tenant data.',
+        target: 'main section',
       },
     ],
   },

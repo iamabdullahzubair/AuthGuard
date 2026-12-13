@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { useState } from 'react';
 import {
   Activity,
+  BookOpen,
   KeyRound,
   LayoutDashboard,
   Menu,
@@ -23,6 +24,7 @@ const items = [
   { href: '/dashboard/team', label: 'Team members', icon: UsersRound },
   { href: '/dashboard/end-users', label: 'End users', icon: UserRoundSearch },
   { href: '/dashboard/api-keys', label: 'API keys', icon: Code2 },
+  { href: '/dashboard/api-reference', label: 'API reference', icon: BookOpen },
   { href: '/dashboard/webhooks', label: 'Webhooks', icon: Webhook },
   { href: '/dashboard/branding', label: 'Workspace branding', icon: Paintbrush },
   {
@@ -45,6 +47,7 @@ export function Navigation({ workspace, owner }: { workspace: string; owner: boo
             '/dashboard/activity',
             '/dashboard/end-users',
             '/dashboard/api-keys',
+            '/dashboard/api-reference',
             '/dashboard/webhooks',
             '/dashboard/branding',
           ].includes(item.href)

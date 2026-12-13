@@ -15,6 +15,7 @@ type Key = {
   is_active: boolean;
   last_used_at: string | null;
   created_at: string;
+  revoked_at: string | null;
 };
 
 export default async function ApiKeysPage() {
