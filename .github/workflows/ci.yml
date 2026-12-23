@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - 'v2/main'
+      - 'release/v2'
       - 'v2/**'
       - 'feat/**'
       - 'fix/**'
@@ -11,6 +12,7 @@ on:
   pull_request:
     branches:
       - 'v2/main'
+      - 'release/v2'
   workflow_dispatch:
 
 jobs:
