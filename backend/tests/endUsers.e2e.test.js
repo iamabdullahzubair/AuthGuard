@@ -51,15 +51,6 @@ test('end-user onboarding, TOTP, PWA push login, API key revocation and tenant s
   const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
   const pwaSigningKeys = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
   const pwaPublicKey = pwaSigningKeys.publicKey.export({ format: 'jwk' });
-  const pwaPushKeys = crypto.createECDH('prime256v1');
-  pwaPushKeys.generateKeys();
-  const pushSubscription = {
-    endpoint: `https://fcm.googleapis.com/${suffix}`,
-    keys: {
-      p256dh: pwaPushKeys.getPublicKey().toString('base64url'),
-      auth: crypto.randomBytes(16).toString('base64url'),
-    },
-  };
   let keyId;
   let apiSecret;
   const otherSecret = `agv2_test_${crypto.randomBytes(32).toString('base64url')}`;
@@ -656,9 +647,9 @@ test('end-user onboarding, TOTP, PWA push login, API key revocation and tenant s
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         enroll_token: payload.enroll_token,
-        push_subscription: pushSubscription,
+        push_subscription: { type: 'mobile_poll', platform: 'android' },
         public_key: pwaPublicKey,
-        device_name: 'E2E PWA',
+        device_name: 'E2E Mobile',
         totp_code: code(payload.secret),
       }),
     });

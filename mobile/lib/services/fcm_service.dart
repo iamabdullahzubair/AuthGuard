@@ -71,6 +71,7 @@ class FcmService {
     }
     if (!_initialized) return null;
     try {
+      // ignore: deprecated_member_use
       return await FirebaseMessaging.instance.getToken();
     } catch (_) {
       return null;
