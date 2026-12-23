@@ -1,68 +1,30 @@
-name: Continuous Integration (CI)
+name: AuthGuard V2 CI
 
-# 1. Triggers: Run automatically on Pull Requests and Pushes
 on:
   push:
     branches:
-      - main
+      - 'v2/main'
+      - 'v2/**'
       - 'feat/**'
-      - 'feature/**'
       - 'fix/**'
-      - 'bugfix/**'
-      - 'hotfix/**'
-      - 'chore/**'
       - 'refactor/**'
   pull_request:
     branches:
-      - main
-      - prod
-  # Allows manual trigger from GitHub Actions UI tab
+      - 'v2/main'
   workflow_dispatch:
 
 jobs:
-  # =========================================================================
-  # JOB 1: Frontend Typecheck & Build Validation
-  # =========================================================================
-  frontend-ci:
-    name: 🎨 Frontend (Lint & Build Check)
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: 📥 Checkout repository code
-        uses: actions/checkout@v4
-
-      - name: ⚙️ Setup Node.js 20 with npm caching
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: 'npm'
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: 📦 Install Frontend dependencies (clean install)
-        run: |
-          cd frontend
-          npm ci
-
-      - name: 🏗️ Verify Frontend Build & TypeScript
-        run: |
-          cd frontend
-          npm run build
-
-  # =========================================================================
-  # JOB 2: Backend Automated Tests (with isolated Postgres & Redis)
-  # =========================================================================
   backend-ci:
-    name: 🛡️ Backend (Unit & Cryptographic Tests)
+    name: Backend (Migrations & E2E Tests)
     runs-on: ubuntu-latest
 
-    # Service containers run in background on GitHub's runner VM
     services:
       postgres:
         image: postgres:16-alpine
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: authenticator_db
+          POSTGRES_DB: authguard_v2_test
         ports:
           - 5432:5432
         options: >-
@@ -82,32 +44,88 @@ jobs:
           --health-retries 5
 
     steps:
-      - name: 📥 Checkout repository code
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: ⚙️ Setup Node.js 20 with npm caching
+      - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: 'npm'
           cache-dependency-path: backend/package-lock.json
 
-      - name: 📦 Install Backend dependencies (clean install)
-        run: |
-          cd backend
-          npm ci
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
 
-      - name: 🧪 Run Automated Tests (Crypto, TOTP & Security)
+      - name: Run migrations and tests
+        working-directory: backend
         env:
           NODE_ENV: test
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/authenticator_db
-          REDIS_URL: redis://localhost:6379
-          AES_SECRET_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
-          SESSION_SECRET: test-ci-session-secret-string-32-chars
-          VAPID_PUBLIC_KEY: BNo2PXuFiety_I5a7fQQxpPO8ixhApzyh-DyR5Ut1qGS34wRF4iExHgZHvKy5qRrjMmKd9PH9Algh_5TN6y4Q_0
-          VAPID_PRIVATE_KEY: t5LxJrtasXAkHhDKlVwO1TrbVpeZ1OrXEHVSfjK2wMM
-          AUTH_RATE_LIMIT_MAX: '1000'
-          RATE_LIMIT_MAX: '1000'
+          V2_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/authguard_v2_test
+          V2_REDIS_URL: redis://localhost:6379
+          V2_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+          V2_PUBLIC_API_BASE_URL: http://localhost:3100
         run: |
-          cd backend
+          npm run db:migrate
           npm test
+
+  frontend-ci:
+    name: Frontend (Lint, Typecheck & Build)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Lint, typecheck, and build
+        working-directory: frontend
+        run: |
+          npm run lint
+          npx tsc --noEmit
+          npm run build
+
+  mobile-ci:
+    name: Mobile (Flutter Analyze, Test & Debug APK)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Install dependencies
+        working-directory: mobile
+        run: flutter pub get
+
+      - name: Analyze & Test
+        working-directory: mobile
+        run: |
+          flutter analyze
+          flutter test
+
+      - name: Build Debug APK
+        working-directory: mobile
+        run: flutter build apk --debug
