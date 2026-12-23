@@ -131,4 +131,12 @@ jobs:
 
       - name: Build Debug APK
         working-directory: mobile
-        run: flutter build apk --debug
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+            flutter build apk --debug
+          else
+            echo "GOOGLE_SERVICES_JSON secret not set; skipping APK build."
+          fi

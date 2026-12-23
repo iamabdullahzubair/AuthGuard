@@ -9,3 +9,4 @@ pgdata/
 nginx/ssl/*.pem
 firebase-service-account.json
 *-firebase-adminsdk-*.json
+google-services.json
