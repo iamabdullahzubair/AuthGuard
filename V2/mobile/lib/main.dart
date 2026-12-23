@@ -1,10 +1,12 @@
 import 'package:local_auth/local_auth.dart';
 import 'package:material_ui/material_ui.dart';
 import 'screens/home_screen.dart';
+import 'services/fcm_service.dart';
 import 'services/storage_service.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await FcmService.initialize();
   runApp(const AuthGuardApp());
 }
 

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "340025728272",
+    "project_id": "authguard-8674",
+    "storage_bucket": "authguard-8674.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:340025728272:android:13e518ec311958b2a41995",
+        "android_client_info": {
+          "package_name": "com.authguard.authguard_mobile"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCGwNJ6-y9XKQ0qK6qqtCQI1eVnliyPLvc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

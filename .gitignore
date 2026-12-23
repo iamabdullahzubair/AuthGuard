@@ -7,3 +7,5 @@ node_modules/
 dist/
 pgdata/
 nginx/ssl/*.pem
+firebase-service-account.json
+*-firebase-adminsdk-*.json

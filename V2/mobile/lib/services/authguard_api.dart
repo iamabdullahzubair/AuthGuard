@@ -81,19 +81,27 @@ class AuthGuardApi {
     required DeviceKeyPairData keyPair,
     required String deviceName,
     required String totpCode,
+    String? fcmToken,
   }) async {
     final validatedBase = resolveBaseUrl(apiBaseUrl);
     final uri = Uri.parse('$validatedBase/end-users/enrollments/complete');
+    final pushSubscription = (fcmToken != null && fcmToken.trim().isNotEmpty)
+        ? {
+            'type': 'fcm',
+            'platform': 'android',
+            'token': fcmToken.trim(),
+          }
+        : {
+            'type': 'mobile_poll',
+            'platform': 'android',
+          };
     final response = await http
         .post(
           uri,
           headers: {'Content-Type': 'application/json'},
           body: jsonEncode({
             'enroll_token': enrollToken,
-            'push_subscription': {
-              'type': 'mobile_poll',
-              'platform': 'android',
-            },
+            'push_subscription': pushSubscription,
             'public_key': keyPair.toPublicJwk(),
             'device_name': deviceName,
             'totp_code': totpCode,

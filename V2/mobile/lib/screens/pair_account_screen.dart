@@ -4,6 +4,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import '../models/paired_account.dart';
 import '../services/authguard_api.dart';
 import '../services/crypto_service.dart';
+import '../services/fcm_service.dart';
 
 class PairAccountScreen extends StatefulWidget {
   final String defaultDeviceName;
@@ -137,6 +138,7 @@ class _PairAccountScreenState extends State<PairAccountScreen>
 
     final keyPair = await CryptoService.generateDeviceKeyPair();
     final totpCode = CryptoService.generateTotp(secret);
+    final fcmToken = await FcmService.getToken();
 
     final deviceId = await AuthGuardApi.completeEnrollment(
       apiBaseUrl: apiBaseUrl,
@@ -144,6 +146,7 @@ class _PairAccountScreenState extends State<PairAccountScreen>
       keyPair: keyPair,
       deviceName: deviceName,
       totpCode: totpCode,
+      fcmToken: fcmToken,
     );
 
     return PairedAccount(

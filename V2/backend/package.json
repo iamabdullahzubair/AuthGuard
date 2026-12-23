@@ -23,6 +23,7 @@
     "bullmq": "^5.56.5",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
+    "firebase-admin": "^14.7.0",
     "helmet": "^8.0.0",
     "ioredis": "^5.6.1",
     "pg": "^8.13.3",

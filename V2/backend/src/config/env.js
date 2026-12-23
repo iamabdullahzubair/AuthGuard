@@ -33,6 +33,14 @@ const schema = z.object({
   V2_VAPID_PRIVATE_KEY: z.string().min(40).max(200).optional(),
   V2_VAPID_SUBJECT: z.string().default('mailto:admin@example.com'),
   V2_PUBLIC_API_BASE_URL: z.string().url().optional(),
+  V2_FCM_SERVICE_ACCOUNT_PATH: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().min(1).optional()
+  ),
+  V2_FCM_SERVICE_ACCOUNT_JSON: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().min(1).optional()
+  ),
   V2_CORS_ORIGINS: z.string().default(''),
 });
 

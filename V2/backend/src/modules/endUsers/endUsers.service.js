@@ -4,6 +4,7 @@ import { env } from '../../config/env.js';
 import { auditRequest } from '../audit/audit.service.js';
 import { clearRateLimit } from '../auth/authRateLimitStore.js';
 import { sendWebPush } from './webPush.js';
+import { sendFcmPush } from './fcmPush.js';
 import * as repo from './endUsers.repository.js';
 
 export class EndUserError extends Error {
@@ -675,7 +676,7 @@ export async function createPushLoginChallenge({ tenantId, userId, req }) {
       if (device.push_subscription?.type === 'mobile_poll') {
         return device.id;
       }
-      const result = await sendWebPush(device.push_subscription, {
+      const pushPayload = {
         type: 'login_request',
         challenge_id: id,
         nonce,
@@ -688,7 +689,11 @@ export async function createPushLoginChallenge({ tenantId, userId, req }) {
         device_id: device.id,
         title: 'Login Approval Request',
         body: 'Select the number shown on your sign-in screen to approve.',
-      });
+      };
+      const result =
+        device.push_subscription?.type === 'fcm'
+          ? await sendFcmPush(device.push_subscription.token, pushPayload)
+          : await sendWebPush(device.push_subscription, pushPayload);
       if (result.expired) await repo.revokeExpiredPushDevice(device.id);
       if (result.status < 200 || result.status >= 300) {
         throw new Error(`Push service returned HTTP ${result.status}`);

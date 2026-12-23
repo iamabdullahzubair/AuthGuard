@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../models/paired_account.dart';
 import '../services/authguard_api.dart';
 import '../services/crypto_service.dart';
+import '../services/fcm_service.dart';
 import '../services/storage_service.dart';
 import 'pair_account_screen.dart';
 import 'push_approval_sheet.dart';
@@ -38,12 +39,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   int _backoffIndex = 0;
   Timer? _tickTimer;
   Timer? _pollTimer;
+  StreamSubscription<PendingLoginChallenge>? _fcmSub;
   final Set<String> _handledChallenges = {};
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _fcmSub = FcmService.challengeStream.listen((challenge) {
+      _presentChallenge(challenge);
+    });
     _loadState();
     _tickTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
@@ -93,6 +98,62 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     });
     _checkPendingLogins(silent: true);
     _scheduleNextPoll(resetBackoff: true);
+    final initial = FcmService.consumeInitialChallenge();
+    if (initial != null) {
+      _presentChallenge(initial);
+    }
+  }
+
+  Future<void> _presentChallenge(PendingLoginChallenge challenge) async {
+    if (_modalOpen || _handledChallenges.contains(challenge.challengeId)) {
+      return;
+    }
+    final matching = _accounts.where((a) => a.deviceId == challenge.deviceId);
+    if (matching.isEmpty || !mounted) return;
+    final account = matching.first;
+    final resolvedChallenge = challenge.apiBaseUrl.isNotEmpty
+        ? challenge
+        : PendingLoginChallenge(
+            challengeId: challenge.challengeId,
+            nonce: challenge.nonce,
+            options: challenge.options,
+            expiresAt: challenge.expiresAt,
+            userId: challenge.userId,
+            account: challenge.account,
+            apiBaseUrl: AuthGuardApi.resolveBaseUrl(
+              account.apiBaseUrl,
+              override: _apiOverride,
+            ),
+            deviceId: challenge.deviceId,
+          );
+
+    _modalOpen = true;
+    final result = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => PushApprovalSheet(
+        account: account,
+        challenge: resolvedChallenge,
+        requireBiometric: _biometricEnabled,
+      ),
+    );
+    _modalOpen = false;
+    if (result != null) {
+      _handledChallenges.add(challenge.challengeId);
+      _backoffIndex = 0;
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              result == 'approved'
+                  ? 'Sign-in approved for ${account.account}'
+                  : 'Sign-in denied',
+            ),
+          ),
+        );
+      }
+    }
   }
 
   Future<void> _checkPendingLogins({bool silent = false}) async {
@@ -217,6 +278,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _fcmSub?.cancel();
     _tickTimer?.cancel();
     _pollTimer?.cancel();
     super.dispose();
