@@ -20,8 +20,18 @@ async function proxy(request: NextRequest, context: { params: { path: string[] }
   const method = request.method.toUpperCase();
   const isLogout =
     method === 'POST' && path[0] === 'auth' && ['logout', 'logout-all'].includes(path[1]);
+  const forwardedProto =
+    request.headers.get('x-forwarded-proto')?.split(',')[0].trim() ||
+    request.nextUrl.protocol.replace(/:$/, '');
+  const forwardedHost =
+    request.headers.get('x-forwarded-host')?.split(',')[0].trim() ||
+    request.headers.get('host');
+  const expectedOrigin = forwardedHost
+    ? `${forwardedProto}://${forwardedHost}`
+    : request.nextUrl.origin;
+
   const origin = request.headers.get('origin');
-  if (mutatingMethods.has(method) && origin && origin !== request.nextUrl.origin) {
+  if (mutatingMethods.has(method) && origin && origin !== expectedOrigin) {
     return jsonError(403, 'Cross-origin request rejected', 'ORIGIN_MISMATCH');
   }
 
