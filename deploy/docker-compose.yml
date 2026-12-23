@@ -106,7 +106,20 @@ services:
       - "80:80"
       - "443:443"
     volumes:
-      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./nginx/http.conf:/etc/nginx/templates-custom/http.conf:ro
+      - ./nginx/ssl.conf:/etc/nginx/templates-custom/ssl.conf:ro
+      - ./certbot/conf:/etc/letsencrypt
+      - ./certbot/www:/var/www/certbot
+    command:
+      - /bin/sh
+      - -c
+      - |
+        if [ -f /etc/letsencrypt/live/authguard.duckdns.org/fullchain.pem ]; then
+          cp /etc/nginx/templates-custom/ssl.conf /etc/nginx/conf.d/default.conf
+        else
+          cp /etc/nginx/templates-custom/http.conf /etc/nginx/conf.d/default.conf
+        fi
+        exec nginx -g 'daemon off;'
     depends_on:
       - api
       - frontend
