@@ -92,11 +92,14 @@ async function proxy(request: NextRequest, context: { params: { path: string[] }
     delete payload.data.token;
   }
 
+  const isHttps =
+    request.headers.get('x-forwarded-proto')?.split(',')[0].trim() === 'https' ||
+    request.nextUrl.protocol === 'https:';
   const response = NextResponse.json(payload, { status: upstream.status });
   if (sessionToken && typeof sessionToken === 'string') {
     response.cookies.set(cookieName, sessionToken, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
+      secure: isHttps,
       sameSite: 'lax',
       path: '/',
       maxAge: maxAge ?? fallbackSessionTtl,
