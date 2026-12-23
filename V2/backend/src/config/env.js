@@ -29,9 +29,6 @@ const schema = z.object({
   V2_ENCRYPTION_KEY: z
     .string()
     .regex(/^[a-f0-9]{64}$/i, 'V2_ENCRYPTION_KEY must be 64 hex characters'),
-  V2_VAPID_PUBLIC_KEY: z.string().min(40).max(200).optional(),
-  V2_VAPID_PRIVATE_KEY: z.string().min(40).max(200).optional(),
-  V2_VAPID_SUBJECT: z.string().default('mailto:admin@example.com'),
   V2_PUBLIC_API_BASE_URL: z.string().url().optional(),
   V2_FCM_SERVICE_ACCOUNT_PATH: z.preprocess(
     (value) => (value === '' ? undefined : value),

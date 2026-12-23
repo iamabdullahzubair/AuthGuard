@@ -509,9 +509,9 @@ test('end-user onboarding, TOTP, PWA push login, API key revocation and tenant s
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         enroll_token: payload.enroll_token,
-        push_subscription: pushSubscription,
+        push_subscription: { type: 'mobile_poll', platform: 'android' },
         public_key: pwaPublicKey,
-        device_name: 'E2E PWA',
+        device_name: 'E2E Mobile',
         totp_code: code(payload.secret),
       }),
     });
@@ -525,33 +525,16 @@ test('end-user onboarding, TOTP, PWA push login, API key revocation and tenant s
     });
     assert.equal((await devicesRes.json()).data.devices.length, 1);
 
-    const originalFetch = globalThis.fetch;
-    let notificationCount = 0;
-    globalThis.fetch = async (input, init) => {
-      if (String(input).startsWith('https://fcm.googleapis.com/')) {
-        notificationCount += 1;
-        assert.equal(init.method, 'POST');
-        assert.equal(init.headers['Content-Encoding'], 'aes128gcm');
-        return new Response(null, { status: 201 });
+    const challengeRes = await fetch(
+      `${base}/integration/users/${pwaUser.id}/push-login-challenges`,
+      {
+        method: 'POST',
+        headers: keyHeaders,
+        body: JSON.stringify({}),
       }
-      return originalFetch(input, init);
-    };
-    let loginChallenge;
-    try {
-      const challengeRes = await fetch(
-        `${base}/integration/users/${pwaUser.id}/push-login-challenges`,
-        {
-          method: 'POST',
-          headers: keyHeaders,
-          body: JSON.stringify({}),
-        }
-      );
-      assert.equal(challengeRes.status, 201);
-      loginChallenge = (await challengeRes.json()).data;
-    } finally {
-      globalThis.fetch = originalFetch;
-    }
-    assert.equal(notificationCount, 1);
+    );
+    assert.equal(challengeRes.status, 201);
+    const loginChallenge = (await challengeRes.json()).data;
     assert.equal(loginChallenge.options.length, 3);
     assert.equal(new Set(loginChallenge.options).size, 3);
     assert.ok(loginChallenge.options.includes(loginChallenge.challengeNumber));

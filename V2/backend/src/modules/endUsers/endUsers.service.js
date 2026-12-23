@@ -3,7 +3,6 @@ import QRCode from 'qrcode';
 import { env } from '../../config/env.js';
 import { auditRequest } from '../audit/audit.service.js';
 import { clearRateLimit } from '../auth/authRateLimitStore.js';
-import { sendWebPush } from './webPush.js';
 import { sendFcmPush } from './fcmPush.js';
 import * as repo from './endUsers.repository.js';
 
@@ -278,15 +277,8 @@ export async function beginEnrollment({ tenantId, userId, mode, memberId, req })
   if (mode === 'authguard_pwa' && !env.V2_PUBLIC_API_BASE_URL) {
     throw new EndUserError(
       503,
-      'Set V2_PUBLIC_API_BASE_URL before starting PWA pairing',
+      'Set V2_PUBLIC_API_BASE_URL before starting mobile app pairing',
       'PWA_URL_NOT_CONFIGURED'
-    );
-  }
-  if (mode === 'authguard_pwa' && !env.V2_VAPID_PUBLIC_KEY) {
-    throw new EndUserError(
-      503,
-      'Set V2_VAPID_PUBLIC_KEY before starting PWA pairing',
-      'PUSH_NOT_CONFIGURED'
     );
   }
 
@@ -625,7 +617,7 @@ const pushDecisionMessage = (challengeId, nonce, decision, chosenNumber, deviceI
 const pendingPollMessage = (deviceId, ts) => `AuthGuard-Pending-Poll\nv1\n${deviceId}\n${ts}`;
 
 export async function createPushLoginChallenge({ tenantId, userId, req }) {
-  if (!env.V2_VAPID_PUBLIC_KEY || !env.V2_VAPID_PRIVATE_KEY || !env.V2_PUBLIC_API_BASE_URL) {
+  if (!env.V2_PUBLIC_API_BASE_URL) {
     throw new EndUserError(503, 'Push login is not configured', 'PUSH_NOT_CONFIGURED');
   }
   const id = crypto.randomUUID();
@@ -676,6 +668,9 @@ export async function createPushLoginChallenge({ tenantId, userId, req }) {
       if (device.push_subscription?.type === 'mobile_poll') {
         return device.id;
       }
+      if (device.push_subscription?.type !== 'fcm') {
+        throw new Error('Unsupported push subscription type');
+      }
       const pushPayload = {
         type: 'login_request',
         challenge_id: id,
@@ -690,10 +685,7 @@ export async function createPushLoginChallenge({ tenantId, userId, req }) {
         title: 'Login Approval Request',
         body: 'Select the number shown on your sign-in screen to approve.',
       };
-      const result =
-        device.push_subscription?.type === 'fcm'
-          ? await sendFcmPush(device.push_subscription.token, pushPayload)
-          : await sendWebPush(device.push_subscription, pushPayload);
+      const result = await sendFcmPush(device.push_subscription.token, pushPayload);
       if (result.expired) await repo.revokeExpiredPushDevice(device.id);
       if (result.status < 200 || result.status >= 300) {
         throw new Error(`Push service returned HTTP ${result.status}`);

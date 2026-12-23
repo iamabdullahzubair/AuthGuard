@@ -28,7 +28,6 @@ router.post(
   limitEndUserTotpAttempts,
   wrap(endUsersController.completePwa)
 );
-router.get('/enrollments/vapid-public-key', wrap(endUsersController.vapidKey));
 router.post(
   '/push-login/pending',
   limitPushLoginDetails,

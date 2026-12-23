@@ -720,14 +720,15 @@ export function EndUsersClient({
                       },
                       {
                         value: 'authguard_pwa',
-                        label: 'AuthGuard PWA device pairing',
+                        label: 'AuthGuard Mobile App pairing',
                         icon: <Smartphone size={13} />,
                       },
                     ]}
                   />
                   <p className="text-[10px] leading-5 text-[#87938b]">
-                    Pairing another PWA reuses the active TOTP secret, so existing devices keep
-                    working. Standard authenticator setup rotates the secret after proof.
+                    Pairing another mobile device reuses the active TOTP secret, so existing
+                    devices keep working. Standard authenticator setup rotates the secret after
+                    proof.
                   </p>
                   <div className="flex justify-end border-t border-[#edf1ee] pt-3">
                     <button
@@ -754,13 +755,13 @@ export function EndUsersClient({
                       <>
                         <Image
                           src={enrollment.pwaQr}
-                          alt="AuthGuard PWA pairing QR"
+                          alt="AuthGuard Mobile App pairing QR"
                           width={240}
                           height={240}
                           unoptimized
                         />
                         <div className="text-[10px] font-semibold text-[#405247]">
-                          Scan in AuthGuard PWA
+                          Scan in AuthGuard Mobile App
                         </div>
                       </>
                     ) : (

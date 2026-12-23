@@ -30,18 +30,6 @@ const enrollmentSchema = z.object({
   mode: z.enum(['authguard_pwa', 'authenticator']).default('authenticator'),
 });
 
-const webPushSubscriptionSchema = z
-  .object({
-    endpoint: z.string().url().max(2048),
-    keys: z
-      .object({
-        p256dh: z.string().min(16).max(256),
-        auth: z.string().min(8).max(128),
-      })
-      .strict(),
-  })
-  .strict();
-
 const mobilePushSubscriptionSchema = z
   .object({
     type: z.enum(['mobile_poll', 'fcm']),
@@ -53,7 +41,7 @@ const mobilePushSubscriptionSchema = z
 
 const completeSchema = z.object({
   enroll_token: z.string().min(32).max(100),
-  push_subscription: z.union([webPushSubscriptionSchema, mobilePushSubscriptionSchema]),
+  push_subscription: mobilePushSubscriptionSchema,
   public_key: z
     .object({
       kty: z.literal('EC'),
@@ -412,17 +400,5 @@ export const endUsersController = {
         req,
       })
     );
-  },
-
-  async vapidKey(_req, res) {
-    const key = env.V2_VAPID_PUBLIC_KEY;
-    if (!key) {
-      return APIResponse.error(res, {
-        statusCode: 503,
-        code: 'PUSH_NOT_CONFIGURED',
-        message: 'V2 PWA push pairing is not configured',
-      });
-    }
-    return APIResponse.success(res, { publicKey: key });
   },
 };

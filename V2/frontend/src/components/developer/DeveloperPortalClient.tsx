@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import { useMemo, useState } from 'react';
 import {
@@ -146,21 +146,13 @@ const operations: Operation[] = [
     body: '{\n  "challenge_token": "<challenge-token>"\n}',
   },
   {
-    id: 'vapid',
-    title: 'Get PWA push public key',
-    method: 'GET',
-    path: '/end-users/enrollments/vapid-public-key',
-    summary: 'Returns the public VAPID key for browser push subscription.',
-    auth: 'device',
-  },
-  {
     id: 'pwa-complete',
-    title: 'Complete PWA pairing',
+    title: 'Complete mobile pairing',
     method: 'POST',
     path: '/end-users/enrollments/complete',
-    summary: 'PWA submits its push subscription, P-256 public key, pairing token, and TOTP proof.',
+    summary: 'Mobile app submits its push subscription (FCM or mobile_poll), P-256 public key, pairing token, and TOTP proof.',
     auth: 'device',
-    body: '{\n  "enroll_token": "<pairing-token>",\n  "push_subscription": { "endpoint": "https://push.example/subscription", "keys": { "p256dh": "<base64url>", "auth": "<base64url>" } },\n  "public_key": { "kty": "EC", "crv": "P-256", "x": "<base64url>", "y": "<base64url>" },\n  "device_name": "User phone",\n  "totp_code": "123456"\n}',
+    body: '{\n  "enroll_token": "<pairing-token>",\n  "push_subscription": { "type": "fcm", "platform": "android", "token": "<fcm-token>" },\n  "public_key": { "kty": "EC", "crv": "P-256", "x": "<base64url>", "y": "<base64url>" },\n  "device_name": "User phone",\n  "totp_code": "123456"\n}',
   },
   {
     id: 'push-details',
@@ -259,13 +251,11 @@ export function DeveloperPortalClient() {
       const consolePath =
         selected.auth === 'key'
           ? path.replace(/^\//, '')
-          : selected.id === 'vapid'
-            ? 'pwa/vapid-public-key'
-            : selected.id === 'pwa-complete'
-              ? 'pwa/enrollments-complete'
-              : selected.id === 'push-details'
-                ? `pwa/push-login/${encodeURIComponent(challengeId)}`
-                : 'pwa/push-respond';
+          : selected.id === 'pwa-complete'
+            ? 'pwa/enrollments-complete'
+            : selected.id === 'push-details'
+              ? `pwa/push-login/${encodeURIComponent(challengeId)}`
+              : 'pwa/push-respond';
       const response = await fetch(`/api/integration/${consolePath}`, {
         method: selected.method,
         headers: {

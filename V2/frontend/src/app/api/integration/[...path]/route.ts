@@ -12,9 +12,6 @@ function error(status: number, message: string, code: string) {
 
 function allowedUpstreamPath(method: string, parts: string[]) {
   if (parts[0] === 'pwa') {
-    if (method === 'GET' && parts.length === 2 && parts[1] === 'vapid-public-key') {
-      return '/api/v2/end-users/enrollments/vapid-public-key';
-    }
     if (method === 'POST' && parts.length === 2 && parts[1] === 'enrollments-complete') {
       return '/api/v2/end-users/enrollments/complete';
     }
