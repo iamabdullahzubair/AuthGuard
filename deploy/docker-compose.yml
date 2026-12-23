@@ -110,6 +110,7 @@ services:
       - ./nginx/ssl.conf:/etc/nginx/templates-custom/ssl.conf:ro
       - ./certbot/conf:/etc/letsencrypt
       - ./certbot/www:/var/www/certbot
+      - ./downloads:/var/www/downloads:ro
     command:
       - /bin/sh
       - -c

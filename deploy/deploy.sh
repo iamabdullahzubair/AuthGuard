@@ -100,7 +100,7 @@ rotate_backups() {
 if [[ -f docker-compose.yml ]]; then
   cp -r docker-compose.yml nginx "$previous/"
 fi
-mkdir -p nginx
+mkdir -p nginx downloads
 trap rollback ERR
 cp incoming/docker-compose.yml .
 cp incoming/nginx/*.conf nginx/

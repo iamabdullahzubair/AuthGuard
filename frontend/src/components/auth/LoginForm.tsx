@@ -3,7 +3,7 @@
 import { FormEvent, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, Eye, EyeOff, LoaderCircle, LockKeyhole, Mail } from 'lucide-react';
+import { ArrowRight, Eye, EyeOff, LoaderCircle, LockKeyhole, Mail, Smartphone } from 'lucide-react';
 import { apiRequest, AuthProfile } from '@/lib/api';
 
 export function LoginForm() {
@@ -162,6 +162,16 @@ export function LoginForm() {
         <Link href="/register" className="font-semibold text-[#176b52] hover:text-[#104c3a]">
           Create a workspace
         </Link>
+      </p>
+      <p className="mt-3 text-center text-[11px] text-[#8a968e]">
+        <a
+          href="/downloads/authguard.apk"
+          download="authguard.apk"
+          className="inline-flex items-center gap-1.5 font-medium text-[#52665a] hover:text-[#176b52]"
+        >
+          <Smartphone size={12} />
+          Download AuthGuard Android APK
+        </a>
       </p>
     </div>
   );

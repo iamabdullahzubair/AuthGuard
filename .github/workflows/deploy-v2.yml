@@ -226,3 +226,24 @@ jobs:
           name: authguard-v2-release-apk
           path: mobile/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
+
+      - name: Prepare downloads directory on EC2
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.V2_EC2_HOST }}
+          username: ${{ secrets.V2_EC2_USER }}
+          key: ${{ secrets.V2_EC2_SSH_KEY }}
+          script: mkdir -p ~/authguard-v2/downloads
+
+      - name: Stage APK for portal download
+        run: cp mobile/build/app/outputs/flutter-apk/app-release.apk mobile/build/app/outputs/flutter-apk/authguard.apk
+
+      - name: Publish APK to EC2 downloads
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.V2_EC2_HOST }}
+          username: ${{ secrets.V2_EC2_USER }}
+          key: ${{ secrets.V2_EC2_SSH_KEY }}
+          source: 'mobile/build/app/outputs/flutter-apk/authguard.apk'
+          target: '~/authguard-v2/downloads'
+          strip_components: 4

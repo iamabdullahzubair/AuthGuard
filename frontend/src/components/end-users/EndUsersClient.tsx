@@ -763,6 +763,14 @@ export function EndUsersClient({
                         <div className="text-[10px] font-semibold text-[#405247]">
                           Scan in AuthGuard Mobile App
                         </div>
+                        <a
+                          href="/downloads/authguard.apk"
+                          download="authguard.apk"
+                          className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-[#d6e2d9] bg-white px-3 py-1.5 text-[10px] font-semibold text-[#235440] transition hover:bg-[#f2f7f3]"
+                        >
+                          <Smartphone size={12} />
+                          Download Android APK (Latest)
+                        </a>
                       </>
                     ) : (
                       <>
