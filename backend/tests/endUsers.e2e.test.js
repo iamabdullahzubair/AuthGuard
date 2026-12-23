@@ -493,7 +493,6 @@ test('end-user onboarding, TOTP, PWA push login, API key revocation and tenant s
     const payload = JSON.parse(pwaEnroll.pwaPayload);
     assert.equal(payload.version, 2);
     assert.equal(payload.account, pwaUser.email);
-    assert.equal(payload.api_base_url, 'http://localhost:3100/api/v2');
 
     const pairedRes = await fetch(`${base}/end-users/enrollments/complete`, {
       method: 'POST',

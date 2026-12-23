@@ -274,14 +274,6 @@ export async function onboardViaApi({ tenantId, email, externalId, req }) {
 }
 
 export async function beginEnrollment({ tenantId, userId, mode, memberId, req }) {
-  if (mode === 'authguard_pwa' && !env.V2_PUBLIC_API_BASE_URL) {
-    throw new EndUserError(
-      503,
-      'Set V2_PUBLIC_API_BASE_URL before starting mobile app pairing',
-      'PWA_URL_NOT_CONFIGURED'
-    );
-  }
-
   const user = await repo.findEndUser(tenantId, userId);
   if (!user) {
     throw new EndUserError(404, 'End user not found', 'END_USER_NOT_FOUND');
@@ -339,10 +331,7 @@ export async function beginEnrollment({ tenantId, userId, mode, memberId, req })
   };
 
   if (mode === 'authguard_pwa') {
-    const server = env.V2_PUBLIC_API_BASE_URL.replace(/\/$/, '');
     const payload = JSON.stringify({
-      server,
-      api_base_url: `${server}/api/v2`,
       enroll_token: token,
       secret,
       account: user.email,
@@ -617,9 +606,6 @@ const pushDecisionMessage = (challengeId, nonce, decision, chosenNumber, deviceI
 const pendingPollMessage = (deviceId, ts) => `AuthGuard-Pending-Poll\nv1\n${deviceId}\n${ts}`;
 
 export async function createPushLoginChallenge({ tenantId, userId, req }) {
-  if (!env.V2_PUBLIC_API_BASE_URL) {
-    throw new EndUserError(503, 'Push login is not configured', 'PUSH_NOT_CONFIGURED');
-  }
   const id = crypto.randomUUID();
   const challengeToken = crypto.randomBytes(32).toString('base64url');
   const nonce = crypto.randomBytes(32).toString('hex');
@@ -661,7 +647,6 @@ export async function createPushLoginChallenge({ tenantId, userId, req }) {
     throw new EndUserError(409, 'No active push devices are paired', 'PUSH_DEVICE_REQUIRED');
   }
 
-  const apiBaseUrl = `${env.V2_PUBLIC_API_BASE_URL.replace(/\/$/, '')}/api/v2`;
   const endUser = await repo.findEndUser(tenantId, userId);
   const deliveries = await Promise.allSettled(
     devices.map(async (device) => {
@@ -678,7 +663,6 @@ export async function createPushLoginChallenge({ tenantId, userId, req }) {
         mode: 'number_choice',
         options: challengeOptions,
         expires_at: expiresAt.toISOString(),
-        api_base_url: apiBaseUrl,
         user_id: userId,
         account: endUser?.email,
         device_id: device.id,
@@ -712,7 +696,6 @@ export async function createPushLoginChallenge({ tenantId, userId, req }) {
   }
   return {
     challengeId: id,
-    apiBaseUrl,
     challengeToken,
     nonce,
     challengeNumber,

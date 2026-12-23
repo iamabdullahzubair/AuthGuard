@@ -29,7 +29,6 @@ const schema = z.object({
   V2_ENCRYPTION_KEY: z
     .string()
     .regex(/^[a-f0-9]{64}$/i, 'V2_ENCRYPTION_KEY must be 64 hex characters'),
-  V2_PUBLIC_API_BASE_URL: z.string().url().optional(),
   V2_FCM_SERVICE_ACCOUNT_PATH: z.preprocess(
     (value) => (value === '' ? undefined : value),
     z.string().min(1).optional()
