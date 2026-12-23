@@ -70,6 +70,33 @@ rollback() {
   exit 1
 }
 
+cleanup_images() {
+  local repo="ghcr.io/iamabdullahzubair/authguard-v2-$1" current=$2 prior=$3
+  local refs ref tag
+  # On a partial release we only know the rollback tag for the changed service.
+  [[ $prior =~ ^[0-9a-f]{40}$ && $prior != "$current" ]] || return 0
+  refs=$(docker image ls --format '{{.Repository}}:{{.Tag}}' "$repo") || return 1
+  while IFS= read -r ref; do
+    tag=${ref#"$repo:"}
+    [[ $ref == "$repo:"* && $tag =~ ^[0-9a-f]{40}$ ]] || continue
+    [[ $tag != "$current" && $tag != "$prior" ]] || continue
+    docker image rm --no-prune "$ref" || echo "Could not remove $ref" >&2
+  done <<< "$refs"
+}
+
+rotate_backups() {
+  # Generated names sort chronologically by UTC timestamp.
+  local LC_ALL=C file
+  local -a dumps=()
+  for file in backups/*.dump; do
+    [[ $file =~ ^backups/[0-9]{8}T[0-9]{6}Z-[0-9a-f]{40}\.dump$ ]] || continue
+    dumps+=("$file")
+  done
+  if (( ${#dumps[@]} > 5 )); then
+    rm -f -- "${dumps[@]:0:${#dumps[@]}-5}"
+  fi
+}
+
 if [[ -f docker-compose.yml ]]; then
   cp -r docker-compose.yml nginx "$previous/"
 fi
@@ -97,4 +124,7 @@ sed '/^API_TAG=/d; /^WEB_TAG=/d' .env > "$previous/env"
 printf '\nAPI_TAG=%s\nWEB_TAG=%s\n' "$API_TAG" "$WEB_TAG" >> "$previous/env"
 mv "$previous/env" .env
 trap - ERR
+cleanup_images api "$API_TAG" "$old_api" || echo "API image cleanup failed" >&2
+cleanup_images web "$WEB_TAG" "$old_web" || echo "Web image cleanup failed" >&2
+rotate_backups || echo "Backup rotation failed" >&2
 echo "Verified API $API_TAG and frontend $WEB_TAG"
