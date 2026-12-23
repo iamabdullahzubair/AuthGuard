@@ -1,42 +1,43 @@
-import app from './app.js';
-import { config } from './config/index.js';
-import { initDb, pool } from './db/index.js';
+import { app } from './app.js';
+import { env } from './config/env.js';
+import { pool } from './db/pool.js';
+import { closeRedis, connectRedis, getRedisClient } from './infra/redis/redisClient.js';
+import { startHeartbeat } from './infra/health/heartbeat.js';
 
-async function startServer() {
-  try {
-    console.log('Connecting to database...');
-    await initDb();
+let closing = false;
 
-    const server = app.listen(config.PORT, '0.0.0.0', () => {
-      console.log(`=================================================`);
-      console.log(`🚀 AuthGuard Headless API Engine running on port ${config.PORT}`);
-      console.log(`   - Environment: ${config.NODE_ENV}`);
-      console.log(`   - Healthcheck: http://localhost:${config.PORT}/api/health`);
-      console.log(`   - Super Admin: http://localhost:${config.PORT}/api/super-admin/stats`);
-      console.log(`=================================================`);
+async function start() {
+  await pool.query('SELECT 1');
+  await connectRedis();
+  const stopHeartbeat = startHeartbeat('api', getRedisClient());
+  const server = app.listen(env.PORT, '0.0.0.0', () => {
+    console.log(`[v2] API listening on port ${env.PORT} (${env.NODE_ENV})`);
+  });
+
+  const shutdown = async (signal) => {
+    if (closing) return;
+    closing = true;
+    console.log(`[v2] received ${signal}; shutting down`);
+    await stopHeartbeat().catch((error) => console.error('[v2] heartbeat shutdown failed', error));
+    server.close(async (error) => {
+      try {
+        await closeRedis();
+        await pool.end();
+        process.exitCode = error ? 1 : 0;
+      } catch (closeError) {
+        console.error('[v2] shutdown failed', closeError);
+        process.exitCode = 1;
+      }
     });
+  };
 
-    const shutdown = async (signal) => {
-      console.log(`\nReceived ${signal}. Shutting down gracefully...`);
-      server.close(async () => {
-        try {
-          await pool.end();
-          console.log('Database pool closed.');
-          process.exit(0);
-        } catch (err) {
-          console.error('Error during shutdown:', err);
-          process.exit(1);
-        }
-      });
-    };
-
-    process.on('SIGTERM', () => shutdown('SIGTERM'));
-    process.on('SIGINT', () => shutdown('SIGINT'));
-  } catch (err) {
-    console.error('Failed to start server:', err);
-    process.exit(1);
-  }
+  process.once('SIGINT', () => shutdown('SIGINT'));
+  process.once('SIGTERM', () => shutdown('SIGTERM'));
 }
 
-startServer();
-
+start().catch(async (error) => {
+  console.error('[v2] startup failed', error);
+  await closeRedis().catch(() => {});
+  await pool.end();
+  process.exitCode = 1;
+});

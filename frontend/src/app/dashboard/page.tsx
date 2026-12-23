@@ -1,412 +1,307 @@
-'use client';
-
-import React, { useEffect, useState, useRef } from 'react';
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import {
-  Users,
-  Smartphone,
-  CheckCircle2,
-  Send,
-  Loader2,
-  Clock,
-  TrendingUp,
-  Search,
-  ChevronDown,
+  ArrowUpRight,
+  KeyRound,
   ShieldCheck,
-  AlertCircle,
-  Check,
-  Lock,
+  UsersRound,
+  Fingerprint,
+  Activity,
 } from 'lucide-react';
-import { apiClient } from '@/lib/api';
+import { getServerProfile, serverApi } from '@/lib/server-api';
+import { redirect } from 'next/navigation';
 
-interface TenantUser {
-  id: string;
-  username?: string;
-  email?: string;
-  two_factor_enabled: boolean;
-  active_devices_count: number;
-}
+export const metadata: Metadata = { title: 'Overview' };
 
-export default function TenantOverviewPage() {
-  const [stats, setStats] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-
-  // Push Simulator state
-  const [testEmail, setTestEmail] = useState('');
-  const [selectedUser, setSelectedUser] = useState<TenantUser | null>(null);
-  const [suggestions, setSuggestions] = useState<TenantUser[]>([]);
-  const [searchLoading, setSearchLoading] = useState(false);
-  const [showDropdown, setShowDropdown] = useState(false);
-
-  const [testLoading, setTestLoading] = useState(false);
-  const [testResult, setTestResult] = useState<any>(null);
-  const [testStatus, setTestStatus] = useState<string | null>(null);
-
-  const searchContainerRef = useRef<HTMLDivElement>(null);
-
-  const fetchStats = async () => {
-    try {
-      const data = await apiClient('/api/tenant/stats');
-      setStats(data);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
+type SessionList = { sessions: Array<{ id: string; current: boolean }> };
+type MembersList = { members: Array<{ id: string }> };
+type TenantStats = {
+  users: { total: number; active: number; disabled: number; protected: number };
+  activeDevices: number;
+  activeApiKeys: number;
+  activeWebhooks: number;
+  pushLogin: {
+    last30Days: number;
+    approved: number;
+    denied: number;
+    pending: number;
+    approvalRate: number | null;
   };
+};
+export default async function DashboardPage() {
+  const profile = await getServerProfile();
+  if (!profile) redirect('/login');
 
-  useEffect(() => {
-    fetchStats();
-  }, []);
-
-  // Debounced search for tenant users
-  useEffect(() => {
-    const timer = setTimeout(async () => {
-      setSearchLoading(true);
-      try {
-        const queryParam = testEmail.trim() ? `?q=${encodeURIComponent(testEmail.trim())}` : '';
-        const res = await apiClient(`/api/tenant/users${queryParam}`);
-        setSuggestions(res.users || []);
-      } catch (err) {
-        console.error('Failed to search tenant users:', err);
-      } finally {
-        setSearchLoading(false);
-      }
-    }, 250);
-
-    return () => clearTimeout(timer);
-  }, [testEmail]);
-
-  // Close dropdown on outside click
-  useEffect(() => {
-    const handleOutsideClick = (e: MouseEvent) => {
-      if (searchContainerRef.current && !searchContainerRef.current.contains(e.target as Node)) {
-        setShowDropdown(false);
-      }
-    };
-    document.addEventListener('mousedown', handleOutsideClick);
-    return () => document.removeEventListener('mousedown', handleOutsideClick);
-  }, []);
-
-  const handleSelectUser = (user: TenantUser) => {
-    setTestEmail(user.username || user.email || '');
-    setSelectedUser(user);
-    setShowDropdown(false);
-  };
-
-  const handleTestPush = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!testEmail) return;
-
-    setTestLoading(true);
-    setTestResult(null);
-    setTestStatus('Sending push notification to user device(s)...');
-
-    try {
-      const res = await apiClient('/api/tenant/test-push', {
-        method: 'POST',
-        body: JSON.stringify({ username: testEmail }),
-      });
-
-      setTestResult(res);
-      setTestStatus(`Push sent! Present number ${res.challengeNumber} to user.`);
-
-      // Poll status (3s interval, max 25 attempts / 75 seconds)
-      let attempts = 0;
-      const timer = setInterval(async () => {
-        attempts++;
-        if (attempts > 25) {
-          clearInterval(timer);
-          setTestStatus('⏱️ Push Challenge Expired.');
-          return;
-        }
-
-        try {
-          const s = await apiClient(`/api/tenant/push/status/${res.requestId}`);
-          if (s.status === 'approved') {
-            clearInterval(timer);
-            setTestStatus('🎉 Push Challenge Approved by user!');
-            fetchStats();
-          } else if (s.status === 'denied') {
-            clearInterval(timer);
-            setTestStatus('❌ Push Challenge Denied by user.');
-            fetchStats();
-          } else if (s.status === 'expired') {
-            clearInterval(timer);
-            setTestStatus('⏱️ Push Challenge Expired.');
-          }
-        } catch {
-          // ignore transient polling errors
-        }
-      }, 3000);
-    } catch (err: any) {
-      setTestStatus(`Error: ${err.message}`);
-    } finally {
-      setTestLoading(false);
-    }
-  };
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <Loader2 className="h-8 w-8 text-blue-500 animate-spin" />
-      </div>
-    );
-  }
+  const [sessionResult, memberResult, statsResult] = await Promise.all([
+    serverApi<SessionList>('auth/sessions'),
+    !profile.member.isSuperAdmin && profile.member.role === 'owner'
+      ? serverApi<MembersList>('tenant-members')
+      : Promise.resolve(null),
+    profile.tenant ? serverApi<TenantStats>('tenant/stats') : Promise.resolve(null),
+  ]);
+  const activeSessions = sessionResult?.data.sessions.length ?? 0;
+  const memberCount = memberResult?.data.members.length;
+  const firstName = profile.member.email.split('@')[0].split(/[._-]/)[0];
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-white tracking-tight">Tenant Overview</h1>
-          <p className="text-sm text-slate-400 mt-1">
-            Real-time metrics and authentication analytics for your workspace
+    <div className="space-y-7">
+      <section className="relative overflow-hidden rounded-[24px] bg-[#173b2f] px-6 py-7 text-white sm:px-9 sm:py-9">
+        <div className="pointer-events-none absolute -right-10 -top-24 h-[340px] w-[340px] rounded-full border border-white/[.07]" />
+        <div className="pointer-events-none absolute -right-2 -top-10 h-[240px] w-[240px] rounded-full border border-white/[.07]" />
+        <div className="pointer-events-none absolute -bottom-24 right-40 h-48 w-48 rounded-full bg-[#6ddc9a]/10 blur-[70px]" />
+        <div className="relative z-10 max-w-[650px]">
+          <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-[#b9f3cf]/20 bg-[#b9f3cf]/[.08] px-3 py-1.5 text-[9px] font-bold uppercase tracking-[.14em] text-[#b9f3cf]">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#8fe5aa]" />
+            Workspace ready
+          </div>
+          <h1 className="text-[29px] font-semibold tracking-[-.05em] sm:text-[36px]">
+            Good to see you, {firstName}.
+          </h1>
+          <p className="mt-3 max-w-[550px] text-[12px] leading-6 text-[#bfd0c5] sm:text-[13px]">
+            Your workspace is protected and ready. Manage your people and keep an eye on active
+            access from here.
           </p>
         </div>
-        <Link
-          href="/dashboard/security"
-          className="bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-800 font-medium py-2 px-3.5 rounded-xl text-xs transition-colors flex items-center gap-2 self-start sm:self-auto shadow-sm"
-        >
-          <Lock className="h-3.5 w-3.5 text-blue-400" />
-          <span>Security & Password</span>
-        </Link>
-      </div>
-
-      {/* Metric Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-5 shadow-sm">
-          <div className="flex items-center justify-between text-slate-400 text-xs font-medium">
-            <span>Enrolled End Users</span>
-            <Users className="h-4 w-4 text-blue-400" />
-          </div>
-          <div className="mt-3 text-2xl font-bold text-white tracking-tight">
-            {stats?.totalUsers || 0}
-          </div>
-          <div className="mt-1 text-[11px] text-slate-500">Registered in this organization</div>
+        <div className="relative z-10 mt-7 flex flex-wrap gap-2.5">
+          {!profile.member.isSuperAdmin && profile.member.role === 'owner' && (
+            <Link
+              href="/dashboard/team"
+              className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#b9f3cf] px-4 text-[11px] font-bold text-[#174d3b] transition hover:bg-[#d1f7df]"
+            >
+              Manage team <ArrowUpRight size={15} />
+            </Link>
+          )}
+          <Link
+            href="/dashboard/security"
+            className="inline-flex h-10 items-center gap-2 rounded-xl border border-white/20 bg-white/[.07] px-4 text-[11px] font-semibold text-white transition hover:bg-white/[.12]"
+          >
+            <KeyRound size={14} /> Security settings
+          </Link>
         </div>
+      </section>
 
-        <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-5 shadow-sm">
-          <div className="flex items-center justify-between text-slate-400 text-xs font-medium">
-            <span>Active Paired Devices</span>
-            <Smartphone className="h-4 w-4 text-emerald-400" />
-          </div>
-          <div className="mt-3 text-2xl font-bold text-white tracking-tight">
-            {stats?.activeDevices || 0}
-          </div>
-          <div className="mt-1 text-[11px] text-slate-500">Hardware & PWA keys online</div>
-        </div>
-
-        <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-5 shadow-sm">
-          <div className="flex items-center justify-between text-slate-400 text-xs font-medium">
-            <span>MFA Push Challenges</span>
-            <CheckCircle2 className="h-4 w-4 text-indigo-400" />
-          </div>
-          <div className="mt-3 text-2xl font-bold text-white tracking-tight">
-            {stats?.totalChallenges || 0}
-          </div>
-          <div className="mt-1 text-[11px] text-emerald-400 font-medium">
-            {stats?.approvedChallenges || 0} Approved
-          </div>
-        </div>
-
-        <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-5 shadow-sm">
-          <div className="flex items-center justify-between text-slate-400 text-xs font-medium">
-            <span>Verification Rate</span>
-            <TrendingUp className="h-4 w-4 text-amber-400" />
-          </div>
-          <div className="mt-3 text-2xl font-bold text-white tracking-tight">
-            {stats?.verificationRate || 100}%
-          </div>
-          <div className="mt-1 text-[11px] text-slate-500">Approval success ratio</div>
-        </div>
-      </div>
-
-      {/* Main Grid: Simulator & Activity */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Live Simulator Widget */}
-        <div className="lg:col-span-1 bg-slate-900/80 border border-slate-800 rounded-2xl p-6 shadow-sm flex flex-col justify-between">
+      {statsResult && (
+        <section aria-label="Tenant security and usage" className="space-y-3">
           <div>
-            <div className="flex items-center gap-2 mb-2">
-              <div className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-              <h2 className="text-base font-semibold text-white">Live Push Simulator</h2>
+            <h2 className="text-[13px] font-semibold text-[#25372e]">Tenant activity and usage</h2>
+            <p className="mt-1 text-[10px] text-[#89958d]">Live counts from the V2 tenant APIs.</p>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <SummaryCard
+              icon={UsersRound}
+              label="End users"
+              value={String(statsResult.data.users.total)}
+              note={`${statsResult.data.users.active} active Â· ${statsResult.data.users.disabled} disabled`}
+              tone="green"
+            />
+            <SummaryCard
+              icon={ShieldCheck}
+              label="Protected users"
+              value={String(statsResult.data.users.protected)}
+              note={`${statsResult.data.activeDevices} active PWA devices`}
+              tone="blue"
+            />
+            <SummaryCard
+              icon={KeyRound}
+              label="Active integrations"
+              value={String(statsResult.data.activeApiKeys)}
+              note={`${statsResult.data.activeWebhooks} active webhooks`}
+              tone="amber"
+            />
+            <SummaryCard
+              icon={Activity}
+              label="Push approval rate"
+              value={
+                statsResult.data.pushLogin.approvalRate === null
+                  ? 'No activity'
+                  : `${statsResult.data.pushLogin.approvalRate}%`
+              }
+              note={`${statsResult.data.pushLogin.last30Days} requests in the last 30 days`}
+              tone="green"
+            />
+          </div>
+        </section>
+      )}
+
+      <section aria-label="Workspace summary" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <SummaryCard
+          icon={UsersRound}
+          label="Workspace members"
+          value={memberCount === undefined ? '—' : String(memberCount)}
+          note={
+            profile.member.role === 'owner' && !profile.member.isSuperAdmin
+              ? 'Accounts in your tenant'
+              : `Your assigned role: ${profile.member.role}`
+          }
+          tone="green"
+        />
+        <SummaryCard
+          icon={Fingerprint}
+          label="Active sessions"
+          value={String(activeSessions)}
+          note="Across your signed-in devices"
+          tone="blue"
+        />
+        <SummaryCard
+          icon={ShieldCheck}
+          label="Session security"
+          value="Enabled"
+          note="Revocable, device-aware access"
+          tone="amber"
+        />
+      </section>
+
+      <section className="grid gap-5 xl:grid-cols-[1.2fr_.8fr]">
+        <div className="card p-5 sm:p-6">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <div className="text-[13px] font-semibold text-[#25372e]">Your workspace</div>
+              <p className="mt-1 text-[11px] text-[#87938c]">
+                A quick look at the account you are using.
+              </p>
             </div>
-            <p className="text-xs text-slate-400 mb-4">
-              Trigger a real-time push challenge to any enrolled device from this workspace.
-            </p>
+            <span className="rounded-lg bg-[#edf6f0] p-2 text-[#398364]">
+              <Activity size={17} />
+            </span>
+          </div>
+          <div className="mt-5 grid gap-3 sm:grid-cols-2">
+            <InfoTile label="Workspace" value={profile.tenant?.name || 'Platform administrator'} />
+            <InfoTile
+              label="Workspace address"
+              value={profile.tenant?.slug ? `/w/${profile.tenant.slug}` : 'Platform access'}
+              mono
+            />
+            <InfoTile label="Signed in as" value={profile.member.email} />
+            <InfoTile
+              label="Account role"
+              value={profile.member.isSuperAdmin ? 'Super Admin' : profile.member.role}
+            />
+          </div>
+        </div>
 
-            <form onSubmit={handleTestPush} className="space-y-3">
-              {/* Debounced Search Input with Tenant-Scoped Dropdown */}
-              <div className="relative" ref={searchContainerRef}>
-                <label className="block text-[11px] font-semibold text-slate-300 mb-1">
-                  Target Username / Identifier (Scoped to this Tenant)
-                </label>
-                <div className="relative">
-                  <input
-                    type="text"
-                    value={testEmail}
-                    onFocus={() => setShowDropdown(true)}
-                    onChange={(e) => {
-                      setTestEmail(e.target.value);
-                      setSelectedUser(null);
-                      setShowDropdown(true);
-                    }}
-                    placeholder="Search enrolled user by username, identifier or email..."
-                    required
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-3.5 pr-8 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 font-medium"
-                  />
-                  <div className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none">
-                    {searchLoading ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-400" />
-                    ) : (
-                      <Search className="h-3.5 w-3.5" />
-                    )}
-                  </div>
-                </div>
-
-                {/* Dropdown with filtered users strictly belonging to this tenant */}
-                {showDropdown && (
-                  <div className="absolute top-full left-0 right-0 mt-1.5 z-30 bg-slate-900 border border-slate-800 rounded-xl shadow-2xl max-h-56 overflow-y-auto divide-y divide-slate-800/80 animate-in fade-in duration-100">
-                    <div className="p-2 bg-slate-950/70 border-b border-slate-800 text-[10px] font-semibold text-slate-400 uppercase tracking-wider flex items-center justify-between">
-                      <span>Matching Workspace Users</span>
-                      <span>Total: {suggestions.length}</span>
-                    </div>
-
-                    {suggestions.length === 0 ? (
-                      <div className="p-4 text-center text-xs text-slate-500">
-                        {testEmail.trim()
-                          ? 'No matching users found in this workspace'
-                          : 'No enrolled users found in this workspace'}
-                      </div>
-                    ) : (
-                      suggestions.map((u) => {
-                        const userIdentifier = u.username || u.email || '';
-                        const hasActiveDevice = Number(u.active_devices_count) > 0;
-                        const isSelected = testEmail.toLowerCase() === userIdentifier.toLowerCase();
-
-                        return (
-                          <button
-                            key={u.id}
-                            type="button"
-                            onClick={() => handleSelectUser(u)}
-                            className={`w-full p-2.5 text-left text-xs transition-colors flex items-center justify-between gap-2 hover:bg-slate-800/80 ${
-                              isSelected ? 'bg-blue-950/30 text-blue-300' : 'text-slate-200'
-                            }`}
-                          >
-                            <div className="min-w-0 flex-1">
-                              <div className="font-semibold truncate">{userIdentifier}</div>
-                              <div className="text-[10px] text-slate-400 flex items-center gap-2 mt-0.5">
-                                {u.two_factor_enabled ? (
-                                  <span className="text-emerald-400 flex items-center gap-0.5">
-                                    <ShieldCheck className="h-3 w-3" />
-                                    <span>2FA Active</span>
-                                  </span>
-                                ) : (
-                                  <span className="text-slate-500">2FA Pending</span>
-                                )}
-                              </div>
-                            </div>
-
-                            <div className="shrink-0">
-                              <span
-                                className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
-                                  hasActiveDevice
-                                    ? 'bg-emerald-950/80 text-emerald-300 border-emerald-800'
-                                    : 'bg-amber-950/80 text-amber-300 border-amber-800'
-                                }`}
-                              >
-                                {hasActiveDevice
-                                  ? `${u.active_devices_count} Device`
-                                  : 'No Device'}
-                              </span>
-                            </div>
-                          </button>
-                        );
-                      })
-                    )}
-                  </div>
-                )}
-
-                {/* Device Status Hint */}
-                {selectedUser && selectedUser.active_devices_count === 0 && (
-                  <div className="mt-1.5 p-2 bg-amber-950/30 border border-amber-800/60 rounded-lg flex items-center gap-1.5 text-[11px] text-amber-300">
-                    <AlertCircle className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-                    <span>User has no active mobile devices. Push may fail until enrolled.</span>
-                  </div>
-                )}
-              </div>
-
-              <button
-                type="submit"
-                disabled={testLoading}
-                className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-2 px-3 rounded-xl text-xs transition-colors flex items-center justify-center gap-2 disabled:opacity-50 shadow-md shadow-emerald-600/20"
-              >
-                {testLoading ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <>
-                    <Send className="h-3.5 w-3.5" />
-                    <span>Dispatch 2FA Push</span>
-                  </>
-                )}
-              </button>
-            </form>
-
-            {testStatus && (
-              <div className="mt-4 p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs">
-                {testResult && (
-                  <div className="text-center py-2 mb-2 border-b border-slate-800">
-                    <div className="text-[10px] text-slate-400 uppercase font-mono tracking-wider">Number to Match</div>
-                    <div className="text-3xl font-extrabold text-emerald-400 font-mono tracking-widest mt-1">
-                      {testResult.challengeNumber}
-                    </div>
-                  </div>
-                )}
-                <div className="text-slate-300 leading-relaxed font-medium">{testStatus}</div>
-              </div>
+        <div className="card p-5 sm:p-6">
+          <div className="text-[13px] font-semibold text-[#25372e]">
+            A couple of good next steps
+          </div>
+          <div className="mt-4 space-y-2">
+            <QuickLink
+              href="/dashboard/security"
+              icon={KeyRound}
+              title="Review signed-in devices"
+              description="Revoke sessions you no longer use."
+            />
+            {!profile.member.isSuperAdmin && profile.member.role === 'owner' && (
+              <QuickLink
+                href="/dashboard/team"
+                icon={UsersRound}
+                title="Set up your team"
+                description="Create accounts and manage role labels."
+              />
+            )}
+            {!profile.member.isSuperAdmin && profile.member.role === 'owner' && (
+              <QuickLink
+                href="/dashboard/activity"
+                icon={Activity}
+                title="Review workspace activity"
+                description="See sign-ins, security changes, and team management events."
+              />
+            )}
+            {!profile.member.isSuperAdmin && profile.member.role === 'owner' && (
+              <QuickLink
+                href="/dashboard/branding"
+                icon={ShieldCheck}
+                title="Configure workspace branding"
+                description="Set the issuer name and enrollment colors."
+              />
             )}
           </div>
         </div>
+      </section>
+    </div>
+  );
+}
 
-        {/* Recent Authentication Activity */}
-        <div className="lg:col-span-2 bg-slate-900/80 border border-slate-800 rounded-2xl p-6 shadow-sm flex flex-col min-h-[420px]">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-base font-semibold text-white">Recent Authentication Logs</h2>
-            <Clock className="h-4 w-4 text-slate-500" />
-          </div>
+function SummaryCard({
+  icon: Icon,
+  label,
+  value,
+  note,
+  tone,
+}: {
+  icon: typeof UsersRound;
+  label: string;
+  value: string;
+  note: string;
+  tone: 'green' | 'blue' | 'amber';
+}) {
+  const tones = {
+    green: 'bg-[#e8f5ed] text-[#327656]',
+    blue: 'bg-[#edf2f8] text-[#54749b]',
+    amber: 'bg-[#fbf4e3] text-[#a47d2f]',
+  };
+  return (
+    <div className="card p-5">
+      <div className="flex items-center justify-between">
+        <span className="text-[11px] font-medium text-[#7e8b83]">{label}</span>
+        <span className={`rounded-[10px] p-2 ${tones[tone]}`}>
+          <Icon size={16} />
+        </span>
+      </div>
+      <div className="mt-4 text-[27px] font-semibold tracking-[-.05em] text-[#1d3027]">{value}</div>
+      <div className="mt-1 text-[10px] text-[#9aa59e]">{note}</div>
+    </div>
+  );
+}
 
-          {!stats?.recentActivity || stats.recentActivity.length === 0 ? (
-            <div className="flex-1 flex flex-col items-center justify-center text-center py-12 text-slate-500 text-sm">
-              No authentication events recorded yet. Trigger a push challenge above to start.
-            </div>
-          ) : (
-            <div className="divide-y divide-slate-800/80 flex-1">
-              {stats.recentActivity.map((log: any) => (
-                <div key={log.id} className="py-3 flex items-center justify-between text-xs">
-                  <div>
-                    <div className="font-semibold text-white">{log.email}</div>
-                    <div className="text-slate-500 text-[11px] font-mono mt-0.5">
-                      Match Number: {log.challenge_number} • {new Date(log.created_at).toLocaleTimeString()}
-                    </div>
-                  </div>
-                  <div>
-                    <span
-                      className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold capitalize ${
-                        log.status === 'approved'
-                          ? 'bg-emerald-950 text-emerald-400 border border-emerald-800'
-                          : log.status === 'denied'
-                          ? 'bg-red-950 text-red-400 border border-red-800'
-                          : 'bg-amber-950 text-amber-400 border border-amber-800'
-                      }`}
-                    >
-                      {log.status}
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+function InfoTile({
+  label,
+  value,
+  mono = false,
+}: {
+  label: string;
+  value: string;
+  mono?: boolean;
+}) {
+  return (
+    <div className="rounded-xl border border-[#edf1ee] bg-[#fbfcfb] px-3.5 py-3">
+      <div className="text-[9px] font-bold uppercase tracking-[.1em] text-[#9aa69f]">{label}</div>
+      <div
+        className={`mt-1.5 truncate text-[11px] font-semibold text-[#3b4a42] ${mono ? 'font-mono' : ''}`}
+        title={value}
+      >
+        {value}
       </div>
     </div>
+  );
+}
+
+function QuickLink({
+  href,
+  icon: Icon,
+  title,
+  description,
+}: {
+  href: string;
+  icon: typeof KeyRound;
+  title: string;
+  description: string;
+}) {
+  return (
+    <Link
+      href={href}
+      className="group flex items-center gap-3 rounded-xl border border-[#edf1ee] p-3 transition hover:border-[#d2e4d8] hover:bg-[#fbfdfb]"
+    >
+      <span className="rounded-[10px] bg-[#edf6f0] p-2 text-[#398364]">
+        <Icon size={15} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[11px] font-semibold text-[#35453c]">{title}</span>
+        <span className="mt-1 block text-[10px] text-[#89958d]">{description}</span>
+      </span>
+      <ArrowUpRight
+        size={14}
+        className="text-[#a0ada5] transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-[#398364]"
+      />
+    </Link>
   );
 }

@@ -1,87 +1,76 @@
-export const API_BASE_URL = typeof window !== 'undefined' ? '' : (process.env.INTERNAL_BACKEND_URL || 'http://127.0.0.1:3001');
+export type ApiEnvelope<T> = {
+  success: boolean;
+  message: string;
+  data: T;
+  error?: { code: string; details?: unknown };
+};
 
-export interface Member {
+export type Member = {
   id: string;
   email: string;
   role: string;
   isSuperAdmin: boolean;
-}
+  mustChangePassword: boolean;
+};
 
-export interface Tenant {
+export type Tenant = {
   id: string;
   name: string;
   slug: string;
   tier: string;
-  verification_mode?: 'number_choice' | 'one_click' | 'word_input';
-  branding?: {
-    issuerName?: string;
-    primaryColor?: string;
-    logoUrl?: string;
-  };
-}
+  status?: string;
+  branding?: { issuerName?: string; primaryColor?: string };
+};
 
-export function getStoredToken(): string | null {
-  if (typeof window === 'undefined') return null;
-  return localStorage.getItem('ag_token');
-}
+export type AuthProfile = {
+  member: Member;
+  tenant: Tenant | null;
+  session: { id: string };
+};
 
-export function setStoredAuth(token: string, member: Member, tenant?: Tenant | null) {
-  if (typeof window === 'undefined') return;
-  localStorage.setItem('ag_token', token);
-  localStorage.setItem('ag_member', JSON.stringify(member));
-  if (tenant) {
-    localStorage.setItem('ag_tenant', JSON.stringify(tenant));
-  } else {
-    localStorage.removeItem('ag_tenant');
+export type ActiveSession = {
+  id: string;
+  deviceName: string;
+  deviceType: 'web' | 'pwa' | 'mobile';
+  createdAt: string;
+  lastSeenAt: string;
+  expiresAt: string;
+  ipAddress: string | null;
+  userAgent: string | null;
+  current: boolean;
+};
+
+export class ApiError extends Error {
+  status: number;
+  code: string;
+
+  constructor(message: string, status: number, code = 'REQUEST_FAILED') {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
   }
 }
 
-export function clearStoredAuth() {
-  if (typeof window === 'undefined') return;
-  localStorage.removeItem('ag_token');
-  localStorage.removeItem('ag_member');
-  localStorage.removeItem('ag_tenant');
-}
+export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  if (init.body && !headers.has('content-type')) headers.set('content-type', 'application/json');
 
-export function getStoredMember(): Member | null {
-  if (typeof window === 'undefined') return null;
-  const raw = localStorage.getItem('ag_member');
-  return raw ? JSON.parse(raw) : null;
-}
+  const response = await fetch(`/api/v2/${path.replace(/^\//, '')}`, {
+    ...init,
+    headers,
+    credentials: 'same-origin',
+    cache: 'no-store',
+  });
+  const envelope = (await response.json().catch(() => null)) as ApiEnvelope<T> | null;
 
-export function getStoredTenant(): Tenant | null {
-  if (typeof window === 'undefined') return null;
-  const raw = localStorage.getItem('ag_tenant');
-  return raw ? JSON.parse(raw) : null;
-}
-
-export async function apiClient<T = any>(endpoint: string, options: RequestInit = {}): Promise<T> {
-  const token = getStoredToken();
-  const headers = new Headers(options.headers || {});
-
-  if (!headers.has('Content-Type') && !(options.body instanceof FormData)) {
-    headers.set('Content-Type', 'application/json');
+  if (!response.ok || !envelope?.success) {
+    throw new ApiError(
+      envelope?.message || 'The request could not be completed.',
+      response.status,
+      envelope?.error?.code
+    );
   }
 
-  if (token && !headers.has('Authorization')) {
-    headers.set('Authorization', `Bearer ${token}`);
-  }
-
-  const url = `${API_BASE_URL}${endpoint}`;
-  const res = await fetch(url, { ...options, headers });
-
-  if (res.status === 401) {
-    clearStoredAuth();
-    if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/login')) {
-      window.location.href = '/login';
-    }
-  }
-
-  const data = await res.json().catch(() => ({}));
-
-  if (!res.ok) {
-    throw new Error(data.error || `Request failed with status ${res.status}`);
-  }
-
-  return data;
+  return envelope.data;
 }

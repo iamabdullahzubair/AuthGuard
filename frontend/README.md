@@ -1,36 +1,16 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# AuthGuard V2 Portal
 
-## Getting Started
+This is the V2 Next.js portal, isolated from the existing `frontend/` application. It covers tenant registration/sign-in, workspace usage and branding, member and end-user management, TOTP/PWA device setup, API keys, webhook controls and delivery history, activity/audit logs, security sessions, Super Admin tenant onboarding/lifecycle and impersonation, platform analytics, and service health.
 
-First, run the development server:
+## Run locally
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+1. Copy `.env.example` to `.env.local`.
+2. Set `V2_API_BASE_URL` to the V2 API address (default `http://127.0.0.1:3100`). This value is used by Next.js server code only.
+3. Keep `V2_SESSION_TTL_DAYS` aligned with the backend value if you customize the session TTL.
+4. Install dependencies with `npm ci` and run `npm run dev`.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+The portal uses a same-origin Next.js route handler as a backend-for-frontend proxy. The opaque API session token is stored in an `HttpOnly`, `SameSite=Lax` cookie, never in browser storage or a JavaScript response. Server Components use that cookie to fetch protected page data from the V2 API with caching disabled. Set `Secure` cookies automatically by running production behind HTTPS.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Keep V1 and V2 independently deployable. The V2 portal does not call V1 endpoints. The standalone PWA under `frontend/public/pwa` can pair with the V2 API when configured; the V1 web portal remains on V1 until the migration and cutover are separately approved and planned.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Most routes and page shells are Server Components. Client Components are limited to forms, navigation state, and actions that need browser interaction.
