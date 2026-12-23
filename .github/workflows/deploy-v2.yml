@@ -236,7 +236,11 @@ jobs:
           script: mkdir -p ~/authguard-v2/downloads
 
       - name: Stage APK for portal download
-        run: cp mobile/build/app/outputs/flutter-apk/app-release.apk authguard.apk
+        run: |
+          # Only the public APK needs to be readable by the SCP container.
+          install -m 0644 mobile/build/app/outputs/flutter-apk/app-release.apk authguard.apk
+          test -s authguard.apk
+          test "$(stat -c '%a' authguard.apk)" = 644
 
       - name: Publish APK to EC2 downloads
         uses: appleboy/scp-action@v0.1.7
