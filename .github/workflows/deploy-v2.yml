@@ -138,6 +138,14 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Prepare incoming directory on EC2
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.V2_EC2_HOST }}
+          username: ${{ secrets.V2_EC2_USER }}
+          key: ${{ secrets.V2_EC2_SSH_KEY }}
+          script: rm -rf ~/authguard-v2/incoming && mkdir -p ~/authguard-v2/incoming
+
       - name: Copy deploy files to EC2
         uses: appleboy/scp-action@v0.1.7
         with:
