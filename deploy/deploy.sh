@@ -16,10 +16,11 @@ docker compose pull api frontend
 docker compose up -d postgres redis
 docker compose run --rm api npm run db:migrate
 docker compose up -d --remove-orphans
+docker compose restart nginx
 
 echo "Waiting for /api/v2/health..."
 HEALTHY=0
-for i in $(seq 1 15); do
+for i in $(seq 1 30); do
   if curl -fsS http://127.0.0.1/api/v2/health >/dev/null 2>&1; then
     HEALTHY=1
     break
