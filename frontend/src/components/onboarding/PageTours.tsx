@@ -63,7 +63,7 @@ const tenantTours: Record<string, Tour> = {
       },
       {
         title: 'Start enrollment',
-        body: 'Create or select a user, then start authenticator enrollment. The user can scan a TOTP QR code or pair an AuthGuard PWA device.',
+        body: 'Create or select a user, then start authenticator enrollment. The user can scan a TOTP QR code or pair an AuthGuard mobile device.',
         target: 'main button',
       },
       {
@@ -100,7 +100,7 @@ const tenantTours: Record<string, Tour> = {
     steps: [
       {
         title: 'Find the integration endpoints',
-        body: 'Browse the supported tenant API and PWA device endpoints, including authentication and request requirements.',
+        body: 'Browse the supported tenant API and mobile device endpoints, including authentication and request requirements.',
         target: 'main h1',
       },
       {

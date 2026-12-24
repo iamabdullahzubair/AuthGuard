@@ -298,7 +298,7 @@ function SessionRow({
   onRevoke: (session: ActiveSession) => void;
 }) {
   const DeviceIcon =
-    session.deviceType === 'mobile' || session.deviceType === 'pwa' ? Smartphone : Laptop2;
+    session.deviceType === 'mobile' ? Smartphone : Laptop2;
   const lastSeen = new Date(session.lastSeenAt);
   const expires = new Date(session.expiresAt);
   return (

@@ -31,7 +31,7 @@ export type AuthProfile = {
 export type ActiveSession = {
   id: string;
   deviceName: string;
-  deviceType: 'web' | 'pwa' | 'mobile';
+  deviceType: 'web' | 'mobile';
   createdAt: string;
   lastSeenAt: string;
   expiresAt: string;

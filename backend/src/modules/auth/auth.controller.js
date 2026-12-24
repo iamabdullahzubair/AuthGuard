@@ -27,13 +27,13 @@ const registerSchema = z.object({
   email: emailSchema,
   password: z.string().min(8).max(128),
   deviceName: z.string().trim().min(1).max(80).optional(),
-  deviceType: z.enum(['web', 'pwa', 'mobile']).optional(),
+  deviceType: z.enum(['web', 'mobile']).optional(),
 });
 const loginSchema = z.object({
   email: emailSchema,
   password: z.string().min(1).max(1024),
   deviceName: z.string().trim().min(1).max(80).optional(),
-  deviceType: z.enum(['web', 'pwa', 'mobile']).optional(),
+  deviceType: z.enum(['web', 'mobile']).optional(),
 });
 const changePasswordSchema = z.object({
   currentPassword: z.string().min(1).max(1024),

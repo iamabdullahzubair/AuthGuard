@@ -70,7 +70,7 @@ export async function getTenantStats(tenantId) {
     ),
     pool.query(
       `SELECT COUNT(*)::int AS total FROM end_user_devices
-        WHERE tenant_id = $1 AND status = 'active' AND revoked_at IS NULL`,
+        WHERE tenant_id = $1 AND device_type = 'mobile' AND status = 'active' AND revoked_at IS NULL`,
       [tenantId]
     ),
     pool.query(

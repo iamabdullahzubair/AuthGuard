@@ -40,8 +40,6 @@ jobs:
     with:
       baseline: ${{ needs.baseline.outputs.sha }}
       full: ${{ !needs.baseline.outputs.sha }}
-    secrets:
-      GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
 
   build-api:
     if: needs.verify.outputs.backend == 'true'
@@ -123,11 +121,10 @@ jobs:
 
   deploy-ec2:
     name: Deploy to V2 EC2
-    needs: [verify, build-api, build-web, build-mobile-release]
+    needs: [verify, build-api, build-web]
     if: >-
       ${{ !cancelled() && needs.verify.result == 'success' &&
           (needs.verify.outputs.backend == 'true' || needs.verify.outputs.frontend == 'true' || needs.verify.outputs.infra == 'true') &&
-          (needs.build-mobile-release.result == 'success' || (needs.verify.outputs.mobile == 'false' && needs.build-mobile-release.result == 'skipped')) &&
           (needs.build-api.result == 'success' || (needs.verify.outputs.backend == 'false' && needs.build-api.result == 'skipped')) &&
           (needs.build-web.result == 'success' || (needs.verify.outputs.frontend == 'false' && needs.build-web.result == 'skipped')) }}
     permissions:
@@ -168,85 +165,3 @@ jobs:
             cd ~/authguard-v2
             echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
             bash incoming/deploy.sh '${{ github.sha }}' '${{ needs.verify.outputs.backend }}' '${{ needs.verify.outputs.frontend }}'
-
-  build-mobile-release:
-    name: Build Mobile Release APK
-    needs: verify
-    if: ${{ needs.verify.outputs.mobile == 'true' }}
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Java 21
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '21'
-          cache: gradle
-          cache-dependency-path: |
-            mobile/android/**/*.gradle*
-            mobile/android/gradle.properties
-            mobile/android/gradle/wrapper/gradle-wrapper.properties
-            mobile/pubspec.lock
-
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: 'stable'
-          cache: true
-
-      - name: Build Release APK
-        working-directory: mobile
-        env:
-          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
-          V2_PUBLIC_API_BASE_URL: ${{ secrets.V2_PUBLIC_API_BASE_URL }}
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          set -euo pipefail
-          for key in GOOGLE_SERVICES_JSON V2_PUBLIC_API_BASE_URL ANDROID_KEYSTORE_BASE64 ANDROID_STORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
-            if [[ -z "${!key:-}" ]]; then echo "::error::Missing $key"; exit 1; fi
-          done
-          export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/release.jks"
-          trap 'rm -f "$ANDROID_KEYSTORE_PATH"' EXIT
-          umask 077
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
-          unset ANDROID_KEYSTORE_BASE64
-          printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
-          flutter pub get
-          flutter build apk --release --dart-define=API_BASE_URL="$V2_PUBLIC_API_BASE_URL"
-          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify build/app/outputs/flutter-apk/app-release.apk
-
-      - name: Upload Release APK Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: authguard-v2-release-apk
-          path: mobile/build/app/outputs/flutter-apk/app-release.apk
-          if-no-files-found: error
-
-      - name: Prepare downloads directory on EC2
-        uses: appleboy/ssh-action@v1.2.0
-        with:
-          host: ${{ secrets.V2_EC2_HOST }}
-          username: ${{ secrets.V2_EC2_USER }}
-          key: ${{ secrets.V2_EC2_SSH_KEY }}
-          script: mkdir -p ~/authguard-v2/downloads
-
-      - name: Stage APK for portal download
-        run: |
-          # Only the public APK needs to be readable by the SCP container.
-          install -m 0644 mobile/build/app/outputs/flutter-apk/app-release.apk authguard.apk
-          test -s authguard.apk
-          test "$(stat -c '%a' authguard.apk)" = 644
-
-      - name: Publish APK to EC2 downloads
-        uses: appleboy/scp-action@v0.1.7
-        with:
-          host: ${{ secrets.V2_EC2_HOST }}
-          username: ${{ secrets.V2_EC2_USER }}
-          key: ${{ secrets.V2_EC2_SSH_KEY }}
-          source: 'authguard.apk'
-          target: '~/authguard-v2/downloads'

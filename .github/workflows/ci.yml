@@ -12,9 +12,6 @@ on:
       - 'v2/main'
       - 'release/v2'
   workflow_call:
-    secrets:
-      GOOGLE_SERVICES_JSON:
-        required: false
     inputs:
       baseline:
         type: string
@@ -26,8 +23,6 @@ on:
         value: ${{ jobs.changes.outputs.backend }}
       frontend:
         value: ${{ jobs.changes.outputs.frontend }}
-      mobile:
-        value: ${{ jobs.changes.outputs.mobile }}
       infra:
         value: ${{ jobs.changes.outputs.infra }}
   workflow_dispatch:
@@ -43,7 +38,6 @@ jobs:
     outputs:
       backend: ${{ (inputs.full || github.event_name == 'workflow_dispatch' || steps.filter.outputs.backend == 'true') && 'true' || 'false' }}
       frontend: ${{ (inputs.full || github.event_name == 'workflow_dispatch' || steps.filter.outputs.frontend == 'true') && 'true' || 'false' }}
-      mobile: ${{ (inputs.full || github.event_name == 'workflow_dispatch' || steps.filter.outputs.mobile == 'true') && 'true' || 'false' }}
       infra: ${{ (inputs.full || github.event_name == 'workflow_dispatch' || steps.filter.outputs.infra == 'true') && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v4
@@ -59,13 +53,12 @@ jobs:
               - 'deploy/*.mjs'
             backend:
               - 'backend/**'
-              - '.github/workflows/**'
+              - '.github/workflows/ci.yml'
+              - '.github/workflows/deploy-v2.yml'
             frontend:
               - 'frontend/**'
-              - '.github/workflows/**'
-            mobile:
-              - 'mobile/**'
-              - '.github/workflows/**'
+              - '.github/workflows/ci.yml'
+              - '.github/workflows/deploy-v2.yml'
 
   deployment-tests:
     runs-on: ubuntu-latest
@@ -171,51 +164,3 @@ jobs:
           npx tsc --noEmit
           NEXT_STANDALONE=1 npm run build
           test -s .next/standalone/server.js
-
-  mobile-ci:
-    name: Mobile (Flutter Analyze, Test & Debug APK)
-    needs: changes
-    if: ${{ needs.changes.outputs.mobile == 'true' }}
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Java 21
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '21'
-          cache: gradle
-          cache-dependency-path: |
-            mobile/android/**/*.gradle*
-            mobile/android/gradle.properties
-            mobile/android/gradle/wrapper/gradle-wrapper.properties
-            mobile/pubspec.lock
-
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: 'stable'
-          cache: true
-
-      - name: Install dependencies
-        working-directory: mobile
-        run: flutter pub get
-
-      - name: Analyze & Test
-        working-directory: mobile
-        run: |
-          flutter analyze
-          flutter test
-
-      - name: Build Debug APK
-        if: github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-        working-directory: mobile
-        env:
-          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
-        run: |
-          : "${GOOGLE_SERVICES_JSON:?Missing GOOGLE_SERVICES_JSON}"
-          printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
-          flutter build apk --debug

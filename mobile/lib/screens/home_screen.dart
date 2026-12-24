@@ -1,6 +1,8 @@
 import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+
 import '../models/paired_account.dart';
 import '../services/authguard_api.dart';
 import '../services/crypto_service.dart';
@@ -14,21 +16,18 @@ class HomeScreen extends StatefulWidget {
   final StorageService storage;
   final VoidCallback? onSettingsChanged;
 
-  const HomeScreen({
-    super.key,
-    required this.storage,
-    this.onSettingsChanged,
-  });
+  const HomeScreen({super.key, required this.storage, this.onSettingsChanged});
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
-  static const List<int> _pollBackoffSeconds = [10, 15, 30, 60];
+  static const List<int> _pollBackoffSeconds = [10, 15, 30];
 
   List<PairedAccount> _accounts = [];
   bool _loading = true;
+  bool _pollInFlight = false;
   bool _checkingLogins = false;
   bool _modalOpen = false;
   bool _isForeground = true;
@@ -105,27 +104,29 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _presentChallenge(PendingLoginChallenge challenge) async {
-    if (_modalOpen || _handledChallenges.contains(challenge.challengeId)) {
+    if (!mounted ||
+        !_isForeground ||
+        !challenge.expiresAt.isAfter(DateTime.now()) ||
+        _modalOpen ||
+        _handledChallenges.contains(challenge.challengeId)) {
       return;
     }
     final matching = _accounts.where((a) => a.deviceId == challenge.deviceId);
     if (matching.isEmpty || !mounted) return;
     final account = matching.first;
-    final resolvedChallenge = challenge.apiBaseUrl.isNotEmpty
-        ? challenge
-        : PendingLoginChallenge(
-            challengeId: challenge.challengeId,
-            nonce: challenge.nonce,
-            options: challenge.options,
-            expiresAt: challenge.expiresAt,
-            userId: challenge.userId,
-            account: challenge.account,
-            apiBaseUrl: AuthGuardApi.resolveBaseUrl(
-              account.apiBaseUrl,
-              override: _apiOverride,
-            ),
-            deviceId: challenge.deviceId,
-          );
+    final resolvedChallenge = PendingLoginChallenge(
+      challengeId: challenge.challengeId,
+      nonce: challenge.nonce,
+      options: challenge.options,
+      expiresAt: challenge.expiresAt,
+      userId: challenge.userId,
+      account: challenge.account,
+      apiBaseUrl: AuthGuardApi.resolveBaseUrl(
+        account.apiBaseUrl,
+        override: _apiOverride,
+      ),
+      deviceId: challenge.deviceId,
+    );
 
     _modalOpen = true;
     final result = await showModalBottomSheet<String>(
@@ -157,65 +158,63 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _checkPendingLogins({bool silent = false}) async {
-    if (_checkingLogins || _modalOpen || _accounts.isEmpty) return;
+    if (!mounted ||
+        !_isForeground ||
+        _pollInFlight ||
+        _modalOpen ||
+        _accounts.isEmpty) {
+      return;
+    }
     final pushAccounts = _accounts.where((a) => a.pushCapable).toList();
     if (pushAccounts.isEmpty) return;
 
+    _pollInFlight = true;
     if (!silent) {
       setState(() => _checkingLogins = true);
     }
 
     try {
+      var failed = 0;
       for (final account in pushAccounts) {
-        final challenges = await AuthGuardApi.fetchPendingChallenges(
-          account: account,
-          apiOverride: _apiOverride,
-        );
-        for (final challenge in challenges) {
-          if (_handledChallenges.contains(challenge.challengeId)) continue;
-          if (!mounted) return;
-          _modalOpen = true;
-          final result = await showModalBottomSheet<String>(
-            context: context,
-            isScrollControlled: true,
-            useSafeArea: true,
-            builder: (_) => PushApprovalSheet(
-              account: account,
-              challenge: challenge,
-              requireBiometric: _biometricEnabled,
-            ),
+        if (!mounted || !_isForeground || _modalOpen) return;
+        final List<PendingLoginChallenge> challenges;
+        try {
+          challenges = await AuthGuardApi.fetchPendingChallenges(
+            account: account,
+            apiOverride: _apiOverride,
           );
-          _modalOpen = false;
-          if (result != null) {
-            _handledChallenges.add(challenge.challengeId);
-            _backoffIndex = 0;
-            if (mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(
-                    result == 'approved'
-                        ? 'Sign-in approved for ${account.account}'
-                        : 'Sign-in denied',
-                  ),
-                ),
-              );
-            }
+        } catch (_) {
+          failed++;
+          continue;
+        }
+        for (final challenge in challenges) {
+          if (_handledChallenges.contains(challenge.challengeId) ||
+              !challenge.expiresAt.isAfter(DateTime.now())) {
+            continue;
           }
+          await _presentChallenge(challenge);
           return;
         }
       }
       if (!silent && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('No pending login requests')),
+          SnackBar(
+            content: Text(
+              failed == 0
+                  ? 'No pending login requests'
+                  : 'Could not check $failed account(s). Please retry.',
+            ),
+          ),
         );
       }
     } catch (e) {
       if (!silent && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not check requests: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Could not check requests: $e')));
       }
     } finally {
+      _pollInFlight = false;
       if (mounted && !silent) {
         setState(() => _checkingLogins = false);
       }
@@ -332,161 +331,161 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _accounts.isEmpty
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(28),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.qr_code_2_rounded,
-                          size: 72,
-                          color: theme.colorScheme.primary,
-                        ),
-                        const SizedBox(height: 16),
-                        Text(
-                          'No Accounts Paired Yet',
-                          style: theme.textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'Scan your AuthGuard V2 pairing QR code or paste the pairing payload to generate offline TOTP codes and approve push logins.',
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                        const SizedBox(height: 24),
-                        FilledButton.icon(
-                          onPressed: _openPairScreen,
-                          icon: const Icon(Icons.add_rounded),
-                          label: const Text('Pair Account'),
-                        ),
-                      ],
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(28),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.qr_code_2_rounded,
+                      size: 72,
+                      color: theme.colorScheme.primary,
                     ),
-                  ),
-                )
-              : ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
-                  itemCount: _accounts.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 12),
-                  itemBuilder: (context, index) {
-                    final item = _accounts[index];
-                    final code = CryptoService.generateTotp(item.secret);
-                    return Card(
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        side: BorderSide(
-                          color: theme.colorScheme.outlineVariant,
-                        ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'No Accounts Paired Yet',
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
                       ),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(16),
-                        onTap: () {
-                          Clipboard.setData(ClipboardData(text: code));
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text('Copied code for ${item.account}'),
-                              duration: const Duration(seconds: 2),
-                            ),
-                          );
-                        },
-                        onLongPress: () => _removeAccount(item),
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Scan your AuthGuard V2 pairing QR code or paste the pairing payload to generate offline TOTP codes and approve push logins.',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    FilledButton.icon(
+                      onPressed: _openPairScreen,
+                      icon: const Icon(Icons.add_rounded),
+                      label: const Text('Pair Account'),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          : ListView.separated(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+              itemCount: _accounts.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 12),
+              itemBuilder: (context, index) {
+                final item = _accounts[index];
+                final code = CryptoService.generateTotp(item.secret);
+                return Card(
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    side: BorderSide(color: theme.colorScheme.outlineVariant),
+                  ),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: () {
+                      Clipboard.setData(ClipboardData(text: code));
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text('Copied code for ${item.account}'),
+                          duration: const Duration(seconds: 2),
+                        ),
+                      );
+                    },
+                    onLongPress: () => _removeAccount(item),
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
                                   children: [
-                                    Row(
-                                      children: [
-                                        Text(
-                                          item.issuer,
-                                          style: theme.textTheme.labelMedium
-                                              ?.copyWith(
+                                    Text(
+                                      item.issuer,
+                                      style: theme.textTheme.labelMedium
+                                          ?.copyWith(
                                             color: theme.colorScheme.primary,
                                             fontWeight: FontWeight.w700,
                                           ),
+                                    ),
+                                    if (item.pushCapable) ...[
+                                      const SizedBox(width: 8),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 2,
                                         ),
-                                        if (item.pushCapable) ...[
-                                          const SizedBox(width: 8),
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 8,
-                                              vertical: 2,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: theme
-                                                  .colorScheme.primaryContainer,
-                                              borderRadius:
-                                                  BorderRadius.circular(10),
-                                            ),
-                                            child: Text(
-                                              'Push Paired',
-                                              style: theme.textTheme.labelSmall
-                                                  ?.copyWith(
-                                                color: theme.colorScheme
+                                        decoration: BoxDecoration(
+                                          color: theme
+                                              .colorScheme
+                                              .primaryContainer,
+                                          borderRadius: BorderRadius.circular(
+                                            10,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          'Push Paired',
+                                          style: theme.textTheme.labelSmall
+                                              ?.copyWith(
+                                                color: theme
+                                                    .colorScheme
                                                     .onPrimaryContainer,
                                               ),
-                                            ),
-                                          ),
-                                        ],
-                                      ],
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      item.account,
-                                      style:
-                                          theme.textTheme.bodyMedium?.copyWith(
-                                        color:
-                                            theme.colorScheme.onSurfaceVariant,
+                                        ),
                                       ),
-                                    ),
-                                    const SizedBox(height: 10),
-                                    Text(
-                                      _formatCode(code),
-                                      style: theme.textTheme.headlineMedium
-                                          ?.copyWith(
+                                    ],
+                                  ],
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  item.account,
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                Text(
+                                  _formatCode(code),
+                                  style: theme.textTheme.headlineMedium
+                                      ?.copyWith(
                                         fontWeight: FontWeight.w800,
                                         letterSpacing: 2,
                                       ),
-                                    ),
-                                  ],
                                 ),
-                              ),
-                              SizedBox(
-                                width: 44,
-                                height: 44,
-                                child: Stack(
-                                  alignment: Alignment.center,
-                                  children: [
-                                    CircularProgressIndicator(
-                                      value: progress,
-                                      strokeWidth: 4,
-                                      color: _remainingSeconds <= 5
-                                          ? theme.colorScheme.error
-                                          : theme.colorScheme.primary,
-                                    ),
-                                    Text(
-                                      '$_remainingSeconds',
-                                      style: theme.textTheme.labelSmall
-                                          ?.copyWith(fontWeight: FontWeight.w700),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
-                        ),
+                          SizedBox(
+                            width: 44,
+                            height: 44,
+                            child: Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                CircularProgressIndicator(
+                                  value: progress,
+                                  strokeWidth: 4,
+                                  color: _remainingSeconds <= 5
+                                      ? theme.colorScheme.error
+                                      : theme.colorScheme.primary,
+                                ),
+                                Text(
+                                  '$_remainingSeconds',
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
-                    );
-                  },
-                ),
+                    ),
+                  ),
+                );
+              },
+            ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _openPairScreen,
         icon: const Icon(Icons.qr_code_scanner_rounded),

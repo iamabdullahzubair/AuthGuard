@@ -47,8 +47,8 @@ type Enrollment = {
   provisioningUri: string;
   provisioningQr: string;
   secret: string;
-  pwaQr?: string;
-  pwaPayload?: string;
+  mobileQr?: string;
+  existingDeviceIds?: string[];
 };
 
 type UserPage = {
@@ -84,7 +84,7 @@ export function EndUsersClient({
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<EndUser | null>(null);
-  const [mode, setMode] = useState<'authenticator' | 'authguard_pwa'>('authenticator');
+  const [mode, setMode] = useState<'authenticator' | 'authguard_mobile'>('authenticator');
   const [enrollment, setEnrollment] = useState<Enrollment | null>(null);
   const [code, setCode] = useState('');
   const [devices, setDevices] = useState<Device[]>([]);
@@ -101,35 +101,34 @@ export function EndUsersClient({
   };
 
   useEffect(() => {
-    if (!selected || !enrollment || mode !== 'authguard_pwa') return;
+    if (!selected || !enrollment || mode !== 'authguard_mobile') return;
     let stopped = false;
-
+    let pending = false;
     const poll = async () => {
+      if (pending || stopped) return;
+      if (Date.now() >= Date.parse(enrollment.expiresAt)) {
+        setEnrollment(null);
+        setNotice({ kind: 'error', text: 'Pairing QR expired. Generate a new one to retry.' });
+        return;
+      }
+      pending = true;
       try {
-        const params = new URLSearchParams({
-          search: selected.email,
-          limit: '10',
-        });
-        const page = await apiRequest<UserPage>(`end-users?${params}`);
+        const result = await apiRequest<{ devices: Device[] }>(
+          `end-users/${encodeURIComponent(selected.id)}/devices`
+        );
         if (stopped) return;
-
-        const current = page.users.find((user) => user.id === selected.id);
-        if (current?.twoFactorEnabled && (current.activeDevices || 0) > 0) {
-          setUsers((existing) => existing.map((user) => (user.id === current.id ? current : user)));
-          setSelected(current);
-
-          const deviceResult = await apiRequest<{ devices: Device[] }>(
-            `end-users/${encodeURIComponent(current.id)}/devices`
-          );
-          setDevices(deviceResult.devices);
-          setEnrollment(null);
-          setNotice({
-            kind: 'success',
-            text: `AuthGuard device paired for ${current.email}.`,
-          });
-        }
+        const active = result.devices.filter((device) => device.status === 'active');
+        if (!active.some((device) => !enrollment.existingDeviceIds?.includes(device.id))) return;
+        const current = { ...selected, twoFactorEnabled: true, activeDevices: active.length };
+        setUsers((existing) => existing.map((user) => (user.id === current.id ? current : user)));
+        setSelected(current);
+        setDevices(result.devices);
+        setEnrollment(null);
+        setNotice({ kind: 'success', text: `AuthGuard device paired for ${current.email}.` });
       } catch {
-        /* Keep the QR visible; a later poll can recover from a transient network error. */
+        // Retry transient errors until the QR expires.
+      } finally {
+        pending = false;
       }
     };
 
@@ -216,6 +215,11 @@ export function EndUsersClient({
     setNotice(null);
 
     try {
+      const existingDeviceIds = mode === 'authguard_mobile'
+        ? (await apiRequest<{ devices: Device[] }>(
+            `end-users/${encodeURIComponent(user.id)}/devices`
+          )).devices.map((device) => device.id)
+        : [];
       const data = await apiRequest<Enrollment>(
         `end-users/${encodeURIComponent(user.id)}/enrollments`,
         {
@@ -223,7 +227,7 @@ export function EndUsersClient({
           body: JSON.stringify({ mode }),
         }
       );
-      setEnrollment(data);
+      setEnrollment({ ...data, existingDeviceIds });
     } catch (error) {
       setNotice({
         kind: 'error',
@@ -428,7 +432,7 @@ export function EndUsersClient({
           value={users.filter((user) => user.twoFactorEnabled).length}
         />
         <Metric
-          title="PWA devices on this page"
+          title="Mobile devices on this page"
           value={users.reduce((sum, user) => sum + (user.activeDevices || 0), 0)}
         />
       </section>
@@ -719,7 +723,7 @@ export function EndUsersClient({
                         icon: <KeyRound size={13} />,
                       },
                       {
-                        value: 'authguard_pwa',
+                        value: 'authguard_mobile',
                         label: 'AuthGuard Mobile App pairing',
                         icon: <Smartphone size={13} />,
                       },
@@ -751,10 +755,10 @@ export function EndUsersClient({
                   </div>
 
                   <div className="mt-3 flex flex-col items-center rounded-2xl border border-[#edf1ee] bg-[#fbfdfb] p-4">
-                    {mode === 'authguard_pwa' && enrollment.pwaQr ? (
+                    {mode === 'authguard_mobile' && enrollment.mobileQr ? (
                       <>
                         <Image
-                          src={enrollment.pwaQr}
+                          src={enrollment.mobileQr}
                           alt="AuthGuard Mobile App pairing QR"
                           width={240}
                           height={240}
@@ -837,8 +841,7 @@ export function EndUsersClient({
                     </form>
                   ) : (
                     <div className="mt-4 rounded-xl bg-[#f0faf3] px-3 py-2.5 text-[10px] text-[#286344]">
-                      Waiting for the AuthGuard PWA to prove the current code and complete device
-                      pairing…
+                      Waiting for the AuthGuard mobile app to complete pairing…
                     </div>
                   )}
                 </div>
@@ -855,7 +858,7 @@ export function EndUsersClient({
 
               {devices.length === 0 ? (
                 <div className="rounded-xl bg-[#fafcfa] px-3 py-4 text-center text-[10px] text-[#8b9890]">
-                  No active PWA devices are paired.
+                  No active mobile devices are paired.
                 </div>
               ) : (
                 <div className="divide-y divide-[#edf1ee] rounded-xl border border-[#edf1ee]">
@@ -924,7 +927,7 @@ export function EndUsersClient({
         title="Reset authenticator?"
         description={
           resetTarget
-            ? `This removes ${resetTarget.email}'s TOTP factor, revokes all paired PWA devices, and cancels pending enrollment or login requests. The user will need to enroll again.`
+            ? `This removes ${resetTarget.email}'s TOTP factor, revokes all paired mobile devices, and cancels pending enrollment or login requests. The user will need to enroll again.`
             : ''
         }
         confirmLabel="Reset 2FA"

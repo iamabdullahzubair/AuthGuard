@@ -449,10 +449,10 @@ export function ApiKeysClient({
 
       <section className="card p-5">
         <h2 className="text-[12px] font-semibold text-[#304037]">
-          Approve sign-ins with AuthGuard PWA
+          Approve sign-ins with AuthGuard Mobile
         </h2>
         <p className="mt-1 text-[10px] leading-5 text-[#87938b]">
-          After the user has enrolled an authenticator and paired an AuthGuard PWA device, create a
+          After the user has enrolled an authenticator and paired an AuthGuard mobile device, create a
           short-lived push challenge from your sign-in backend. Keep the returned challenge token
           server-side and poll with your tenant API key until the status is approved, denied or
           expired.
@@ -461,7 +461,7 @@ export function ApiKeysClient({
           {`curl -X POST "$AUTHGUARD_API/api/v2/integration/users/$USER_ID/push-login-challenges" \\\n  -H "X-API-Key: $AUTHGUARD_API_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '{}'`}
         </pre>
         <p className="mt-3 text-[10px] leading-5 text-[#87938b]">
-          The response includes the challenge number shown to the user; the AuthGuard PWA receives
+          The response includes the challenge number shown to the user; the AuthGuard mobile app receives
           three choices (one matches) in its push notification. It sends a signed-device response at{' '}
           <code>POST /api/v2/end-users/push-login/respond</code>. It signs the exact UTF-8 string{' '}
           <code>

@@ -44,7 +44,22 @@ export async function limitPushLoginResponses(req, res, next) {
 
 async function limitPushLoginAction(req, res, next, { action, maxAttempts, windowSeconds }) {
   try {
-    const subject = req.params.userId || req.params.challengeId || 'unknown';
+    const deviceId = action === 'pending' ? req.body?.device_id : null;
+    const subject =
+      req.params.userId ||
+      req.params.challengeId ||
+      (typeof deviceId === 'string' && deviceId.length <= 64 ? deviceId : 'unknown');
+    // Bound total requests per IP as well as each phone's polling loop.
+    if (action === 'pending') {
+      const ipKey = makeRateLimitKey('push-pending-ip:' + (req.ip || 'unknown'));
+      if (Number(await consumeAttempt(ipKey, windowSeconds)) > 120) {
+        return APIResponse.error(res, {
+          statusCode: 429,
+          code: 'PUSH_LOGIN_RATE_LIMITED',
+          message: 'Too many device checks. Try again shortly.',
+        });
+      }
+    }
     const tenantId = req.tenant?.id || 'public';
     const key = makeRateLimitKey(
       `push-login-${action}\0${tenantId}\0${subject}\0${req.ip || 'unknown'}`
@@ -81,7 +96,7 @@ export function limitPushLoginPolls(req, res, next) {
 
 export function limitPushLoginDetails(req, res, next) {
   return limitPushLoginAction(req, res, next, {
-    action: 'details',
+    action: 'pending',
     maxAttempts: 10,
     windowSeconds: 60,
   });

@@ -40,10 +40,10 @@ Flutter-based mobile authenticator for **AuthGuard V2**, supporting:
 
 ## Pairing & Testing Flow
 
-1. In the AuthGuard V2 Dashboard, start an **AuthGuard PWA/App Enrollment** for an end user.
+1. In the AuthGuard V2 Dashboard, start an **AuthGuard Mobile Enrollment** for an end user.
 2. On a physical phone, tap **Pair → Scan QR**. On an emulator, copy the enrollment JSON payload and paste it in **Pair → Paste Payload**.
 3. Confirm the target server host in the pairing prompt and tap **Trust & Pair**.
-4. Trigger a push login challenge from the V2 integration API — the app polls with adaptive backoff (`10s → 15s → 30s → 60s` while in foreground) or on-demand via the top-right notification icon, then presents the 3-number matching approval sheet.
+4. Trigger a push login challenge from the V2 integration API — the app polls with adaptive backoff (`10s → 15s → 30s` while in foreground) or on-demand via the top-right notification icon, then presents the 3-number matching approval sheet.
 
 ---
 

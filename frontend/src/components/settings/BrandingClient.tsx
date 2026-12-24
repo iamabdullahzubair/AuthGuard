@@ -131,7 +131,7 @@ export function BrandingClient({
             </div>
             <p className="mt-1 text-[9px] leading-4 text-[#849188]">
               Every push approval compares the same three-choice challenge shown on the sign-in
-              screen and the PWA.
+              screen and the mobile app.
             </p>
           </div>
         </div>

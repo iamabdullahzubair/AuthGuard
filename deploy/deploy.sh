@@ -101,6 +101,7 @@ if [[ -f docker-compose.yml ]]; then
   cp -r docker-compose.yml nginx "$previous/"
 fi
 mkdir -p nginx downloads
+chmod 755 downloads
 trap rollback ERR
 cp incoming/docker-compose.yml .
 cp incoming/nginx/*.conf nginx/

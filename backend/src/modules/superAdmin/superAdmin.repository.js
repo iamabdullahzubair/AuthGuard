@@ -64,7 +64,7 @@ export async function getPlatformAnalytics() {
     ),
     pool.query(
       `SELECT COUNT(*)::int AS total FROM end_user_devices
-        WHERE status = 'active' AND revoked_at IS NULL`
+        WHERE status = 'active' AND revoked_at IS NULL AND device_type = 'mobile'`
     ),
     pool.query(
       `SELECT COUNT(*)::int AS total FROM api_keys WHERE is_active = true AND revoked_at IS NULL`

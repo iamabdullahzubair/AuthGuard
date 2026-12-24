@@ -283,7 +283,7 @@ export async function beginEnrollment({ tenantId, userId, mode, memberId, req })
   }
 
   const active =
-    mode === 'authguard_pwa' && user.two_factor_enabled
+    mode === 'authguard_mobile' && user.two_factor_enabled
       ? await repo.findActiveFactor(tenantId, userId)
       : null;
   const reusesActiveSecret = Boolean(active);
@@ -330,7 +330,7 @@ export async function beginEnrollment({ tenantId, userId, mode, memberId, req })
     secret,
   };
 
-  if (mode === 'authguard_pwa') {
+  if (mode === 'authguard_mobile') {
     const payload = JSON.stringify({
       enroll_token: token,
       secret,
@@ -338,8 +338,8 @@ export async function beginEnrollment({ tenantId, userId, mode, memberId, req })
       issuer,
       version: 2,
     });
-    data.pwaQr = await qr(payload);
-    data.pwaPayload = payload;
+    data.mobileQr = await qr(payload);
+    data.mobilePayload = payload;
   }
 
   if (req) {
@@ -440,7 +440,7 @@ export async function verifyEnrollment({ tenantId, userId, enrollmentId, code, r
   return result;
 }
 
-export async function completePwaEnrollment({
+export async function completeMobileEnrollment({
   token,
   subscription,
   publicKey,
@@ -464,7 +464,7 @@ export async function completePwaEnrollment({
   });
 
   await auditRequest(req, {
-    event: 'END_USER_PWA_DEVICE_PAIRED',
+    event: 'END_USER_MOBILE_DEVICE_PAIRED',
     tenantId: enrollment.tenant_id,
     targetEmail: enrollment.email,
     actorRole: 'end_user_device',
@@ -638,7 +638,7 @@ export async function createPushLoginChallenge({ tenantId, userId, req }) {
       throw new EndUserError(403, 'End user is disabled', 'END_USER_DISABLED');
     throw new EndUserError(
       409,
-      'Enable an authenticator and pair an active PWA device before push login',
+      'Enable an authenticator and pair an active mobile device before push login',
       'PUSH_LOGIN_UNAVAILABLE'
     );
   }
@@ -670,7 +670,12 @@ export async function createPushLoginChallenge({ tenantId, userId, req }) {
         body: 'Select the number shown on your sign-in screen to approve.',
       };
       const result = await sendFcmPush(device.push_subscription.token, pushPayload);
-      if (result.expired) await repo.revokeExpiredPushDevice(device.id);
+      if (result.expired) {
+        await repo.revokeExpiredPushDevice(device.id);
+        throw Object.assign(new Error('Expired push subscription'), {
+          code: 'messaging/registration-token-not-registered',
+        });
+      }
       if (result.status < 200 || result.status >= 300) {
         throw new Error(`Push service returned HTTP ${result.status}`);
       }
@@ -679,12 +684,22 @@ export async function createPushLoginChallenge({ tenantId, userId, req }) {
   );
   const delivered = deliveries.filter((result) => result.status === 'fulfilled').length;
   const failed = deliveries.length - delivered;
+  // Only record provider codes. Raw errors can contain registration tokens or credentials.
+  const failureCodes = deliveries.flatMap((result) => {
+    if (result.status !== 'rejected') return [];
+    const code = result.reason?.code;
+    return [
+      typeof code === 'string' && /^(messaging|app)\/[a-z-]{1,64}$/.test(code)
+        ? code
+        : 'push-delivery-error',
+    ];
+  });
   await auditRequest(req, {
     event: 'END_USER_PUSH_LOGIN_REQUESTED',
     tenantId,
     targetEmail: endUser?.email,
     actorRole: 'api_key',
-    metadata: { challengeId: id, deviceCount: devices.length, delivered, failed },
+    metadata: { challengeId: id, deviceCount: devices.length, delivered, failed, failureCodes },
   });
   if (!delivered) {
     await repo.cancelPushChallenge(id);
@@ -715,20 +730,6 @@ export async function pollPushLoginChallenge({ tenantId, challengeId, challengeT
     status: challenge.status,
     ...(challenge.status === 'approved' ? { userId: challenge.user_id } : {}),
     expiresAt: challenge.expires_at,
-  };
-}
-
-export async function getPushLoginDetails(challengeId) {
-  const challenge = await repo.getPushChallengeForDevice(challengeId);
-  if (!challenge)
-    throw new EndUserError(410, 'Login request is expired or unavailable', 'CHALLENGE_EXPIRED');
-  return {
-    challengeId: challenge.id,
-    nonce: challenge.nonce,
-    options: challenge.challenge_options,
-    expiresAt: challenge.expires_at,
-    userId: challenge.user_id,
-    account: challenge.email,
   };
 }
 

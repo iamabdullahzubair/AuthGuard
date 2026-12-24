@@ -15,7 +15,7 @@ export async function listEndUsers(tenantId, { search, limit, offset }) {
   const [rows, count] = await Promise.all([
     pool.query(
       `SELECT u.id, u.external_id, u.email, u.status, u.two_factor_enabled, u.created_at, u.updated_at,
-        (SELECT COUNT(*)::int FROM end_user_devices d WHERE d.end_user_id = u.id AND d.status = 'active' AND d.revoked_at IS NULL) AS active_devices
+        (SELECT COUNT(*)::int FROM end_user_devices d WHERE d.end_user_id = u.id AND d.status = 'active' AND d.revoked_at IS NULL AND d.device_type = 'mobile') AS active_devices
        FROM end_users u
        WHERE ${where}
        ORDER BY u.created_at DESC, u.id DESC
@@ -43,7 +43,7 @@ export async function getEndUserStatus(tenantId, identifier) {
   const result = await pool.query(
     `SELECT u.id, u.email, u.external_id, u.status, u.two_factor_enabled,
             COUNT(d.id) FILTER (
-              WHERE d.status = 'active' AND d.revoked_at IS NULL
+              WHERE d.status = 'active' AND d.revoked_at IS NULL AND d.device_type = 'mobile'
                 AND d.push_subscription IS NOT NULL
             )::int AS active_devices
        FROM end_users u
@@ -218,6 +218,7 @@ export async function getEnrollment(tenantId, userId, enrollmentId) {
      WHERE e.tenant_id = $1
        AND e.end_user_id = $2
        AND e.id = $3
+       AND e.mode = 'authenticator'
        AND e.completed_at IS NULL
        AND e.expires_at > NOW()
        AND e.attempts < 10`,
@@ -329,7 +330,7 @@ async function insertDevice(client, enrollment, device) {
   const id = crypto.randomUUID();
   await client.query(
     `INSERT INTO end_user_devices (id, tenant_id, end_user_id, device_name, device_type, push_subscription, public_key, status)
-     VALUES ($1, $2, $3, $4, 'pwa', $5::jsonb, $6::jsonb, 'active')`,
+     VALUES ($1, $2, $3, $4, 'mobile', $5::jsonb, $6::jsonb, 'active')`,
     [
       id,
       enrollment.tenant_id,
@@ -349,7 +350,7 @@ export async function findEnrollmentByToken(tokenHash) {
      JOIN end_users u ON u.id = e.end_user_id
      JOIN tenants t ON t.id = e.tenant_id
      WHERE e.token_hash = $1
-       AND e.mode = 'authguard_pwa'
+       AND e.mode = 'authguard_mobile'
        AND e.completed_at IS NULL
        AND e.expires_at > NOW()
        AND e.attempts < 10
@@ -409,7 +410,7 @@ export async function listDevices(tenantId, userId) {
   const result = await pool.query(
     `SELECT id, device_name, device_type, status, last_used_at, created_at
      FROM end_user_devices
-     WHERE tenant_id = $1 AND end_user_id = $2 AND revoked_at IS NULL
+     WHERE tenant_id = $1 AND end_user_id = $2 AND revoked_at IS NULL AND device_type = 'mobile'
      ORDER BY created_at DESC`,
     [tenantId, userId]
   );
@@ -517,7 +518,7 @@ export async function createPushLoginChallenge({
        FROM end_user_devices
       WHERE tenant_id = $1 AND end_user_id = $2
         AND status = 'active' AND revoked_at IS NULL
-        AND push_subscription IS NOT NULL AND public_key IS NOT NULL`,
+        AND device_type = 'mobile' AND push_subscription IS NOT NULL AND public_key IS NOT NULL`,
     [tenantId, userId]
   );
   return devices.rows;
@@ -577,23 +578,8 @@ export async function getPushChallengeForResponse(challengeId, deviceId) {
       WHERE c.id = $1 AND d.id = $2 AND d.tenant_id = c.tenant_id
         AND c.status = 'pending' AND c.expires_at > NOW()
         AND u.status = 'active' AND u.two_factor_enabled = true
-        AND t.status = 'active' AND d.status = 'active' AND d.revoked_at IS NULL`,
+        AND t.status = 'active' AND d.status = 'active' AND d.revoked_at IS NULL AND d.device_type = 'mobile'`,
     [challengeId, deviceId]
-  );
-  return result.rows[0] || null;
-}
-
-export async function getPushChallengeForDevice(challengeId) {
-  const result = await pool.query(
-    `SELECT c.id, c.status, c.nonce, c.challenge_options, c.expires_at,
-            u.id AS user_id, u.email
-       FROM end_user_login_challenges c
-       JOIN end_users u ON u.id = c.end_user_id
-       JOIN tenants t ON t.id = c.tenant_id
-      WHERE c.id = $1 AND c.status = 'pending'
-        AND c.expires_at > NOW() AND u.status = 'active'
-        AND u.two_factor_enabled = true AND t.status = 'active'`,
-    [challengeId]
   );
   return result.rows[0] || null;
 }
@@ -604,7 +590,7 @@ export async function getActiveDeviceForPoll(deviceId) {
        FROM end_user_devices d
        JOIN end_users u ON u.id = d.end_user_id
        JOIN tenants t ON t.id = d.tenant_id
-      WHERE d.id = $1 AND d.status = 'active' AND d.revoked_at IS NULL
+      WHERE d.id = $1 AND d.status = 'active' AND d.revoked_at IS NULL AND d.device_type = 'mobile'
         AND u.status = 'active' AND u.two_factor_enabled = true
         AND t.status = 'active'`,
     [deviceId]
@@ -641,7 +627,7 @@ export async function decidePushChallenge({ challengeId, deviceId, decision }) {
            WHERE d.id = $2
              AND d.end_user_id = end_user_login_challenges.end_user_id
              AND d.tenant_id = end_user_login_challenges.tenant_id
-             AND d.status = 'active' AND d.revoked_at IS NULL
+             AND d.status = 'active' AND d.revoked_at IS NULL AND d.device_type = 'mobile'
              AND u.status = 'active' AND u.two_factor_enabled = true
              AND t.status = 'active'
         )

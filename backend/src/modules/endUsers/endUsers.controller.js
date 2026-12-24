@@ -27,7 +27,7 @@ const userSchema = z.object({
 });
 
 const enrollmentSchema = z.object({
-  mode: z.enum(['authguard_pwa', 'authenticator']).default('authenticator'),
+  mode: z.enum(['authguard_mobile', 'authenticator']).default('authenticator'),
 });
 
 const mobilePushSubscriptionSchema = z
@@ -383,15 +383,11 @@ export const endUsersController = {
     );
   },
 
-  async getPushLoginDetails(req, res) {
-    return APIResponse.success(res, await service.getPushLoginDetails(req.params.challengeId));
-  },
-
-  async completePwa(req, res) {
+  async completeMobile(req, res) {
     const input = parse(completeSchema, req.body);
     return APIResponse.success(
       res,
-      await service.completePwaEnrollment({
+      await service.completeMobileEnrollment({
         token: input.enroll_token,
         subscription: input.push_subscription,
         publicKey: input.public_key,

@@ -48,7 +48,7 @@ function tokenHash(token) {
 function makeSession({ memberId, req, deviceName, deviceType = 'web' }) {
   const token = crypto.randomBytes(32).toString('base64url');
   const expiresAt = new Date(Date.now() + env.V2_SESSION_TTL_DAYS * 24 * 60 * 60 * 1000);
-  const defaults = { web: 'Browser', pwa: 'Authenticator PWA', mobile: 'Mobile device' };
+  const defaults = { web: 'Browser', mobile: 'Mobile device' };
   const resolvedDeviceName = deviceName?.trim() || defaults[deviceType];
   return {
     token,

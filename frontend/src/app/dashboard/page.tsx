@@ -98,7 +98,7 @@ export default async function DashboardPage() {
               icon={ShieldCheck}
               label="Protected users"
               value={String(statsResult.data.users.protected)}
-              note={`${statsResult.data.activeDevices} active PWA devices`}
+              note={`${statsResult.data.activeDevices} active mobile devices`}
               tone="blue"
             />
             <SummaryCard

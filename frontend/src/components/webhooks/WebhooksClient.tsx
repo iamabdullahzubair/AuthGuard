@@ -755,7 +755,7 @@ function WebhookContract() {
     'user.enrolled': [
       ['userId', 'Newly enrolled end user ID'],
       ['email', 'End user email'],
-      ['method', 'authenticator or authguard_pwa'],
+      ['method', 'authenticator or authguard_mobile'],
     ],
     'webhook.test': [
       ['message', 'AuthGuard webhook test'],

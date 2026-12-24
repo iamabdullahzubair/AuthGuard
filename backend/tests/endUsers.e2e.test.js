@@ -41,7 +41,7 @@ function code(secret, time = Date.now()) {
 
 const uuid = () => crypto.randomUUID();
 
-test('end-user onboarding, TOTP, PWA push login, API key revocation and tenant scope', async (t) => {
+test('end-user onboarding, TOTP, mobile push login, API key revocation and tenant scope', async (t) => {
   const suffix = uuid();
   const tenantId = uuid();
   const otherTenantId = uuid();
@@ -49,8 +49,8 @@ test('end-user onboarding, TOTP, PWA push login, API key revocation and tenant s
   const sessionId = uuid();
   const token = crypto.randomBytes(32).toString('hex');
   const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
-  const pwaSigningKeys = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
-  const pwaPublicKey = pwaSigningKeys.publicKey.export({ format: 'jwk' });
+  const mobileSigningKeys = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const mobilePublicKey = mobileSigningKeys.publicKey.export({ format: 'jwk' });
   let keyId;
   let apiSecret;
   const otherSecret = `agv2_test_${crypto.randomBytes(32).toString('base64url')}`;
@@ -477,22 +477,29 @@ test('end-user onboarding, TOTP, PWA push login, API key revocation and tenant s
     const dashboardCreate = await fetch(`${base}/end-users`, {
       method: 'POST',
       headers: ownerHeaders,
-      body: JSON.stringify({ email: `pwa-user-${suffix}@example.invalid` }),
+      body: JSON.stringify({ email: `mobile-user-${suffix}@example.invalid` }),
     });
     assert.equal(dashboardCreate.status, 201);
-    const pwaUser = (await dashboardCreate.json()).data.user;
+    const mobileUser = (await dashboardCreate.json()).data.user;
 
-    const pwaEnrollRes = await fetch(`${base}/end-users/${pwaUser.id}/enrollments`, {
+    const mobileEnrollRes = await fetch(`${base}/end-users/${mobileUser.id}/enrollments`, {
       method: 'POST',
       headers: ownerHeaders,
-      body: JSON.stringify({ mode: 'authguard_pwa' }),
+      body: JSON.stringify({ mode: 'authguard_mobile' }),
     });
-    assert.equal(pwaEnrollRes.status, 201);
-    const pwaEnroll = (await pwaEnrollRes.json()).data;
-    assert.match(pwaEnroll.pwaQr, /^data:image\/png;base64,/);
-    const payload = JSON.parse(pwaEnroll.pwaPayload);
+    assert.equal(mobileEnrollRes.status, 201);
+    const mobileEnroll = (await mobileEnrollRes.json()).data;
+    assert.match(mobileEnroll.mobileQr, /^data:image\/png;base64,/);
+    const payload = JSON.parse(mobileEnroll.mobilePayload);
     assert.equal(payload.version, 2);
-    assert.equal(payload.account, pwaUser.email);
+    assert.equal(payload.account, mobileUser.email);
+
+    const wrongFlow = await fetch(base + '/end-users/' + mobileUser.id + '/enrollments/verify', {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({ enrollmentId: mobileEnroll.enrollmentId, code: code(payload.secret) }),
+    });
+    assert.equal(wrongFlow.status, 410);
 
     const pairedRes = await fetch(`${base}/end-users/enrollments/complete`, {
       method: 'POST',
@@ -500,7 +507,7 @@ test('end-user onboarding, TOTP, PWA push login, API key revocation and tenant s
       body: JSON.stringify({
         enroll_token: payload.enroll_token,
         push_subscription: { type: 'mobile_poll', platform: 'android' },
-        public_key: pwaPublicKey,
+        public_key: mobilePublicKey,
         device_name: 'E2E Mobile',
         totp_code: code(payload.secret),
       }),
@@ -510,13 +517,15 @@ test('end-user onboarding, TOTP, PWA push login, API key revocation and tenant s
     assert.equal(paired.devicePaired, true);
     assert.ok(paired.deviceId);
 
-    const devicesRes = await fetch(`${base}/end-users/${pwaUser.id}/devices`, {
+    const devicesRes = await fetch(`${base}/end-users/${mobileUser.id}/devices`, {
       headers: ownerHeaders,
     });
-    assert.equal((await devicesRes.json()).data.devices.length, 1);
+    const pairedDevices = (await devicesRes.json()).data.devices;
+    assert.equal(pairedDevices.length, 1);
+    assert.equal(pairedDevices[0].device_type, 'mobile');
 
     const challengeRes = await fetch(
-      `${base}/integration/users/${pwaUser.id}/push-login-challenges`,
+      `${base}/integration/users/${mobileUser.id}/push-login-challenges`,
       {
         method: 'POST',
         headers: keyHeaders,
@@ -529,11 +538,29 @@ test('end-user onboarding, TOTP, PWA push login, API key revocation and tenant s
     assert.equal(new Set(loginChallenge.options).size, 3);
     assert.ok(loginChallenge.options.includes(loginChallenge.challengeNumber));
 
+    const ts = Date.now();
+    const pollProof = crypto.sign(
+      'sha256',
+      Buffer.from(['AuthGuard-Pending-Poll', 'v1', paired.deviceId, ts].join('\n')),
+      { key: mobileSigningKeys.privateKey, dsaEncoding: 'ieee-p1363' }
+    );
+    const pending = await fetch(base + '/end-users/push-login/pending', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        device_id: paired.deviceId,
+        ts,
+        signature: pollProof.toString('base64url'),
+      }),
+    });
+    assert.equal(pending.status, 200);
+    assert.equal((await pending.json()).data.challenges[0].challengeId, loginChallenge.challengeId);
+
     const decision = 'approved';
     const signedMessage = `AuthGuard-Push-Login\nv1\n${loginChallenge.challengeId}\n${loginChallenge.nonce}\n${decision}\n${loginChallenge.challengeNumber}\n${paired.deviceId}`;
     const signature = crypto
       .sign('sha256', Buffer.from(signedMessage), {
-        key: pwaSigningKeys.privateKey,
+        key: mobileSigningKeys.privateKey,
         dsaEncoding: 'ieee-p1363',
       })
       .toString('base64url');
@@ -572,7 +599,7 @@ test('end-user onboarding, TOTP, PWA push login, API key revocation and tenant s
     assert.equal(pollRes.status, 200);
     const pollData = (await pollRes.json()).data;
     assert.equal(pollData.status, 'approved');
-    assert.equal(pollData.userId, pwaUser.id);
+    assert.equal(pollData.userId, mobileUser.id);
     const webhookEvents = await pool.query(
       `SELECT event, payload FROM webhook_outbox WHERE tenant_id = $1`,
       [tenantId]
@@ -601,30 +628,30 @@ test('end-user onboarding, TOTP, PWA push login, API key revocation and tenant s
     });
     assert.equal(replayResponse.status, 404);
 
-    const integrationDevices = await fetch(`${base}/integration/users/${pwaUser.id}/devices`, {
+    const integrationDevices = await fetch(`${base}/integration/users/${mobileUser.id}/devices`, {
       headers: keyHeaders,
     });
     assert.equal(integrationDevices.status, 200);
     assert.equal((await integrationDevices.json()).data.devices.length, 1);
     const integrationDeviceRevoke = await fetch(
-      `${base}/integration/users/${pwaUser.id}/devices/${paired.deviceId}`,
+      `${base}/integration/users/${mobileUser.id}/devices/${paired.deviceId}`,
       { method: 'DELETE', headers: keyHeaders }
     );
     assert.equal(integrationDeviceRevoke.status, 200);
 
-    const disable = await fetch(`${base}/end-users/${pwaUser.id}/status`, {
+    const disable = await fetch(`${base}/end-users/${mobileUser.id}/status`, {
       method: 'PATCH',
       headers: ownerHeaders,
       body: JSON.stringify({ status: 'disabled' }),
     });
     assert.equal(disable.status, 200);
 
-    const devicesAfterDisable = await fetch(`${base}/end-users/${pwaUser.id}/devices`, {
+    const devicesAfterDisable = await fetch(`${base}/end-users/${mobileUser.id}/devices`, {
       headers: ownerHeaders,
     });
     assert.equal((await devicesAfterDisable.json()).data.devices.length, 0);
 
-    const disabledTotp = await fetch(`${base}/integration/users/${pwaUser.id}/totp/verify`, {
+    const disabledTotp = await fetch(`${base}/integration/users/${mobileUser.id}/totp/verify`, {
       method: 'POST',
       headers: keyHeaders,
       body: JSON.stringify({
@@ -633,7 +660,7 @@ test('end-user onboarding, TOTP, PWA push login, API key revocation and tenant s
     });
     assert.equal(disabledTotp.status, 403);
 
-    const resetFactor = await fetch(`${base}/end-users/${pwaUser.id}/reset-2fa`, {
+    const resetFactor = await fetch(`${base}/end-users/${mobileUser.id}/reset-2fa`, {
       method: 'POST',
       headers: ownerHeaders,
       body: '{}',
@@ -647,7 +674,7 @@ test('end-user onboarding, TOTP, PWA push login, API key revocation and tenant s
       body: JSON.stringify({
         enroll_token: payload.enroll_token,
         push_subscription: { type: 'mobile_poll', platform: 'android' },
-        public_key: pwaPublicKey,
+        public_key: mobilePublicKey,
         device_name: 'E2E Mobile',
         totp_code: code(payload.secret),
       }),
@@ -658,7 +685,7 @@ test('end-user onboarding, TOTP, PWA push login, API key revocation and tenant s
       tenantId,
     ]);
     assert.ok(audit.rows.some((row) => row.event === 'END_USER_CREATED'));
-    assert.ok(audit.rows.some((row) => row.event === 'END_USER_PWA_DEVICE_PAIRED'));
+    assert.ok(audit.rows.some((row) => row.event === 'END_USER_MOBILE_DEVICE_PAIRED'));
     assert.ok(audit.rows.some((row) => row.event === 'END_USER_TOTP_VERIFIED'));
     assert.ok(audit.rows.some((row) => row.event === 'END_USER_2FA_RESET'));
     const savedTour = await pool.query(
@@ -713,7 +740,7 @@ test('end-user onboarding, TOTP, PWA push login, API key revocation and tenant s
     assert.equal(revokeRotated.status, 200);
 
     t.diagnostic(
-      'HTTP/database flow passed: end-user onboarding/TOTP, PWA push approvals, tenant settings, webhook management/retry, audit records and API-key revocation.'
+      'HTTP/database flow passed: end-user onboarding/TOTP, mobile push approvals, tenant settings, webhook management/retry, audit records and API-key revocation.'
     );
   } finally {
     if (server) {

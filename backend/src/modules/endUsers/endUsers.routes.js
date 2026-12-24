@@ -26,7 +26,7 @@ router.use((_req, res, next) => {
 router.post(
   '/enrollments/complete',
   limitEndUserTotpAttempts,
-  wrap(endUsersController.completePwa)
+  wrap(endUsersController.completeMobile)
 );
 router.post(
   '/push-login/pending',
@@ -37,11 +37,6 @@ router.post(
   '/push-login/respond',
   limitPushLoginResponses,
   wrap(endUsersController.respondToPushLogin)
-);
-router.get(
-  '/push-login/:challengeId',
-  limitPushLoginDetails,
-  wrap(endUsersController.getPushLoginDetails)
 );
 
 router.use(requireSession, requirePasswordChangeComplete, requireTenantOwner);

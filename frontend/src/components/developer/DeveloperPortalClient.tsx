@@ -60,7 +60,7 @@ const operations: Operation[] = [
     title: 'List paired devices',
     method: 'GET',
     path: '/users/:userId/devices',
-    summary: 'Lists active and revoked device IDs so you can manage PWA access.',
+    summary: 'Lists active and revoked device IDs so you can manage mobile access.',
     auth: 'key',
     fields: ['userId'],
   },
@@ -90,7 +90,7 @@ const operations: Operation[] = [
     title: 'Revoke a paired device',
     method: 'DELETE',
     path: '/users/:userId/devices/:deviceId',
-    summary: 'Revokes one PWA device so it can no longer approve sign-in requests.',
+    summary: 'Revokes one mobile device so it can no longer approve sign-in requests.',
     auth: 'key',
     fields: ['userId', 'deviceId'],
     destructive: true,
@@ -100,7 +100,7 @@ const operations: Operation[] = [
     title: 'Start / rotate enrollment',
     method: 'POST',
     path: '/users/:userId/enrollments',
-    summary: 'Starts authenticator or AuthGuard PWA enrollment. Setup material is sensitive.',
+    summary: 'Use mode authenticator for TOTP or authguard_mobile for mobile pairing. Keep setup material private.',
     auth: 'key',
     fields: ['userId'],
     body: '{\n  "mode": "authenticator"\n}',
@@ -127,10 +127,10 @@ const operations: Operation[] = [
   },
   {
     id: 'push-create',
-    title: 'Create PWA push challenge',
+    title: 'Create mobile push challenge',
     method: 'POST',
     path: '/users/:userId/push-login-challenges',
-    summary: 'Sends a number-matching request to paired PWA devices. Expires after one minute.',
+    summary: 'Sends a number-matching request to paired mobile devices. Expires after one minute.',
     auth: 'key',
     fields: ['userId'],
     body: '{}',
@@ -146,7 +146,7 @@ const operations: Operation[] = [
     body: '{\n  "challenge_token": "<challenge-token>"\n}',
   },
   {
-    id: 'pwa-complete',
+    id: 'mobile-complete',
     title: 'Complete mobile pairing',
     method: 'POST',
     path: '/end-users/enrollments/complete',
@@ -155,21 +155,21 @@ const operations: Operation[] = [
     body: '{\n  "enroll_token": "<pairing-token>",\n  "push_subscription": { "type": "fcm", "platform": "android", "token": "<fcm-token>" },\n  "public_key": { "kty": "EC", "crv": "P-256", "x": "<base64url>", "y": "<base64url>" },\n  "device_name": "User phone",\n  "totp_code": "123456"\n}',
   },
   {
-    id: 'push-details',
-    title: 'Get PWA challenge details',
-    method: 'GET',
-    path: '/end-users/push-login/:challengeId',
-    summary: 'PWA reads the challenge nonce and number choices before signing a decision.',
+    id: 'push-pending',
+    title: 'Check pending mobile approvals',
+    method: 'POST',
+    path: '/end-users/push-login/pending',
+    summary: 'The paired app signs the device ID and current Unix timestamp in milliseconds.',
     auth: 'device',
-    fields: ['challengeId'],
+    body: '{\n  "device_id": "<device-id>",\n  "ts": 0,\n  "signature": "<base64url-signature>"\n}',
   },
   {
     id: 'push-respond',
-    title: 'Submit signed PWA decision',
+    title: 'Submit signed mobile decision',
     method: 'POST',
     path: '/end-users/push-login/respond',
     summary:
-      'PWA sends the decision, chosen number, and ECDSA signature from its paired device key.',
+      'The mobile app sends the decision, chosen number, and ECDSA signature from its paired device key.',
     auth: 'device',
     body: '{\n  "challenge_id": "<challenge-id>",\n  "device_id": "<device-id>",\n  "decision": "approved",\n  "chosen_number": 42,\n  "signature": "<base64url-signature>"\n}',
   },
@@ -251,11 +251,11 @@ export function DeveloperPortalClient() {
       const consolePath =
         selected.auth === 'key'
           ? path.replace(/^\//, '')
-          : selected.id === 'pwa-complete'
-            ? 'pwa/enrollments-complete'
-            : selected.id === 'push-details'
-              ? `pwa/push-login/${encodeURIComponent(challengeId)}`
-              : 'pwa/push-respond';
+          : selected.id === 'mobile-complete'
+            ? 'mobile/enrollments-complete'
+            : selected.id === 'push-pending'
+              ? 'mobile/push-pending'
+              : 'mobile/push-respond';
       const response = await fetch(`/api/integration/${consolePath}`, {
         method: selected.method,
         headers: {
@@ -302,7 +302,7 @@ export function DeveloperPortalClient() {
             API reference
           </h1>
           <p className="mt-1.5 max-w-2xl text-[12px] leading-5 text-[#849088]">
-            Integrate tenant user onboarding, TOTP verification, AuthGuard PWA pairing, and push
+            Integrate tenant user onboarding, TOTP verification, AuthGuard Mobile pairing, and push
             approvals.
           </p>
         </div>
@@ -326,7 +326,7 @@ export function DeveloperPortalClient() {
           [
             '3',
             'Protect sign-in',
-            'Verify TOTP or request number-matching approval from a paired AuthGuard PWA.',
+            'Verify TOTP or request number-matching approval from a paired AuthGuard mobile device.',
           ],
         ].map(([number, title, description]) => (
           <article key={number} className="card flex gap-3 p-4">
@@ -366,7 +366,7 @@ export function DeveloperPortalClient() {
           <div className="border-b border-[#edf1ee] px-5 py-4">
             <h2 className="text-[13px] font-semibold text-[#304037]">API catalogue</h2>
             <p className="mt-1 text-[10px] text-[#87938b]">
-              Tenant integration and PWA device endpoints supported by V2.
+              Tenant integration and mobile device endpoints supported by V2.
             </p>
           </div>
           <div className="divide-y divide-[#edf1ee]">
@@ -389,7 +389,7 @@ export function DeveloperPortalClient() {
                   <span
                     className={`ml-auto rounded-full px-2 py-1 text-[8px] ${operation.auth === 'key' ? 'bg-[#f2f4f3] text-[#6f7e75]' : 'bg-[#fff7e7] text-[#99722d]'}`}
                   >
-                    {operation.auth === 'key' ? 'Tenant API key' : 'PWA device flow'}
+                    {operation.auth === 'key' ? 'Tenant API key' : 'Mobile device flow'}
                   </span>
                 </div>
                 <code className="mt-2 block break-all text-[9px] text-[#6b7b71]">
@@ -452,7 +452,7 @@ export function DeveloperPortalClient() {
               </div>
             ) : (
               <div className="flex gap-2 rounded-xl border border-[#dce8df] bg-[#f5faf6] p-3 text-[10px] leading-4 text-[#587263]">
-                <ShieldCheck size={15} className="mt-0.5 shrink-0" /> PWA endpoint: enrollment token
+                <ShieldCheck size={15} className="mt-0.5 shrink-0" /> Mobile endpoint: enrollment token
                 or signed device request is used instead of a tenant API key.
               </div>
             )}
@@ -696,7 +696,7 @@ export function DeveloperPortalClient() {
               six-digit code and call TOTP verification.
             </li>
             <li>
-              <strong className="text-[#52645a]">3. Optional PWA approval:</strong> request a push
+              <strong className="text-[#52645a]">3. Optional mobile approval:</strong> request a push
               challenge, display the number to the user, and poll with the returned challenge token
               until it resolves.
             </li>

@@ -11,20 +11,15 @@ function error(status: number, message: string, code: string) {
 }
 
 function allowedUpstreamPath(method: string, parts: string[]) {
-  if (parts[0] === 'pwa') {
+  if (parts[0] === 'mobile') {
     if (method === 'POST' && parts.length === 2 && parts[1] === 'enrollments-complete') {
       return '/api/v2/end-users/enrollments/complete';
     }
     if (method === 'POST' && parts.length === 2 && parts[1] === 'push-respond') {
       return '/api/v2/end-users/push-login/respond';
     }
-    if (
-      method === 'GET' &&
-      parts.length === 3 &&
-      parts[1] === 'push-login' &&
-      uuid.test(parts[2])
-    ) {
-      return `/api/v2/end-users/push-login/${encodeURIComponent(parts[2])}`;
+    if (method === 'POST' && parts.length === 2 && parts[1] === 'push-pending') {
+      return '/api/v2/end-users/push-login/pending';
     }
     return null;
   }
@@ -123,7 +118,7 @@ async function proxy(request: NextRequest, context: { params: { path: string[] }
       'ENDPOINT_NOT_AVAILABLE'
     );
   }
-  const requiresKey = path[0] !== 'pwa';
+  const requiresKey = path[0] !== 'mobile';
   if (requiresKey && !/^agv2_(?:live|test)_[A-Za-z0-9_-]{40,60}$/.test(key)) {
     return error(400, 'Enter a valid V2 tenant API key.', 'API_KEY_FORMAT_INVALID');
   }

@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
+
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+
 import '../models/paired_account.dart';
 
 @pragma('vm:entry-point')
@@ -34,21 +36,17 @@ class FcmService {
         _firebaseMessagingBackgroundHandler,
       );
       final messaging = FirebaseMessaging.instance;
-      await messaging.requestPermission(
-        alert: true,
-        badge: true,
-        sound: true,
-      );
+      await messaging.requestPermission(alert: true, badge: true, sound: true);
 
       FirebaseMessaging.onMessage.listen((message) {
-        final challenge = _parseChallenge(message.data);
+        final challenge = parseChallenge(message.data);
         if (challenge != null) {
           _controller.add(challenge);
         }
       });
 
       FirebaseMessaging.onMessageOpenedApp.listen((message) {
-        final challenge = _parseChallenge(message.data);
+        final challenge = parseChallenge(message.data);
         if (challenge != null) {
           _controller.add(challenge);
         }
@@ -56,7 +54,7 @@ class FcmService {
 
       final initialMessage = await messaging.getInitialMessage();
       if (initialMessage != null) {
-        _initialChallenge = _parseChallenge(initialMessage.data);
+        _initialChallenge = parseChallenge(initialMessage.data);
       }
 
       _initialized = true;
@@ -78,32 +76,38 @@ class FcmService {
     }
   }
 
-  static PendingLoginChallenge? _parseChallenge(Map<String, dynamic> data) {
+  static PendingLoginChallenge? parseChallenge(Map<String, dynamic> data) {
     if (data['type'] != 'login_request') return null;
     final challengeId = data['challenge_id']?.toString() ?? '';
     final nonce = data['nonce']?.toString() ?? '';
     final deviceId = data['device_id']?.toString() ?? '';
-    final apiBaseUrl = data['api_base_url']?.toString() ?? '';
+
     final expiresRaw = data['expires_at']?.toString() ?? '';
     if (challengeId.isEmpty || nonce.isEmpty || deviceId.isEmpty) return null;
 
-    List<int> options = [];
+    final expiry = DateTime.tryParse(expiresRaw);
+    if (expiry == null || !expiry.isAfter(DateTime.now())) return null;
+    final List<int> options;
     try {
       final decoded = jsonDecode(data['options']?.toString() ?? '[]');
-      if (decoded is List) {
-        options = decoded.map((e) => (e as num).toInt()).toList();
+      if (decoded is! List || decoded.length != 3) return null;
+      options = decoded.cast<int>().toList();
+      if (options.toSet().length != 3 ||
+          options.any((value) => value < 10 || value > 99)) {
+        return null;
       }
-    } catch (_) {}
+    } catch (_) {
+      return null;
+    }
 
     return PendingLoginChallenge(
       challengeId: challengeId,
       nonce: nonce,
       options: options,
-      expiresAt: DateTime.tryParse(expiresRaw) ??
-          DateTime.now().add(const Duration(minutes: 2)),
+      expiresAt: expiry,
       userId: data['user_id']?.toString() ?? '',
       account: data['account']?.toString() ?? '',
-      apiBaseUrl: apiBaseUrl,
+      apiBaseUrl: '',
       deviceId: deviceId,
     );
   }

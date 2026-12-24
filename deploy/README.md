@@ -1,10 +1,10 @@
 # AuthGuard V2 releases
 
-Push to `release/v2` for selective deployment. A manual run on that branch rebuilds everything.
-The first run without a successful baseline also builds everything. Release checks compare
-against the last successful workflow SHA to include pending changes after failed runs.
-A workflow edit selects all three components. A mobile release must pass signing and
-artifact upload before a combined server release can proceed.
+Server releases on release/v2 compare against the last successful server workflow.
+A manual server run rebuilds both images. Mobile CI runs independently on mobile or
+mobile workflow changes. Run Mobile manually on release/v2 to publish a signed APK.
+Other branches use debug builds. APKs are staged outside the public directory
+and renamed after transfer so interrupted uploads preserve the previous download.
 
 ## EC2 setup
 

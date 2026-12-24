@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import admin from 'firebase-admin';
+import { cert, initializeApp } from 'firebase-admin/app';
+import { getMessaging } from 'firebase-admin/messaging';
 import { env } from '../../config/env.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -9,7 +10,7 @@ const backendRoot = path.resolve(here, '../../../');
 
 let messagingInstance = null;
 
-function getMessaging() {
+function getPushMessaging() {
   if (messagingInstance) return messagingInstance;
 
   let serviceAccount = null;
@@ -23,17 +24,13 @@ function getMessaging() {
   }
 
   if (!serviceAccount) {
-    throw new Error(
-      'FCM is not configured: set V2_FCM_SERVICE_ACCOUNT_PATH or V2_FCM_SERVICE_ACCOUNT_JSON'
-    );
-  }
-
-  if (!admin.apps.length) {
-    admin.initializeApp({
-      credential: admin.credential.cert(serviceAccount),
+    throw Object.assign(new Error('FCM service account is missing'), {
+      code: 'app/missing-credential',
     });
   }
-  messagingInstance = admin.messaging();
+
+  const app = initializeApp({ credential: cert(serviceAccount) }, 'authguard-push');
+  messagingInstance = getMessaging(app);
   return messagingInstance;
 }
 
@@ -46,7 +43,7 @@ const EXPIRED_ERROR_CODES = new Set([
  * Send a high-priority FCM login approval push to an Android/iOS device.
  */
 export async function sendFcmPush(token, payload) {
-  const messaging = getMessaging();
+  const messaging = getPushMessaging();
   try {
     await messaging.send({
       token,
@@ -61,14 +58,13 @@ export async function sendFcmPush(token, payload) {
         mode: String(payload.mode || 'number_choice'),
         options: JSON.stringify(payload.options || []),
         expires_at: String(payload.expires_at || ''),
-        api_base_url: String(payload.api_base_url || ''),
         user_id: String(payload.user_id || ''),
         account: String(payload.account || ''),
         device_id: String(payload.device_id || ''),
       },
       android: {
         priority: 'high',
-        ttl: 120 * 1000,
+        ttl: 60 * 1000,
         notification: {
           channelId: 'authguard_login_requests',
           priority: 'max',
