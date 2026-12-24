@@ -49,7 +49,7 @@ class AuthGuardApi {
   /// Uses [defaultApiBaseUrl] unless a debug override is explicitly provided.
   /// Enforces HTTPS in release builds and for all non-local hosts.
   static String resolveBaseUrl(String rawUrl, {String override = ''}) {
-    final candidate = override.trim().isNotEmpty
+    final candidate = (kDebugMode && override.trim().isNotEmpty)
         ? override.trim()
         : (rawUrl.trim().isNotEmpty ? rawUrl.trim() : defaultApiBaseUrl);
     if (candidate.isEmpty) {
