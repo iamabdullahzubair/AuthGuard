@@ -67,6 +67,10 @@ export async function sendFcmPush(token, payload) {
         ttl: 60 * 1000,
         notification: {
           channelId: 'authguard_login_requests',
+          icon: 'ic_login_request',
+          color: '#5345CB',
+          visibility: 'private',
+          tag: String(payload.challenge_id || 'sign-in'),
           priority: 'max',
           defaultSound: true,
         },

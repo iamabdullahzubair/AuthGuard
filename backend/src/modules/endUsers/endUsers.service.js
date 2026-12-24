@@ -666,8 +666,8 @@ export async function createPushLoginChallenge({ tenantId, userId, req }) {
         user_id: userId,
         account: endUser?.email,
         device_id: device.id,
-        title: 'Login Approval Request',
-        body: 'Select the number shown on your sign-in screen to approve.',
+        title: 'AuthGuard sign-in request',
+        body: 'Tap to review this sign-in. Deny it if you did not request it.',
       };
       const result = await sendFcmPush(device.push_subscription.token, pushPayload);
       if (result.expired) {

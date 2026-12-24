@@ -1,5 +1,22 @@
 # AuthGuard V2 Mobile (Android Authenticator)
 
+## Portal updates
+
+Install the first update-aware release from the portal. Open the app to check
+for a newer build, or tap the update icon in the app bar. Resume checks run
+after four hours. A failed check never blocks offline codes.
+
+The release workflow uses 1000 plus the mobile workflow run number as the
+Android version code. Keep the same signing key, package name and workflow
+counter for upgrades. The portal serves `/downloads/version.json` after
+publishing the signed APK. Tapping Download opens the fixed HTTPS portal APK
+in the browser. Open the download and confirm the Android installer prompt.
+Keep existing app data and paired accounts by updating in place.
+
+Android sign-in alerts use the **Sign-in requests** channel. Enable notifications
+for AuthGuard in Android settings. The app shows the account and matching
+numbers inside the approval sheet, not in the notification text.
+
 Flutter-based mobile authenticator for **AuthGuard V2**, supporting:
 
 - **Offline 6-digit TOTP** generation (30-second interval, SHA-1) with encrypted local secret storage (`flutter_secure_storage`).

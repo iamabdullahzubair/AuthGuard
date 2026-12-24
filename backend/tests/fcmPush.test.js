@@ -16,7 +16,10 @@ test('Firebase Admin initializes and handles delivery and stale tokens offline',
     }),
   });
   const { sendFcmPush } = await import('../src/modules/endUsers/fcmPush.js');
-  t.mock.method(Messaging.prototype, 'send', async ({ token }) => {
+  t.mock.method(Messaging.prototype, 'send', async ({ token, android }) => {
+    assert.equal(android.notification.channelId, 'authguard_login_requests');
+    assert.equal(android.notification.visibility, 'private');
+    assert.equal(android.notification.icon, 'ic_login_request');
     if (token === 'stale') {
       throw Object.assign(new Error('Expired'), {
         code: 'messaging/registration-token-not-registered',

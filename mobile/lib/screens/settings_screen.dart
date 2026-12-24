@@ -1,5 +1,6 @@
 import 'package:local_auth/local_auth.dart';
 import 'package:material_ui/material_ui.dart';
+
 import '../services/storage_service.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -50,7 +51,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
 
     try {
-      final canCheck = await _localAuth.canCheckBiometrics ||
+      final canCheck =
+          await _localAuth.canCheckBiometrics ||
           await _localAuth.isDeviceSupported();
       if (!canCheck) {
         if (!mounted) return;
@@ -82,9 +84,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Biometric error: $e')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Biometric error: $e')));
     }
   }
 
@@ -93,9 +94,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await widget.storage.setBiometricEnabled(_biometric);
     await widget.storage.setApiOverride(_apiOverrideController.text);
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Settings saved')),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Settings saved')));
     Navigator.of(context).pop(true);
   }
 
@@ -115,50 +115,53 @@ class _SettingsScreenState extends State<SettingsScreen> {
         Navigator.of(context).pop(_changed);
       },
       child: Scaffold(
-      appBar: AppBar(title: const Text('Settings')),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              padding: const EdgeInsets.all(20),
-              children: [
-                SwitchListTile(
-                  title: const Text('Biometric App & Approval Lock'),
-                  subtitle: const Text(
-                    'Require Fingerprint / Face ID when opening app or approving sign-ins',
+        appBar: AppBar(title: const Text('Settings')),
+        body: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : ListView(
+                padding: const EdgeInsets.all(20),
+                children: [
+                  SwitchListTile(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    tileColor: Theme.of(context).colorScheme.surfaceContainer,
+                    title: const Text('App lock'),
+                    subtitle: const Text(
+                      'Verify your identity to open AuthGuard and approve sign-ins.',
+                    ),
+                    value: _biometric,
+                    onChanged: _toggleBiometric,
                   ),
-                  value: _biometric,
-                  onChanged: _toggleBiometric,
-                ),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: _deviceNameController,
-                  decoration: const InputDecoration(
-                    labelText: 'Default Device Name',
-                    border: OutlineInputBorder(),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: _deviceNameController,
+                    decoration: const InputDecoration(
+                      labelText: 'Device name',
+                      border: OutlineInputBorder(),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: _apiOverrideController,
-                  decoration: const InputDecoration(
-                    labelText: 'API Base URL Override (Optional)',
-                    hintText: 'http://192.168.1.6:3100/api/v2',
-                    helperText:
-                        'Leave empty to use default AuthGuard backend. For Emulator use http://10.0.2.2:3100/api/v2',
-                    helperMaxLines: 2,
-                    border: OutlineInputBorder(),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: _apiOverrideController,
+                    decoration: const InputDecoration(
+                      labelText: 'API Base URL Override (Optional)',
+                      hintText: 'http://192.168.1.6:3100/api/v2',
+                      helperText: 'Leave empty to use default AuthGuard backend. For Emulator use http://10.0.2.2:3100/api/v2',
+                      helperMaxLines: 2,
+                      border: OutlineInputBorder(),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 24),
-                FilledButton(
-                  onPressed: _save,
-                  style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
+                  const SizedBox(height: 24),
+                  FilledButton(
+                    onPressed: _save,
+                    style: FilledButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                    ),
+                    child: const Text('Save Settings'),
                   ),
-                  child: const Text('Save Settings'),
-                ),
-              ],
-            ),
+                ],
+              ),
       ),
     );
   }

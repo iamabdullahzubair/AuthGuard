@@ -1,6 +1,8 @@
 import 'dart:convert';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+
 import '../models/paired_account.dart';
 import '../services/authguard_api.dart';
 import '../services/crypto_service.dart';
@@ -48,7 +50,9 @@ class _PairAccountScreenState extends State<PairAccountScreen>
     if (_processing) return;
     final trimmed = raw.trim();
     if (trimmed.isEmpty) {
-      setState(() => _error = 'Please scan a QR code or paste a pairing payload.');
+      setState(
+        () => _error = 'Please scan a QR code or paste a pairing payload.',
+      );
       return;
     }
 
@@ -85,10 +89,12 @@ class _PairAccountScreenState extends State<PairAccountScreen>
     final label = uri.pathSegments.isNotEmpty
         ? Uri.decodeComponent(uri.pathSegments.last)
         : 'Account';
-    final issuer = uri.queryParameters['issuer'] ??
+    final issuer =
+        uri.queryParameters['issuer'] ??
         (label.contains(':') ? label.split(':').first : 'Authenticator');
-    final accountName =
-        label.contains(':') ? label.split(':').sublist(1).join(':') : label;
+    final accountName = label.contains(':')
+        ? label.split(':').sublist(1).join(':')
+        : label;
 
     return PairedAccount(
       id: DateTime.now().microsecondsSinceEpoch.toString(),
@@ -127,9 +133,7 @@ class _PairAccountScreenState extends State<PairAccountScreen>
     );
 
     if (enrollToken.isEmpty || secret.isEmpty) {
-      throw AuthGuardApiException(
-        'Payload missing enroll_token or secret',
-      );
+      throw AuthGuardApiException('Payload missing enroll_token or secret');
     }
 
     final deviceName = _deviceNameController.text.trim().isEmpty
@@ -170,7 +174,7 @@ class _PairAccountScreenState extends State<PairAccountScreen>
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Pair Account'),
+        title: const Text('Pair account'),
         bottom: TabBar(
           controller: _tabController,
           tabs: const [
@@ -194,6 +198,23 @@ class _PairAccountScreenState extends State<PairAccountScreen>
                   }
                 },
               ),
+              Center(
+                child: IgnorePointer(
+                  child: FractionallySizedBox(
+                    widthFactor: 0.7,
+                    heightFactor: 0.55,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        border: Border.all(
+                          color: theme.colorScheme.primary,
+                          width: 2.5,
+                        ),
+                        borderRadius: BorderRadius.circular(26),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
               Align(
                 alignment: Alignment.bottomCenter,
                 child: Container(
@@ -201,9 +222,7 @@ class _PairAccountScreenState extends State<PairAccountScreen>
                   padding: const EdgeInsets.all(16),
                   color: Colors.black.withValues(alpha: 0.7),
                   child: Text(
-                    _processing
-                        ? 'Pairing device with AuthGuard...'
-                        : 'Point camera at the AuthGuard V2 Pairing QR or TOTP QR',
+                    _processing ? 'Pairing device with AuthGuard...' : 'Point camera at the AuthGuard V2 Pairing QR or TOTP QR',
                     textAlign: TextAlign.center,
                     style: const TextStyle(color: Colors.white),
                   ),
@@ -217,7 +236,7 @@ class _PairAccountScreenState extends State<PairAccountScreen>
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'Useful for Android Emulator or manual pairing: paste the AuthGuard V2 pairing JSON payload or otpauth:// URI below.',
+                  'Paste the pairing data or authenticator link from your account settings.',
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -236,7 +255,7 @@ class _PairAccountScreenState extends State<PairAccountScreen>
                   maxLines: 6,
                   decoration: const InputDecoration(
                     labelText: 'Pairing JSON or otpauth:// URI',
-                    hintText: '{"api_base_url": "...", "enroll_token": "...", "secret": "..."}',
+                    hintText: '{"enroll_token": "...", "secret": "..."}',
                     border: OutlineInputBorder(),
                   ),
                 ),

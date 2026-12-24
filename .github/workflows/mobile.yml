@@ -84,7 +84,11 @@ jobs:
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
           unset ANDROID_KEYSTORE_BASE64
           printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
-          flutter build apk --release --dart-define=API_BASE_URL="$V2_PUBLIC_API_BASE_URL"
+          build=$((1000 + GITHUB_RUN_NUMBER))
+          flutter build apk --release --build-number="$build" --dart-define=API_BASE_URL="$V2_PUBLIC_API_BASE_URL"
+          version=$(awk '/^version:/ {split($2, v, /[+]/); print v[1]}' pubspec.yaml)
+          [[ "$version" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]
+          jq -n --arg version "$version" --argjson build "$build" '{version: $version, build: $build}' > version.json
           "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify build/app/outputs/flutter-apk/app-release.apk
 
       - name: Upload Release APK Artifact
@@ -109,6 +113,7 @@ jobs:
         run: |
           # Only the public APK needs to be readable by the SCP container.
           install -m 0644 mobile/build/app/outputs/flutter-apk/app-release.apk authguard.apk
+          install -m 0644 mobile/version.json version.json
           test -s authguard.apk
           test "$(stat -c '%a' authguard.apk)" = 644
 
@@ -119,7 +124,7 @@ jobs:
           host: ${{ secrets.V2_EC2_HOST }}
           username: ${{ secrets.V2_EC2_USER }}
           key: ${{ secrets.V2_EC2_SSH_KEY }}
-          source: 'authguard.apk'
+          source: 'authguard.apk,version.json'
           target: '~/authguard-v2/apk-stage'
 
       - name: Activate verified APK
@@ -133,5 +138,7 @@ jobs:
             set -e
             cd ~/authguard-v2
             test -s apk-stage/authguard.apk
-            chmod 644 apk-stage/authguard.apk
+            test -s apk-stage/version.json
+            chmod 644 apk-stage/authguard.apk apk-stage/version.json
             mv -f apk-stage/authguard.apk downloads/authguard.apk
+            mv -f apk-stage/version.json downloads/version.json

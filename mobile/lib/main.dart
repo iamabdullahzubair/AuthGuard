@@ -1,5 +1,6 @@
 import 'package:local_auth/local_auth.dart';
 import 'package:material_ui/material_ui.dart';
+
 import 'screens/home_screen.dart';
 import 'services/fcm_service.dart';
 import 'services/storage_service.dart';
@@ -15,24 +16,73 @@ class AuthGuardApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const seed = Color(0xFF3B82F6);
+    const aqua = Color(0xFF70F0D7);
+    const night = Color(0xFF10152B);
+    const panel = Color(0xFF1C2342);
+    final colors =
+        ColorScheme.fromSeed(
+          seedColor: const Color(0xFF7562EF),
+          brightness: Brightness.dark,
+        ).copyWith(
+          primary: aqua,
+          onPrimary: night,
+          primaryContainer: const Color(0xFF323063),
+          onPrimaryContainer: const Color(0xFFE3DFFF),
+          secondary: const Color(0xFFBCB5FF),
+          surface: night,
+          surfaceContainer: panel,
+          onSurface: const Color(0xFFF5F6FF),
+          onSurfaceVariant: const Color(0xFFB6C0DD),
+          outlineVariant: const Color(0xFF363E60),
+        );
     return MaterialApp(
       title: 'AuthGuard',
       debugShowCheckedModeBanner: false,
-      themeMode: ThemeMode.dark,
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: seed,
-          brightness: Brightness.dark,
-        ),
+        colorScheme: colors,
         useMaterial3: true,
-      ),
-      darkTheme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: seed,
-          brightness: Brightness.dark,
+        scaffoldBackgroundColor: night,
+        appBarTheme: const AppBarTheme(
+          backgroundColor: night,
+          foregroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
+          centerTitle: false,
+          titleTextStyle: TextStyle(
+            fontSize: 21,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.6,
+          ),
         ),
-        useMaterial3: true,
+        bottomSheetTheme: const BottomSheetThemeData(
+          backgroundColor: panel,
+          showDragHandle: true,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+          ),
+        ),
+        inputDecorationTheme: InputDecorationTheme(
+          filled: true,
+          fillColor: panel,
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(16),
+            borderSide: BorderSide(color: colors.outlineVariant),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(16),
+            borderSide: const BorderSide(color: aqua),
+          ),
+        ),
+        filledButtonTheme: FilledButtonThemeData(
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(48, 50),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+          ),
+        ),
+        snackBarTheme: const SnackBarThemeData(
+          behavior: SnackBarBehavior.floating,
+        ),
       ),
       home: const _LaunchGate(),
     );
@@ -112,7 +162,8 @@ class _LaunchGateState extends State<_LaunchGate> with WidgetsBindingObserver {
       return;
     }
 
-    final canCheck = await _localAuth.canCheckBiometrics ||
+    final canCheck =
+        await _localAuth.canCheckBiometrics ||
         await _localAuth.isDeviceSupported();
     if (!canCheck) {
       if (!mounted) return;
@@ -148,9 +199,7 @@ class _LaunchGateState extends State<_LaunchGate> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     if (_checking) {
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      );
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
     if (!_unlocked) {
       return Scaffold(

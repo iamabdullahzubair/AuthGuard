@@ -1,6 +1,8 @@
 import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:local_auth/local_auth.dart';
+
 import '../models/paired_account.dart';
 import '../services/authguard_api.dart';
 
@@ -37,8 +39,9 @@ class _PushApprovalSheetState extends State<PushApprovalSheet> {
   }
 
   void _updateRemaining() {
-    final diff =
-        widget.challenge.expiresAt.difference(DateTime.now()).inSeconds;
+    final diff = widget.challenge.expiresAt
+        .difference(DateTime.now())
+        .inSeconds;
     if (!mounted) return;
     setState(() => _secondsLeft = diff > 0 ? diff : 0);
   }
@@ -61,14 +64,14 @@ class _PushApprovalSheetState extends State<PushApprovalSheet> {
 
     try {
       if (decision == 'approved' && widget.requireBiometric) {
-        final canCheck = await _localAuth.canCheckBiometrics ||
+        final canCheck =
+            await _localAuth.canCheckBiometrics ||
             await _localAuth.isDeviceSupported();
         if (!canCheck) {
           if (!mounted) return;
           setState(() {
             _submitting = false;
-            _error =
-                'Biometric or device lock is unavailable. Enable device security to approve.';
+            _error = 'Biometric or device lock is unavailable. Enable device security to approve.';
           });
           return;
         }
@@ -85,6 +88,14 @@ class _PushApprovalSheetState extends State<PushApprovalSheet> {
         }
       }
 
+      if (!mounted) return;
+      if (!widget.challenge.expiresAt.isAfter(DateTime.now())) {
+        setState(() {
+          _submitting = false;
+          _secondsLeft = 0;
+        });
+        return;
+      }
       final result = await AuthGuardApi.respondToPushLogin(
         account: widget.account,
         challenge: widget.challenge,
@@ -108,7 +119,7 @@ class _PushApprovalSheetState extends State<PushApprovalSheet> {
     final theme = Theme.of(context);
     final expired = _secondsLeft == 0;
 
-    return Padding(
+    return SingleChildScrollView(
       padding: EdgeInsets.only(
         left: 20,
         right: 20,
@@ -138,15 +149,13 @@ class _PushApprovalSheetState extends State<PushApprovalSheet> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Login Approval Request',
+                      'Review sign-in',
                       style: theme.textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
                     ),
                     Text(
-                      widget.challenge.account.isNotEmpty
-                          ? widget.challenge.account
-                          : widget.account.account,
+                      '${widget.account.issuer} · ${widget.account.account}',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
@@ -155,8 +164,10 @@ class _PushApprovalSheetState extends State<PushApprovalSheet> {
                 ),
               ),
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
                   color: expired
                       ? theme.colorScheme.errorContainer
@@ -174,8 +185,15 @@ class _PushApprovalSheetState extends State<PushApprovalSheet> {
             ],
           ),
           const SizedBox(height: 18),
+          LinearProgressIndicator(
+            value: (_secondsLeft / 60).clamp(0.0, 1.0),
+            color: _secondsLeft < 10
+                ? theme.colorScheme.error
+                : theme.colorScheme.primary,
+          ),
+          const SizedBox(height: 18),
           Text(
-            'Tap the number shown on your sign-in screen to approve:',
+            expired ? 'Request expired. Start a new sign-in to try again.' : 'Choose the matching number only if you started this sign-in.',
             style: theme.textTheme.bodyMedium,
           ),
           const SizedBox(height: 14),
@@ -188,9 +206,9 @@ class _PushApprovalSheetState extends State<PushApprovalSheet> {
                     onPressed: (_submitting || expired)
                         ? null
                         : () => _submit(
-                              decision: 'approved',
-                              chosenNumber: numOption,
-                            ),
+                            decision: 'approved',
+                            chosenNumber: numOption,
+                          ),
                     style: FilledButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 18),
                       shape: RoundedRectangleBorder(
@@ -217,25 +235,31 @@ class _PushApprovalSheetState extends State<PushApprovalSheet> {
             ),
           ],
           const SizedBox(height: 16),
-          OutlinedButton.icon(
-            onPressed: _submitting
-                ? null
-                : () => _submit(
+          if (expired)
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Close'),
+            )
+          else
+            OutlinedButton.icon(
+              onPressed: _submitting
+                  ? null
+                  : () => _submit(
                       decision: 'denied',
                       chosenNumber: widget.challenge.options.isNotEmpty
                           ? widget.challenge.options.first
                           : 0,
                     ),
-            icon: const Icon(Icons.close_rounded),
-            label: const Text('Deny Sign-In'),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: theme.colorScheme.error,
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
+              icon: const Icon(Icons.close_rounded),
+              label: const Text('Deny Sign-In'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: theme.colorScheme.error,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
               ),
             ),
-          ),
         ],
       ),
     );
