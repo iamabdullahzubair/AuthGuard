@@ -32,6 +32,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _loading = true;
   bool _pollInFlight = false;
   bool _checkingLogins = false;
+  int _connectionIssueCount = 0;
   bool _modalOpen = false;
   bool _isForeground = true;
   bool _biometricEnabled = false;
@@ -300,6 +301,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           return;
         }
       }
+      if (mounted && _connectionIssueCount != failed) {
+        setState(() => _connectionIssueCount = failed);
+      }
       if (!silent && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -312,6 +316,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         );
       }
     } catch (e) {
+      if (mounted) {
+        setState(() => _connectionIssueCount = pushAccounts.length);
+      }
       if (!silent && mounted) {
         ScaffoldMessenger.of(
           context,
@@ -491,6 +498,42 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
+                            if (_connectionIssueCount > 0 &&
+                                _accounts.any((a) => a.pushCapable))
+                              Card(
+                                margin: const EdgeInsets.only(bottom: 12),
+                                color: theme.colorScheme.errorContainer
+                                    .withValues(alpha: 0.55),
+                                child: ListTile(
+                                  leading: Icon(
+                                    Icons.wifi_off_rounded,
+                                    color: theme.colorScheme.onErrorContainer,
+                                  ),
+                                  title: Text(
+                                    'Unable to reach server',
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      color:
+                                          theme.colorScheme.onErrorContainer,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  subtitle: Text(
+                                    'Offline TOTP codes still work. Check your connection to receive push approvals.',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color:
+                                          theme.colorScheme.onErrorContainer,
+                                    ),
+                                  ),
+                                  trailing: TextButton(
+                                    onPressed: _checkingLogins
+                                        ? null
+                                        : () => _checkPendingLogins(
+                                              silent: false,
+                                            ),
+                                    child: const Text('Retry'),
+                                  ),
+                                ),
+                              ),
                             if (_update != null)
                               Card(
                                 child: ListTile(
