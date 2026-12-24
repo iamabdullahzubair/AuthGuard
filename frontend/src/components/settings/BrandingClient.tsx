@@ -1,7 +1,8 @@
 'use client';
 
 import { FormEvent, useState } from 'react';
-import { Check, Paintbrush, ShieldCheck } from 'lucide-react';
+import { Check, KeyRound, Paintbrush, ShieldCheck, Smartphone } from 'lucide-react';
+import { SelectField } from '@/components/ui/SelectField';
 import { apiRequest } from '@/lib/api';
 
 export type AuthenticationPolicy = {
@@ -30,16 +31,40 @@ function PolicyForm({ initial }: { initial: AuthenticationPolicy }) {
   }
   return <form onSubmit={submit} className="card space-y-4 p-5 sm:p-7">
     <h2 className="flex items-center gap-2 font-semibold text-ink"><ShieldCheck size={17}/>Authentication policy</h2>
-    <label className="label" htmlFor="methods">Allowed enrollment methods</label>
-    <select className="field h-10 text-[12px]" id="methods" value={mode} disabled={saving} onChange={event=>{
-      const choice = event.target.value;
-      setMessage(null);
-      setPolicy({allowAuthGuardMobile:choice!=='external',allowExternalAuthenticator:choice!=='mobile',allowPushLogin:choice!=='external' && policy.allowPushLogin});
-    }}>
-      <option value="both">AuthGuard Mobile and external authenticators</option>
-      <option value="mobile">AuthGuard Mobile only</option>
-      <option value="external">External authenticators only</option>
-    </select>
+    <div className="space-y-2">
+      <span className="label mb-0">Allowed enrollment methods</span>
+      <SelectField
+        ariaLabel="Allowed enrollment methods"
+        value={mode}
+        disabled={saving}
+        className="h-10 text-[12px]"
+        onChange={(choice) => {
+          setMessage(null);
+          setPolicy({
+            allowAuthGuardMobile: choice !== 'external',
+            allowExternalAuthenticator: choice !== 'mobile',
+            allowPushLogin: choice !== 'external' && policy.allowPushLogin,
+          });
+        }}
+        options={[
+          {
+            value: 'both',
+            label: 'AuthGuard Mobile and external authenticators',
+            icon: <ShieldCheck size={13} />,
+          },
+          {
+            value: 'mobile',
+            label: 'AuthGuard Mobile only',
+            icon: <Smartphone size={13} />,
+          },
+          {
+            value: 'external',
+            label: 'External authenticators only',
+            icon: <KeyRound size={13} />,
+          },
+        ]}
+      />
+    </div>
     <label className="flex items-center gap-2 text-sm"><input type="checkbox" disabled={saving || mode==='external'} checked={policy.allowPushLogin} onChange={e=>{setMessage(null);setPolicy({...policy,allowPushLogin:e.target.checked})}}/>Allow push login with AuthGuard Mobile</label>
     <p className="text-xs leading-5 text-muted">Changes apply immediately to existing users. Users with only blocked methods may lose access. Legacy shared codes require both methods. Enroll replacements before restricting access.</p>
     <div className="flex items-center justify-between gap-3"><span role="status" className={`text-xs font-medium ${message?.kind === 'error' ? 'text-[#a34d3b]' : 'text-iris'}`}>{message?.text}</span><button disabled={saving} className="btn-primary h-9 px-4 text-xs">Save policy</button></div>
