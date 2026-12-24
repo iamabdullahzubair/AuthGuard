@@ -27,6 +27,9 @@ class _PairAccountScreenState extends State<PairAccountScreen>
   late TabController _tabController;
   final _payloadController = TextEditingController();
   final _deviceNameController = TextEditingController();
+  final _manualIssuerController = TextEditingController();
+  final _manualAccountController = TextEditingController();
+  final _manualSecretController = TextEditingController();
   bool _processing = false;
   bool _scannedOnce = false;
   String? _error;
@@ -34,7 +37,7 @@ class _PairAccountScreenState extends State<PairAccountScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
+    _tabController = TabController(length: 3, vsync: this);
     _deviceNameController.text = widget.defaultDeviceName;
   }
 
@@ -43,7 +46,70 @@ class _PairAccountScreenState extends State<PairAccountScreen>
     _tabController.dispose();
     _payloadController.dispose();
     _deviceNameController.dispose();
+    _manualIssuerController.dispose();
+    _manualAccountController.dispose();
+    _manualSecretController.dispose();
     super.dispose();
+  }
+
+  Future<void> _handleManualEntry() async {
+    if (_processing) return;
+    final issuer = _manualIssuerController.text.trim();
+    final accountName = _manualAccountController.text.trim();
+    final cleanedSecret = _manualSecretController.text
+        .replaceAll(RegExp(r'[\s-]'), '')
+        .toUpperCase();
+
+    if (issuer.isEmpty) {
+      setState(() => _error = 'Enter a service or issuer name.');
+      return;
+    }
+    if (accountName.isEmpty) {
+      setState(() => _error = 'Enter an account email or username.');
+      return;
+    }
+    if (cleanedSecret.length < 8 ||
+        !RegExp(r'^[A-Z2-7]+=*$').hasMatch(cleanedSecret)) {
+      setState(
+        () => _error =
+            'Enter a valid Base32 setup key (letters A–Z and digits 2–7).',
+      );
+      return;
+    }
+
+    setState(() {
+      _processing = true;
+      _error = null;
+    });
+
+    try {
+      // Sanity-check that the key produces a valid TOTP code before saving.
+      CryptoService.generateTotp(cleanedSecret);
+      final account = PairedAccount(
+        id: DateTime.now().microsecondsSinceEpoch.toString(),
+        account: accountName,
+        issuer: issuer,
+        secret: cleanedSecret,
+        apiBaseUrl: '',
+        deviceId: '',
+        deviceName: _deviceNameController.text.trim().isEmpty
+            ? widget.defaultDeviceName
+            : _deviceNameController.text.trim(),
+        privateKeyD: '',
+        publicKeyX: '',
+        publicKeyY: '',
+        pairedAt: DateTime.now(),
+        pushCapable: false,
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop(account);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _processing = false;
+        _error = 'Invalid setup key: $e';
+      });
+    }
   }
 
   Future<void> _handleRawInput(String raw) async {
@@ -179,7 +245,8 @@ class _PairAccountScreenState extends State<PairAccountScreen>
           controller: _tabController,
           tabs: const [
             Tab(icon: Icon(Icons.qr_code_scanner_rounded), text: 'Scan QR'),
-            Tab(icon: Icon(Icons.paste_rounded), text: 'Paste Payload'),
+            Tab(icon: Icon(Icons.paste_rounded), text: 'Payload'),
+            Tab(icon: Icon(Icons.key_rounded), text: 'Setup Key'),
           ],
         ),
       ),
@@ -279,6 +346,69 @@ class _PairAccountScreenState extends State<PairAccountScreen>
                         )
                       : const Icon(Icons.link_rounded),
                   label: Text(_processing ? 'Pairing...' : 'Complete Pairing'),
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Enter the Base32 setup key provided by your service to generate offline TOTP codes.',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: _manualIssuerController,
+                  textInputAction: TextInputAction.next,
+                  decoration: const InputDecoration(
+                    labelText: 'Service / Issuer',
+                    hintText: 'e.g. GitHub, AWS, Google',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: _manualAccountController,
+                  textInputAction: TextInputAction.next,
+                  decoration: const InputDecoration(
+                    labelText: 'Account',
+                    hintText: 'e.g. you@example.com',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: _manualSecretController,
+                  textCapitalization: TextCapitalization.characters,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  decoration: const InputDecoration(
+                    labelText: 'Setup key (Base32)',
+                    hintText: 'JBSWY3DPEHPK3PXP',
+                    helperText: 'Spaces and hyphens are ignored automatically.',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                if (_error != null) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    _error!,
+                    style: TextStyle(color: theme.colorScheme.error),
+                  ),
+                ],
+                const SizedBox(height: 18),
+                FilledButton.icon(
+                  onPressed: _processing ? null : _handleManualEntry,
+                  icon: const Icon(Icons.add_rounded),
+                  label: const Text('Add account'),
                   style: FilledButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 16),
                   ),
