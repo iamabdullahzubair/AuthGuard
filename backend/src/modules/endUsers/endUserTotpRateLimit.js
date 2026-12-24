@@ -1,11 +1,12 @@
 import { APIResponse } from '../../common/APIResponse.js';
+import { getClientIp } from '../../common/clientContext.js';
 import { consumeAttempt, makeRateLimitKey } from '../auth/authRateLimitStore.js';
 
 export async function limitEndUserTotpAttempts(req, res, next) {
   try {
     const subject = req.params.userId || req.body?.enroll_token || 'unknown';
     const key = makeRateLimitKey(
-      `end-user-totp\0${req.tenant?.id || 'public'}\0${subject}\0${req.ip || 'unknown'}`
+      `end-user-totp\0${req.tenant?.id || 'public'}\0${subject}\0${getClientIp(req) || 'unknown'}`
     );
     const count = Number(await consumeAttempt(key, 300));
     req.totpRateLimitKey = key;
@@ -27,7 +28,7 @@ export async function limitEndUserTotpAttempts(req, res, next) {
 export async function limitPushLoginResponses(req, res, next) {
   try {
     const subject = req.body?.challenge_id || 'unknown';
-    const key = makeRateLimitKey(`push-login-response\0${subject}\0${req.ip || 'unknown'}`);
+    const key = makeRateLimitKey(`push-login-response\0${subject}\0${getClientIp(req) || 'unknown'}`);
     const count = Number(await consumeAttempt(key, 300));
     if (count > 10) {
       return APIResponse.error(res, {
@@ -51,7 +52,7 @@ async function limitPushLoginAction(req, res, next, { action, maxAttempts, windo
       (typeof deviceId === 'string' && deviceId.length <= 64 ? deviceId : 'unknown');
     // Bound total requests per IP as well as each phone's polling loop.
     if (action === 'pending') {
-      const ipKey = makeRateLimitKey('push-pending-ip:' + (req.ip || 'unknown'));
+      const ipKey = makeRateLimitKey('push-pending-ip:' + (getClientIp(req) || 'unknown'));
       if (Number(await consumeAttempt(ipKey, windowSeconds)) > 120) {
         return APIResponse.error(res, {
           statusCode: 429,
@@ -62,7 +63,7 @@ async function limitPushLoginAction(req, res, next, { action, maxAttempts, windo
     }
     const tenantId = req.tenant?.id || 'public';
     const key = makeRateLimitKey(
-      `push-login-${action}\0${tenantId}\0${subject}\0${req.ip || 'unknown'}`
+      `push-login-${action}\0${tenantId}\0${subject}\0${getClientIp(req) || 'unknown'}`
     );
     const count = Number(await consumeAttempt(key, windowSeconds));
     if (count > maxAttempts) {

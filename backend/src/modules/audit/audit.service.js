@@ -1,3 +1,4 @@
+import { getClientContext } from '../../common/clientContext.js';
 import { insertAuditLog, queryAuditLogs } from './audit.repository.js';
 
 export async function recordAuditEvent(entry, db) {
@@ -49,6 +50,7 @@ export function auditRequest(
   db
 ) {
   const isSuperAdmin = Boolean(req.member?.isSuperAdmin);
+  const client = getClientContext(req);
   return recordAuditEvent(
     {
       tenantId: tenantId ?? req.tenant?.id ?? null,
@@ -63,11 +65,12 @@ export function auditRequest(
       sessionId: req.authSession?.id,
       requestId: req.get?.('x-request-id')?.slice(0, 128),
       impersonatedTenantId: impersonatedTenantId ?? (req.isImpersonating ? req.tenant?.id : null),
-      ipAddress: req.ip,
-      userAgent: req.get?.('user-agent'),
+      ipAddress: client.ipAddress,
+      userAgent: client.userAgent,
       outcome,
       metadata: {
         ...metadata,
+        ...(client.location ? { location: client.location } : {}),
         ...(req.apiKey?.id ? { apiKeyId: req.apiKey.id } : {}),
       },
     },

@@ -2,12 +2,14 @@ import express from 'express';
 import helmet from 'helmet';
 import { env } from './config/env.js';
 import { APIResponse } from './common/APIResponse.js';
+import { attachClientContext } from './common/clientContext.js';
 import apiRoutes from './routes.js';
 
 export const app = express();
 
 app.disable('x-powered-by');
 app.set('trust proxy', env.V2_TRUST_PROXY_HOPS);
+app.use(attachClientContext);
 app.use(helmet());
 
 const corsOrigins = new Set(

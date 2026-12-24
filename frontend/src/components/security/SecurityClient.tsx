@@ -123,7 +123,7 @@ export function SecurityClient({
       {passwordSuccess && (
         <div
           role="status"
-          className="flex items-center gap-2.5 rounded-xl border border-[#d3eadb] bg-[#f0faf3] px-4 py-3 text-[12px] text-iris"
+          className="flex items-center gap-2.5 rounded-xl border border-line bg-wash px-4 py-3 text-[12px] text-iris"
         >
           <Check size={15} />
           {passwordSuccess}
@@ -304,7 +304,7 @@ function SessionRow({
   return (
     <div className="flex flex-wrap items-start gap-3 px-5 py-4 sm:px-6">
       <span
-        className={`mt-0.5 rounded-xl p-2.5 ${session.current ? 'bg-[#e8f5ed] text-[#357856]' : 'bg-[#f0f3f5] text-[#647684]'}`}
+        className={`mt-0.5 rounded-xl p-2.5 ${session.current ? 'bg-wash text-iris' : 'bg-[#f0f3f5] text-[#647684]'}`}
       >
         <DeviceIcon size={17} />
       </span>
@@ -312,7 +312,7 @@ function SessionRow({
         <div className="flex flex-wrap items-center gap-2 text-[12px] font-semibold text-ink">
           {session.deviceName || 'Unknown device'}
           {session.current && (
-            <span className="status-pill bg-[#eaf6ee] px-2 py-1 text-[9px] text-iris">
+            <span className="status-pill bg-wash px-2 py-1 text-[9px] text-iris">
               This device
             </span>
           )}

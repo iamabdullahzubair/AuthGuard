@@ -1,5 +1,6 @@
 import argon2 from 'argon2';
 import crypto from 'node:crypto';
+import { getClientContext } from '../../common/clientContext.js';
 import {
   listTenants,
   getPlatformAnalytics as readPlatformAnalytics,
@@ -49,6 +50,7 @@ export async function onboardTenant({ name, slug, ownerEmail, initialPassword, t
       'INVALID_SLUG'
     );
   const passwordHash = await argon2.hash(initialPassword, passwordOptions);
+  const client = getClientContext(req);
   try {
     await insertTenant({
       id: crypto.randomUUID(),
@@ -59,8 +61,8 @@ export async function onboardTenant({ name, slug, ownerEmail, initialPassword, t
       ownerEmail: cleanEmail,
       passwordHash,
       actor,
-      ipAddress: req.ip,
-      userAgent: req.get('user-agent'),
+      ipAddress: client.ipAddress,
+      userAgent: client.userAgent,
     });
   } catch (error) {
     if (error.code === '23505')
@@ -89,12 +91,13 @@ export async function changeTenant(tenantId, input, actor, req) {
     throw new SuperAdminError(400, 'Status must be active or suspended', 'INVALID_STATUS');
   if (changes.tier !== undefined && !tiers.has(changes.tier))
     throw new SuperAdminError(400, 'Choose a valid tenant tier', 'INVALID_TIER');
+  const client = getClientContext(req);
   const tenant = await persistTenantUpdate({
     tenantId,
     changes,
     actor,
-    ipAddress: req.ip,
-    userAgent: req.get('user-agent'),
+    ipAddress: client.ipAddress,
+    userAgent: client.userAgent,
   });
   if (!tenant) throw new SuperAdminError(404, 'Tenant not found', 'TENANT_NOT_FOUND');
   return tenant;
@@ -102,12 +105,13 @@ export async function changeTenant(tenantId, input, actor, req) {
 
 export async function resetTenantOwnerPassword(tenantId, newPassword, actor, req) {
   const passwordHash = await argon2.hash(newPassword, passwordOptions);
+  const client = getClientContext(req);
   const result = await persistPasswordReset({
     tenantId,
     passwordHash,
     actor,
-    ipAddress: req.ip,
-    userAgent: req.get('user-agent'),
+    ipAddress: client.ipAddress,
+    userAgent: client.userAgent,
   });
   if (!result)
     throw new SuperAdminError(404, 'Tenant owner account not found', 'TENANT_OWNER_NOT_FOUND');

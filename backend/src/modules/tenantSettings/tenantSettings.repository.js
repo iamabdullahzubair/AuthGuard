@@ -1,4 +1,5 @@
 import { pool } from '../../db/pool.js';
+import { getClientContext } from '../../common/clientContext.js';
 import { recordAuditEvent } from '../audit/audit.service.js';
 
 export async function getTenantSettings(tenantId) {
@@ -137,10 +138,11 @@ export async function setPolicy(req, policy, push) {
     if (!push) await client.query(`UPDATE end_user_login_challenges SET status='cancelled'
       WHERE tenant_id=$1 AND status IN ('pending','approved')`,[tenantId]);
     await client.query('SELECT refresh_auth_factors($1,NULL)',[tenantId]);
+    const clientMeta = getClientContext(req);
     await recordAuditEvent({
       tenantId,actorId:req.member.id,actorEmail:req.member.email,actorRole:req.member.role,
-      event:'TENANT_AUTH_POLICY_UPDATED',ipAddress:req.ip,userAgent:req.get('user-agent'),
-      metadata:{before,after:{auth_policy:policy,push_enabled:push}},
+      event:'TENANT_AUTH_POLICY_UPDATED',ipAddress:clientMeta.ipAddress,userAgent:clientMeta.userAgent,
+      metadata:{before,after:{auth_policy:policy,push_enabled:push},...(clientMeta.location?{location:clientMeta.location}:{})},
     },client);
     await client.query('COMMIT');
   } catch(error) {

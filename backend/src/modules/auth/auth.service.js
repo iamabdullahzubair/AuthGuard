@@ -1,6 +1,7 @@
 import argon2 from 'argon2';
 import crypto from 'node:crypto';
 import { env } from '../../config/env.js';
+import { getClientContext } from '../../common/clientContext.js';
 import { auditRequest, recordAuditEvent } from '../audit/audit.service.js';
 import {
   clearRateLimit,
@@ -50,6 +51,7 @@ function makeSession({ memberId, req, deviceName, deviceType = 'web' }) {
   const expiresAt = new Date(Date.now() + env.V2_SESSION_TTL_DAYS * 24 * 60 * 60 * 1000);
   const defaults = { web: 'Browser', mobile: 'Mobile device' };
   const resolvedDeviceName = deviceName?.trim() || defaults[deviceType];
+  const client = getClientContext(req);
   return {
     token,
     expiresAt,
@@ -58,8 +60,8 @@ function makeSession({ memberId, req, deviceName, deviceType = 'web' }) {
       memberId,
       tokenHash: tokenHash(token),
       expiresAt,
-      ipAddress: req.ip,
-      userAgent: req.get('user-agent'),
+      ipAddress: client.ipAddress,
+      userAgent: client.userAgent,
       deviceName: resolvedDeviceName,
       deviceType,
     },
@@ -120,7 +122,8 @@ export async function registerTenantOwner({
   req,
 }) {
   const normalizedEmail = email.trim().toLowerCase();
-  const registrationKey = makeRateLimitKey(`registration\0${req.ip || 'unknown'}`);
+  const client = getClientContext(req);
+  const registrationKey = makeRateLimitKey(`registration\0${client.ipAddress || 'unknown'}`);
   const registrationAttempts = await consumeAttempt(registrationKey, env.V2_LOGIN_WINDOW_SECONDS);
   if (registrationAttempts > env.V2_REGISTER_MAX_ATTEMPTS) {
     throw new AuthError(
@@ -162,9 +165,13 @@ export async function registerTenantOwner({
     actorRole: 'owner',
     event: 'TENANT_OWNER_REGISTERED',
     sessionId: session.record.id,
-    ipAddress: req.ip,
-    userAgent: req.get('user-agent'),
-    metadata: { tenantName: tenant.name, tenantSlug: tenant.slug },
+    ipAddress: client.ipAddress,
+    userAgent: client.userAgent,
+    metadata: {
+      tenantName: tenant.name,
+      tenantSlug: tenant.slug,
+      ...(client.location ? { location: client.location } : {}),
+    },
   });
 
   return {
@@ -177,8 +184,9 @@ export async function registerTenantOwner({
 
 export async function loginMember({ email, password, deviceName, deviceType, req }) {
   const normalizedEmail = email.trim().toLowerCase();
-  const attemptKey = loginAttemptKey(normalizedEmail, req.ip);
-  const ipAttemptKey = loginIpAttemptKey(req.ip);
+  const client = getClientContext(req);
+  const attemptKey = loginAttemptKey(normalizedEmail, client.ipAddress);
+  const ipAttemptKey = loginIpAttemptKey(client.ipAddress);
   if (
     (await isRateLimited(attemptKey, env.V2_LOGIN_MAX_ATTEMPTS)) ||
     (await isRateLimited(ipAttemptKey, env.V2_LOGIN_IP_MAX_ATTEMPTS))
@@ -197,9 +205,12 @@ export async function loginMember({ email, password, deviceName, deviceType, req
       actorEmail: normalizedEmail,
       event: 'AUTH_LOGIN_FAILED',
       outcome: 'failure',
-      ipAddress: req.ip,
-      userAgent: req.get('user-agent'),
-      metadata: { reason: 'invalid_credentials' },
+      ipAddress: client.ipAddress,
+      userAgent: client.userAgent,
+      metadata: {
+        reason: 'invalid_credentials',
+        ...(client.location ? { location: client.location } : {}),
+      },
     });
     await Promise.all([
       recordFailedAttempt(attemptKey, env.V2_LOGIN_WINDOW_SECONDS),
@@ -216,9 +227,12 @@ export async function loginMember({ email, password, deviceName, deviceType, req
       actorRole: member.role,
       event: 'AUTH_LOGIN_BLOCKED',
       outcome: 'failure',
-      ipAddress: req.ip,
-      userAgent: req.get('user-agent'),
-      metadata: { reason: 'tenant_suspended' },
+      ipAddress: client.ipAddress,
+      userAgent: client.userAgent,
+      metadata: {
+        reason: 'tenant_suspended',
+        ...(client.location ? { location: client.location } : {}),
+      },
     });
     throw new AuthError(403, 'Tenant workspace is suspended', 'TENANT_SUSPENDED');
   }
@@ -229,8 +243,8 @@ export async function loginMember({ email, password, deviceName, deviceType, req
     memberId: member.id,
     token: session.token,
     expiresAt: session.expiresAt,
-    ipAddress: req.ip,
-    userAgent: req.get('user-agent'),
+    ipAddress: client.ipAddress,
+    userAgent: client.userAgent,
     deviceName: session.record.deviceName,
     deviceType: session.record.deviceType,
   });
@@ -242,9 +256,13 @@ export async function loginMember({ email, password, deviceName, deviceType, req
     actorIsSuperAdmin: Boolean(member.is_super_admin),
     event: 'AUTH_LOGIN_SUCCEEDED',
     sessionId,
-    ipAddress: req.ip,
-    userAgent: req.get('user-agent'),
-    metadata: { deviceType: session.record.deviceType, deviceName: session.record.deviceName },
+    ipAddress: client.ipAddress,
+    userAgent: client.userAgent,
+    metadata: {
+      deviceType: session.record.deviceType,
+      deviceName: session.record.deviceName,
+      ...(client.location ? { location: client.location } : {}),
+    },
   });
   return {
     token: session.token,

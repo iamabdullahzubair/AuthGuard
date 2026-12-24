@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { applyClientForwardHeaders } from '@/lib/client-context';
 
 const cookieName = 'authguard_session';
 const backendBaseUrl = (process.env.V2_API_BASE_URL || 'http://127.0.0.1:3100').replace(/\/$/, '');
@@ -39,6 +40,8 @@ async function proxy(request: NextRequest, context: { params: { path: string[] }
   const headers = new Headers();
   const contentType = request.headers.get('content-type');
   if (contentType) headers.set('content-type', contentType);
+
+  applyClientForwardHeaders(request.headers, headers);
 
   const token = request.cookies.get(cookieName)?.value;
   if (token) headers.set('authorization', `Bearer ${token}`);

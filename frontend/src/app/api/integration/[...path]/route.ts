@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { getClientForwardHeaders } from '@/lib/client-context';
 
 const backendBaseUrl = (process.env.V2_API_BASE_URL || 'http://127.0.0.1:3100').replace(/\/$/, '');
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -137,13 +138,13 @@ async function proxy(request: NextRequest, context: { params: { path: string[] }
   try {
     const upstream = await fetch(upstreamUrl, {
       method,
-      headers: {
+      headers: getClientForwardHeaders(request.headers, {
         ...(requiresKey ? { 'X-API-Key': key } : {}),
         ...(request.headers.get('idempotency-key')
           ? { 'Idempotency-Key': request.headers.get('idempotency-key')! }
           : {}),
         ...(body ? { 'Content-Type': 'application/json' } : {}),
-      },
+      }),
       body,
       cache: 'no-store',
       redirect: 'manual',

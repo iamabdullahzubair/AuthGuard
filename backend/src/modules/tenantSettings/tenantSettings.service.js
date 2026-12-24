@@ -1,3 +1,4 @@
+import { getClientContext } from '../../common/clientContext.js';
 import * as repo from './tenantSettings.repository.js';
 
 export class TenantSettingsError extends Error {
@@ -43,12 +44,13 @@ export async function updateBranding({ tenantId, input, req }) {
   }
   const changes = { branding };
   if (input.verificationMode !== undefined) changes.verificationMode = input.verificationMode;
+  const client = getClientContext(req);
   const tenant = await repo.updateTenantBranding({
     tenantId,
     changes,
     actor: req.member,
-    ipAddress: req.ip,
-    userAgent: req.get('user-agent'),
+    ipAddress: client.ipAddress,
+    userAgent: client.userAgent,
   });
   if (!tenant) throw new TenantSettingsError(404, 'Tenant not found', 'TENANT_NOT_FOUND');
   return {

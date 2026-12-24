@@ -42,6 +42,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3100
+      V2_TRUST_PROXY_HOPS: ${V2_TRUST_PROXY_HOPS:-1}
       V2_DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-authguard_v2}
       V2_REDIS_URL: redis://redis:6379
     depends_on:
