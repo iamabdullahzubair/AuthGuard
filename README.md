@@ -1,175 +1,183 @@
-# AuthGuard: Custom Authenticator PWA with Dual TOTP + Web Push Approval
+# AuthGuard
 
-A full-stack, enterprise-grade authentication system featuring a custom **Authenticator Progressive Web App (PWA)** that registers for **BOTH** standard **RFC 6238 TOTP** codes and **Web Push login approvals with 2-digit number matching** from a single QR code scan.
+**AuthGuard** is a modern, self-hostable **Two-Factor Authentication (2FA) & Push Approval Platform** built for both everyday users and engineering teams.
 
----
+Instead of relying on SMS codes or basic authenticator apps alone, AuthGuard combines **standard TOTP (6-digit offline codes)** with **cryptographically signed Push Login Approvals and 2-digit number matching** — protecting accounts against phishing, replay attacks, and MFA push fatigue.
 
-## 🌟 Key Features
-
-1. **Single QR Code Dual-Enrollment**:
-   - Scanning one QR code simultaneously configures:
-     - Standard **RFC 6238 TOTP** (6-digit, 30s rotating window, SHA-1).
-     - **Web Push login approval** with VAPID subscription and hardware-backed ECDSA P-256 keys.
-2. **Push Fatigue Protection (Number Matching)**:
-   - Login prompts generate a random 2-digit number (e.g. `42`) on the website.
-   - The push notification presents 3 randomized options (1 correct, 2 decoys).
-   - The user must match the number to prevent accidental or fatigue-induced approvals.
-3. **Hardware-Backed WebCrypto Signatures**:
-   - The PWA generates an **ECDSA P-256 key pair** (`extractable: false`).
-   - Approval payloads are cryptographically signed on the device (IEEE P1363 raw signature) and verified on the backend using Node.js `crypto.verify`.
-4. **Encrypted Secret Storage**:
-   - Backend encrypts TOTP secrets at rest with **AES-256-GCM** using a 256-bit key.
-   - PWA encrypts the local TOTP secret in IndexedDB with a local non-extractable **AES-GCM** key.
-5. **Anti-Replay & Code Burning**:
-   - TOTP codes cannot be reused within the same time window.
-   - Login requests are single-use, protected with nonces, and expire in 60 seconds.
-   - Enroll tokens are single-use and expire in 5 minutes.
-6. **Graceful Fallbacks**:
-   - If push notifications are delayed or unavailable, the user can type the rotating 6-digit TOTP code or enter one of 10 hashed recovery backup codes.
-7. **Production Security**:
-   - Rate limiting on authentication and recovery endpoints with account lockout.
-   - Automatic removal and revocation of expired or invalid (`410/404`) push subscriptions.
-   - Security headers with `helmet`, restricted CORS, and sanitized audit logging.
+> **Important:** This `main` branch is a **clean documentation hub**. The full source code for each generation lives on its dedicated branch below.
 
 ---
 
-## 🏗️ Project Architecture
+## Branch Map
 
-```
-.
-├── backend/
-│   ├── src/
-│   │   ├── config/          # Environment validation (Zod) and WebPush VAPID setup
-│   │   ├── db/              # PostgreSQL pool & automated schema initialization
-│   │   ├── middleware/      # Rate limiters (strict for auth/recovery), Helmet, Auth
-│   │   ├── routes/          # auth, enroll, login, devices, vapid
-│   │   ├── services/        # AES-256-GCM, Argon2id, ECDSA verification, otplib, WebPush, Audit
-│   │   ├── app.js           # Express application setup & static hosting
-│   │   └── server.js        # Server entrypoint
-│   └── tests/               # Automated unit & integration tests
-├── pwa/                     # Authenticator PWA (Offline shell, dark mode)
-│   ├── public/              # manifest.json, sw.js, and app icons
-│   ├── src/                 # WebCrypto ECDSA, IndexedDB store, Web Push, TOTP engine, Scanner
-│   └── index.html           # PWA application layout
-├── website/                 # Demo Website Portal
-│   ├── src/                 # Dashboard, 2FA QR modal, 2-digit number challenge & polling
-│   └── index.html           # Website layout
-├── docker-compose.yml       # PostgreSQL 16 container definition
-├── ARCHITECTURE.md          # Visual architecture and sequence flow diagrams
-├── LIMITATIONS.md           # Known limitations and enterprise hardening roadmap
-└── README.md
+| Branch | Purpose | Deployment Trigger |
+|---|---|---|
+| **`main`** | Documentation hub & project overview (this README) | — |
+| **`v2/main`** | **AuthGuard V2** — active development (Multi-tenant SaaS + Flutter Android app) | CI |
+| **`release/v2`** | **AuthGuard V2** — production release branch | GHCR Docker build → EC2 deploy (`deploy-v2.yml`) |
+| **`v1/main`** | **AuthGuard V1** — stable V1 codebase (PWA Dual TOTP + Web Push) | CI (`ci.yml`) |
+| **`release/v1`** | **AuthGuard V1** — production release branch | GHCR Docker build → EC2 deploy (`deploy-v1.yml`) |
+| **`prod`** | Legacy pre-GHCR static deployment branch (archived reference) | Legacy `deploy.yml` |
+
+```mermaid
+flowchart LR
+    M["main (Docs Hub)"]
+    V1D["v1/main (V1 Dev)"] -->|PR / Merge| V1R["release/v1 (V1 Prod)"]
+    V2D["v2/main (V2 Dev)"] -->|PR / Merge| V2R["release/v2 (V2 Prod)"]
+    V1R --> GHCR1["GHCR Images + EC2 Deploy"]
+    V2R --> GHCR2["GHCR Images + EC2 Deploy"]
 ```
 
 ---
 
-## 🚀 Quick Start (Localhost)
+## Quick Comparison: V1 vs V2
 
-### 1. Prerequisites
-- **Node.js**: v18+ (tested on v24)
-- **Docker & Docker Compose**: For running PostgreSQL
-
-### 2. Start PostgreSQL
-```bash
-docker compose up -d
-```
-*PostgreSQL 16 will start on `localhost:5432` with user `postgres` and database `authenticator_db`.*
-
-### 3. Install Backend Dependencies
-```bash
-cd backend
-npm install
-```
-
-### 4. Configure Environment Variables
-Copy `.env.example` to `.env`:
-```bash
-cp .env.example .env
-```
-*(Pre-configured VAPID keys and a random 32-byte AES key are already provided in `backend/.env` for immediate local testing).*
-
-#### How to Generate New VAPID Keys:
-If you want to generate fresh VAPID keys:
-```bash
-node -e "import('web-push').then(wp => console.log(wp.default.generateVAPIDKeys()))"
-```
-
-#### How to Generate a New AES-256 Key:
-```bash
-node -e "console.log(crypto.randomBytes(32).toString('hex'))"
-```
-
-### 5. Start the Server
-```bash
-npm start
-```
-
-The unified server will launch on port `3001`:
-- 🌐 **Demo Website**: [http://localhost:3001](http://localhost:3001)
-- 📱 **Authenticator PWA**: [http://localhost:3001/pwa/](http://localhost:3001/pwa/)
-- 🩺 **Health Check API**: [http://localhost:3001/api/health](http://localhost:3001/api/health)
+| Capability | AuthGuard V1 (`v1/main`) | AuthGuard V2 (`v2/main`) |
+|---|---|---|
+| **Architecture** | Single-tenant auth app | **Multi-tenant SaaS platform** |
+| **Authenticator App** | Custom **PWA** (Web Push + TOTP) | **Native Flutter Android App** (FCM + polling fallback + offline TOTP) |
+| **Enrollment Model** | Single QR dual-enrollment | **Independent authenticators** (separate secret per device/external app) |
+| **Workspace Policy** | Fixed behavior | Configurable per tenant (`Both`, `Mobile only`, `External only`, `Push on/off`) |
+| **Admin Console** | Basic user flows | **Super Admin console** with tenant lifecycle, health & scoped impersonation |
+| **Developer API** | Direct app routes | Scoped **API keys**, interactive **Developer Portal** & idempotent integration API |
+| **Webhooks** | — | **Signed webhooks** with PostgreSQL outbox relay + BullMQ/Redis worker |
+| **Security & Privacy** | ECDSA P-256, AES-256-GCM, recovery codes | ECDSA P-256, AES-256-GCM, **FLAG_SECURE**, real IP/geo context, **encrypted backup/restore** |
+| **Onboarding** | Standard UI | Interactive **Midnight Glass Page Tours** with reticle spotlight |
 
 ---
 
-## 🧪 Running Automated Tests
+## What is AuthGuard V1? (`v1/main`)
 
-Run the full automated test suite (Unit tests + End-to-End integration tests):
+AuthGuard V1 is a full-stack authentication system built around a custom **Authenticator Progressive Web App (PWA)**.
 
-```bash
-cd backend
-npm test
-```
-
-### Tests Covered:
-- **TOTP Service (RFC 6238)**: Secret generation, token verification ($\pm 1$ window), and anti-replay code burning.
-- **Cryptographic Services**: AES-256-GCM encryption/decryption at rest, Argon2id password hashing, WebCrypto ECDSA P-256 IEEE P1363 signature verification, and tamper detection.
-- **Enrollment Service**: 32-byte enroll token generation, single-use enforcement, and 5-minute expiration.
-- **Login & Number Matching**: Push request creation, challenge and decoy verification, number match validation, and replay timestamp freshness.
-- **End-to-End HTTP Integration**: Full simulated flow from user registration $\rightarrow$ QR enrollment $\rightarrow$ TOTP activation $\rightarrow$ Push approval $\rightarrow$ Recovery fallback $\rightarrow$ Device revocation.
+### Key Features (V1)
+- **Single QR Code Dual-Enrollment** — Scanning one QR code sets up both:
+  - Standard **RFC 6238 TOTP** (6-digit, 30s rotating window, SHA-1).
+  - **Web Push login approvals** via VAPID subscription and hardware-backed **ECDSA P-256** keys.
+- **Push Fatigue Protection (2-Digit Number Matching)** — Every sign-in shows a 2-digit number on screen; the user chooses the matching number from 3 randomized options on their device.
+- **Hardware-Backed WebCrypto Signatures** — Private keys are generated with `extractable: false`; signed payloads are verified server-side with Node.js `crypto.verify`.
+- **Encryption at Rest** — Backend encrypts TOTP secrets with **AES-256-GCM**; the PWA encrypts local secrets inside IndexedDB.
+- **Anti-Replay & Graceful Fallbacks** — Single-use login challenges (60s TTL), enroll tokens (5 min TTL), TOTP window replay protection, plus 10 hashed recovery backup codes.
+- **Production Hardening** — Rate limiting with account lockout, automatic cleanup of expired push subscriptions (`410/404`), `helmet`, restricted CORS, and sanitized audit logs.
 
 ---
 
-## 📱 Testing with a Real Phone over HTTPS
+## What is AuthGuard V2? (`v2/main`)
 
-Browsers require **HTTPS** for camera access (QR scanning) and Web Push notifications. To test on a real phone:
+AuthGuard V2 evolves V1 into a **multi-tenant 2FA-as-a-Service platform** with a modern web console, developer integration APIs, signed webhooks, and a dedicated native Android authenticator app.
 
-### Option A: Using Cloudflare Tunnel (Recommended, Zero Signup)
-```bash
-cloudflared tunnel --url http://localhost:3001
-```
+### 1. Multi-Tenant Console & Control Room (Next.js)
+- **Modern Indigo / Midnight / Aqua Design System** — Dedicated scrollable console shell, sticky table headers, responsive mobile drawer, keyboard-accessible controls, and `prefers-reduced-motion` support.
+- **Interactive Page Tours** — Built-in **Midnight Glass Guide Deck** with animated reticle spotlight, clickable segmented progress rail, and keyboard navigation (`←`, `→`, `Esc`) persisted per user.
+- **Workspace Settings & Auth Policy** — Tenant owners control workspace branding (issuer name, colors, logo) and enforce enrollment policies:
+  - `AuthGuard Mobile + External authenticators`
+  - `AuthGuard Mobile only`
+  - `External authenticators only`
+  - Toggle **Push login** independently
+- **Super Admin Operations** — Manage tenants, tiers (`developer`, `pro`, `enterprise`), suspend/reactivate workspaces, reset owner credentials, monitor system health (API, PostgreSQL, Redis, workers), and open audited impersonation sessions.
+- **Sessions & Audit Logs** — Full audit history of logins, policy updates, API key actions, enrollment events, and impersonation — with active session management and device revocation.
 
-### Option B: Using ngrok
-```bash
-ngrok http 3001
-```
+### 2. Independent Authenticators & Security Model
+- Every enrolled factor (external authenticator app **or** AuthGuard Mobile device) gets its **own independent secret** in PostgreSQL (`end_user_totp` linked per `device_id`).
+- Revoking a lost phone immediately deletes only that phone's factor and cancels its approved login challenges — without locking out the user's other factors.
+- Policy changes atomically cancel disallowed pending enrollments/challenges and recalculate `two_factor_enabled` via database views and functions (`allowed_totp_factors`, `refresh_auth_factors()`).
+- **Device Self-Revocation** — Users can remove a paired account directly from their phone; the app sends an ECDSA-signed `AuthGuard-Revoke-Device` proof to revoke the pairing server-side before clearing local storage.
 
-### Testing Steps on Mobile:
-1. Update `APP_URL` in `backend/.env` to your HTTPS tunnel URL (e.g. `https://xxxx.ngrok-free.app`), then restart the backend.
-2. On your **Desktop computer**, open `https://xxxx.ngrok-free.app/`.
-3. Register an account and click **Enable 2FA** to display the QR code.
-4. On your **Mobile Phone**:
-   - Open `https://xxxx.ngrok-free.app/pwa/`.
-   - **For iOS (iOS 16.4+)**: Tap the Share button in Safari $\rightarrow$ **Add to Home Screen**, then launch it from the Home Screen (Apple requires this for Web Push).
-   - **For Android**: Tap **Install** or Add to Home Screen in Chrome.
-5. In the PWA, navigate to the **Scan** tab, grant camera permission, and scan the QR code displayed on your desktop screen.
-6. The PWA will register push, generate non-extractable keys, and display your rotating 6-digit TOTP code.
-7. Type the 6-digit code on the desktop website to confirm setup and save your 10 recovery codes.
-8. **Test Push Approval**:
-   - On the desktop, log out and sign back in.
-   - The desktop displays a 2-digit number (e.g., `58`).
-   - Your phone receives a push notification! Tap it or open the PWA: select `58` from the 3 choices and tap **Approve**.
-   - The desktop automatically logs in and unlocks the dashboard!
+### 3. Global Client Context (Real IP, User-Agent & Location)
+- **Multi-container safe & stateless** across any number of frontend/backend replicas:
+  - Frontend canonical helper (`frontend/src/lib/client-context.ts`) forwards `X-Forwarded-For`, `X-Real-IP`, `User-Agent`, and trusted edge/CDN geo headers from Next.js API proxies and SSR calls without appending the container IP.
+  - Backend canonical helper (`backend/src/common/clientContext.js`) normalizes Express `trust proxy`-verified `req.ip` (`V2_TRUST_PROXY_HOPS`), detects private/loopback IPs, and enriches sessions, audit logs, rate limits, and push login challenges with device & optional geolocation metadata.
+
+### 4. Developer Platform & Signed Webhooks
+- **Scoped API Keys** (`agv2_live_*` / `agv2_test_*`) — Shown once on creation, hashed in storage, revocable at any time.
+- **Interactive API Reference** — Test live tenant & mobile endpoints right inside the portal with safe retry semantics (`Idempotency-Key`).
+- **Reliable Webhooks** — Transactional outbox pattern (`webhook-relay` + BullMQ `webhook-worker`) delivers signed events (`user.enrolled`, `login.approved`, `login.denied`, etc.) with delivery logs and manual retries.
+
+### 5. Native Flutter Android App (`mobile/`)
+Built specifically for daily reliability and defense-in-depth:
+- **QR Pairing & Push Approvals** — Native **ECDSA P-256** device keypair, FCM push notifications with automatic foreground **polling fallback**, and 2-digit number matching.
+- **Rich Push Approval Context** — Shows the sign-in request's **browser/device**, **IP address**, and **location** (when available) right inside the approval sheet and notification body.
+- **Android `FLAG_SECURE`** — Blocks screenshots, screen recording, and recent-apps previews of TOTP codes and QR screens.
+- **Release-Hardened Settings** — Optional biometric/device-lock protection and debug-only API base URL override (completely hidden and ignored in release builds).
+- **Local Encrypted Approval History** — Stores the latest 50 approved/denied decisions securely on device with device/IP/location summary.
+- **Search, Pin & Haptic Copy** — Live account filtering (auto-shown for 2+ accounts), pin favorites to the top, and haptic feedback on tap-to-copy.
+- **Manual Base32 Setup Key Entry** — Add offline TOTP accounts via `Setup Key` tab when a camera isn't available.
+- **Offline / Connection Health Banner** — Clear inline indicator with one-tap **Retry** when the server is unreachable (offline TOTP codes continue to work).
+- **AES-256-GCM Encrypted Backup & Restore** — Export/restore paired accounts using **PBKDF2-HMAC-SHA256** (`100,000` iterations) + **AES-256-GCM** encrypted JSON backups with zero cloud lock-in.
 
 ---
 
-## 🔒 Security Summary
+## V2 System Architecture
 
-| Feature | Implementation Details |
+```mermaid
+flowchart TB
+    Browser["Web Browser (Portal / Admin)"]
+    Mobile["AuthGuard Android App (Flutter)"]
+    Backend["Customer Backend (X-API-Key)"]
+    Nginx["Nginx Reverse Proxy (TLS + Real IP Headers)"]
+    Web["Next.js Portal & API Proxies"]
+    API["Express V2 API (trust proxy + clientContext)"]
+    PG["PostgreSQL 16 (Data + Outbox + Migrations)"]
+    Redis["Redis 7 (Rate Limits + BullMQ)"]
+    Relay["Webhook Outbox Relay"]
+    Worker["Webhook Worker"]
+    FCM["Firebase Cloud Messaging (Push)"]
+
+    Browser --> Nginx
+    Mobile --> Nginx
+    Backend --> Nginx
+    Nginx --> Web
+    Nginx --> API
+    Web --> API
+    API --> PG
+    API --> Redis
+    API --> FCM
+    Relay --> PG
+    Relay --> Redis
+    Worker --> Redis
+    Worker --> PG
+```
+
+---
+
+## Getting Started (For Developers)
+
+Clone the repository and switch to the version you want to work on:
+
+```bash
+git clone https://github.com/iamabdullahzubair/AuthGuard.git
+cd AuthGuard
+
+# Work on AuthGuard V2 (Active)
+git checkout v2/main
+
+# Or work on AuthGuard V1 (Stable)
+git checkout v1/main
+```
+
+### Proxy Hop Configuration (`V2_TRUST_PROXY_HOPS`)
+To record accurate client IPs (and prevent `X-Forwarded-For` spoofing) across Docker containers:
+
+| Deployment Topology | `V2_TRUST_PROXY_HOPS` |
 |---|---|
-| **Secret Encryption at Rest** | AES-256-GCM with 96-bit random IV and 128-bit authentication tag |
-| **Password Hashing** | Argon2id (`m=64MB, t=3, p=1`) |
-| **Key Pair Generation** | WebCrypto ECDSA P-256 (`extractable: false`) |
-| **Digital Signatures** | WebCrypto ECDSA IEEE P1363 raw signature verified via Node `crypto.verify` |
-| **Push Fatigue Defense** | 2-digit challenge number with 2 decoys (user must pick correct match) |
-| **Rate Limiting** | Stricter tier for auth endpoints, lockout for 15 minutes after 5 failed attempts |
-| **Audit Logging** | Security events logged to `audit_logs` without credentials or secrets |
+| Local dev (direct to Express API) | `0` |
+| `Client → Nginx → API` (EC2 Docker Compose default) | `1` |
+| `Client → Cloudflare / ALB → Nginx → API` | `2` |
 
+### Deployment Workflow
+- **V2**: Develop on `v2/main` → merge/push to `release/v2` → GitHub Actions builds GHCR images, runs migrations, and deploys via Docker Compose.
+- **V1**: Develop on `v1/main` (triggers `ci.yml`) → merge/push to `release/v1` → GitHub Actions runs `deploy-v1.yml` and deploys via Docker Compose.
+
+---
+
+## Security Highlights
+- **No plaintext secrets**: TOTP secrets encrypted with AES-256-GCM at rest; passwords hashed with **Argon2id**.
+- **Anti-phishing & anti-fatigue**: 2-digit number matching + ECDSA P-256 signed push approvals.
+- **Anti-replay**: Single-use challenges (60s TTL), nonces, and per-factor monotonic TOTP counter tracking.
+- **Zero trust proxy headers**: Express `trust proxy` hop count prevents rate-limit bypass and audit IP spoofing.
+- **Audited operations**: Tenant settings, factor lifecycle, auth events, and impersonation sessions are logged cleanly without leaking secrets.
+
+---
+
+## Repository Ownership
+Maintained by **Abdullah Zubair** — [github.com/iamabdullahzubair/AuthGuard](https://github.com/iamabdullahzubair/AuthGuard)

@@ -1,9 +1,0 @@
-node_modules/
-.env
-*.log
-/logs/
-/backend/logs/
-.DS_Store
-dist/
-pgdata/
-nginx/ssl/*.pem
