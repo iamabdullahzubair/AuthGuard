@@ -4,7 +4,7 @@ name: Continuous Integration (CI)
 on:
   push:
     branches:
-      - main
+      - v1/main
       - 'feat/**'
       - 'feature/**'
       - 'fix/**'
@@ -14,7 +14,7 @@ on:
       - 'refactor/**'
   pull_request:
     branches:
-      - main
+      - v1/main
       - prod
   # Allows manual trigger from GitHub Actions UI tab
   workflow_dispatch:
