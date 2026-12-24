@@ -475,12 +475,16 @@ export async function createPushLoginChallenge({
   challengeNumber,
   challengeOptions,
   expiresAt,
+  requestIp = null,
+  requestUserAgent = null,
+  requestLocation = null,
 }) {
   const result = await pool.query(
     `INSERT INTO end_user_login_challenges (
-       id, tenant_id, end_user_id, token_hash, nonce, challenge_number, challenge_options, expires_at
+       id, tenant_id, end_user_id, token_hash, nonce, challenge_number, challenge_options, expires_at,
+       request_ip, request_user_agent, request_location
      )
-     SELECT $1, u.tenant_id, u.id, $4, $5, $6, $7::jsonb, $8
+     SELECT $1, u.tenant_id, u.id, $4, $5, $6, $7::jsonb, $8, $9, $10, $11
        FROM end_users u
        JOIN tenants t ON t.id = u.tenant_id
       WHERE u.tenant_id = $2 AND u.id = $3
@@ -495,6 +499,9 @@ export async function createPushLoginChallenge({
       challengeNumber,
       JSON.stringify(challengeOptions),
       expiresAt,
+      requestIp,
+      requestUserAgent,
+      requestLocation,
     ]
   );
   if (!result.rowCount) return null;
@@ -586,7 +593,8 @@ export async function getDeviceForProof(deviceId) {
 
 export async function listPendingPushChallengesForUser(tenantId, userId) {
   const result = await pool.query(
-    `SELECT id, nonce, challenge_options, expires_at
+    `SELECT id, nonce, challenge_options, expires_at,
+            request_ip, request_user_agent, request_location
        FROM end_user_login_challenges
       WHERE tenant_id = $1 AND end_user_id = $2
         AND status = 'pending' AND expires_at > NOW()

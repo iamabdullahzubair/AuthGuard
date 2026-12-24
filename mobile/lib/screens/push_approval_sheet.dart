@@ -192,6 +192,10 @@ class _PushApprovalSheetState extends State<PushApprovalSheet> {
                 : theme.colorScheme.primary,
           ),
           const SizedBox(height: 18),
+          if (widget.challenge.hasContext) ...[
+            _SignInContextCard(challenge: widget.challenge),
+            const SizedBox(height: 16),
+          ],
           Text(
             expired ? 'Request expired. Start a new sign-in to try again.' : 'Choose the matching number only if you started this sign-in.',
             style: theme.textTheme.bodyMedium,
@@ -260,6 +264,83 @@ class _PushApprovalSheetState extends State<PushApprovalSheet> {
                 ),
               ),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SignInContextCard extends StatelessWidget {
+  final PendingLoginChallenge challenge;
+
+  const _SignInContextCard({required this.challenge});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final rows = <({IconData icon, String label, String value})>[
+      if (challenge.deviceSummary != null)
+        (
+          icon: Icons.devices_rounded,
+          label: 'Device',
+          value: challenge.deviceSummary!,
+        ),
+      if (challenge.ipAddress != null && challenge.ipAddress!.isNotEmpty)
+        (
+          icon: Icons.public_rounded,
+          label: 'IP address',
+          value: challenge.ipAddress!,
+        ),
+      if (challenge.location != null && challenge.location!.isNotEmpty)
+        (
+          icon: Icons.location_on_outlined,
+          label: 'Location',
+          value: challenge.location!,
+        ),
+    ];
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.6),
+        ),
+      ),
+      child: Column(
+        children: [
+          for (var i = 0; i < rows.length; i++) ...[
+            if (i > 0) const SizedBox(height: 8),
+            Row(
+              children: [
+                Icon(
+                  rows[i].icon,
+                  size: 16,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 10),
+                Text(
+                  rows[i].label,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    rows[i].value,
+                    textAlign: TextAlign.end,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: theme.colorScheme.onSurface,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );

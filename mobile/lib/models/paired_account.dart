@@ -80,6 +80,9 @@ class PendingLoginChallenge {
   final String account;
   final String apiBaseUrl;
   final String deviceId;
+  final String? ipAddress;
+  final String? userAgent;
+  final String? location;
 
   const PendingLoginChallenge({
     required this.challengeId,
@@ -90,7 +93,62 @@ class PendingLoginChallenge {
     required this.account,
     required this.apiBaseUrl,
     required this.deviceId,
+    this.ipAddress,
+    this.userAgent,
+    this.location,
   });
+
+  bool get hasContext =>
+      (ipAddress != null && ipAddress!.trim().isNotEmpty) ||
+      (location != null && location!.trim().isNotEmpty) ||
+      (userAgent != null && userAgent!.trim().isNotEmpty);
+
+  /// Compact browser/OS summary derived from the request User-Agent string.
+  String? get deviceSummary {
+    final ua = userAgent?.trim() ?? '';
+    if (ua.isEmpty) return null;
+    final lower = ua.toLowerCase();
+
+    String browser;
+    if (lower.contains('edg/')) {
+      browser = 'Edge';
+    } else if (lower.contains('opr/') || lower.contains('opera')) {
+      browser = 'Opera';
+    } else if (lower.contains('chrome/') && !lower.contains('edg/')) {
+      browser = 'Chrome';
+    } else if (lower.contains('firefox/')) {
+      browser = 'Firefox';
+    } else if (lower.contains('safari/') && !lower.contains('chrome/')) {
+      browser = 'Safari';
+    } else if (lower.contains('curl/')) {
+      browser = 'curl';
+    } else if (lower.contains('postman')) {
+      browser = 'Postman';
+    } else {
+      browser = ua.length > 36 ? '${ua.substring(0, 36)}…' : ua;
+    }
+
+    String? os;
+    if (lower.contains('windows')) {
+      os = 'Windows';
+    } else if (lower.contains('android')) {
+      os = 'Android';
+    } else if (lower.contains('iphone') || lower.contains('ipad')) {
+      os = 'iOS';
+    } else if (lower.contains('mac os x') || lower.contains('macintosh')) {
+      os = 'macOS';
+    } else if (lower.contains('linux')) {
+      os = 'Linux';
+    }
+
+    return os != null ? '$browser on $os' : browser;
+  }
+
+  static String? _cleanOptional(Object? value) {
+    if (value == null) return null;
+    final trimmed = value.toString().trim();
+    return trimmed.isEmpty ? null : trimmed;
+  }
 
   factory PendingLoginChallenge.fromJson(
     Map<String, dynamic> json, {
@@ -109,6 +167,9 @@ class PendingLoginChallenge {
       account: (json['account'] as String?) ?? '',
       apiBaseUrl: apiBaseUrl,
       deviceId: deviceId,
+      ipAddress: _cleanOptional(json['ipAddress']),
+      userAgent: _cleanOptional(json['userAgent']),
+      location: _cleanOptional(json['location']),
     );
   }
 }

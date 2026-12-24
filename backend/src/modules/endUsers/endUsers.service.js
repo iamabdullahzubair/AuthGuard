@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import QRCode from 'qrcode';
 import { env } from '../../config/env.js';
+import { getClientContext } from '../../common/clientContext.js';
 import { auditRequest } from '../audit/audit.service.js';
 import { clearRateLimit } from '../auth/authRateLimitStore.js';
 import { sendFcmPush } from './fcmPush.js';
@@ -613,6 +614,8 @@ export async function createPushLoginChallenge({ tenantId, userId, req }) {
     ];
   }
   const expiresAt = new Date(Date.now() + 60_000);
+  const client = getClientContext(req);
+  const requestLocation = client.location?.label || null;
   const devices = await repo.createPushLoginChallenge({
     id,
     tenantId,
@@ -622,6 +625,9 @@ export async function createPushLoginChallenge({ tenantId, userId, req }) {
     challengeNumber,
     challengeOptions,
     expiresAt,
+    requestIp: client.ipAddress,
+    requestUserAgent: client.userAgent,
+    requestLocation,
   });
   if (!devices) {
     const user = await repo.findEndUser(tenantId, userId);
@@ -648,6 +654,7 @@ export async function createPushLoginChallenge({ tenantId, userId, req }) {
       if (device.push_subscription?.type !== 'fcm') {
         throw new Error('Unsupported push subscription type');
       }
+      const contextHint = [requestLocation, client.ipAddress].filter(Boolean).join(' · ');
       const pushPayload = {
         type: 'login_request',
         challenge_id: id,
@@ -658,8 +665,13 @@ export async function createPushLoginChallenge({ tenantId, userId, req }) {
         user_id: userId,
         account: endUser?.email,
         device_id: device.id,
+        ...(client.ipAddress ? { ip_address: client.ipAddress } : {}),
+        ...(client.userAgent ? { user_agent: client.userAgent } : {}),
+        ...(requestLocation ? { location: requestLocation } : {}),
         title: 'AuthGuard sign-in request',
-        body: 'Tap to review this sign-in. Deny it if you did not request it.',
+        body: contextHint
+          ? `Review sign-in from ${contextHint}. Deny if this was not you.`
+          : 'Tap to review this sign-in. Deny it if you did not request it.',
       };
       const result = await sendFcmPush(device.push_subscription.token, pushPayload);
       if (result.expired) {
@@ -770,6 +782,9 @@ export async function getPendingPushChallenges(input) {
       expiresAt: row.expires_at,
       userId: device.end_user_id,
       account: device.email,
+      ipAddress: row.request_ip || null,
+      userAgent: row.request_user_agent || null,
+      location: row.request_location || null,
     })),
   };
 }

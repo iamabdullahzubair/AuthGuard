@@ -100,6 +100,11 @@ class FcmService {
       return null;
     }
 
+    String? optionalField(String key) {
+      final raw = data[key]?.toString().trim();
+      return (raw == null || raw.isEmpty) ? null : raw;
+    }
+
     return PendingLoginChallenge(
       challengeId: challengeId,
       nonce: nonce,
@@ -109,6 +114,9 @@ class FcmService {
       account: data['account']?.toString() ?? '',
       apiBaseUrl: '',
       deviceId: deviceId,
+      ipAddress: optionalField('ip_address'),
+      userAgent: optionalField('user_agent'),
+      location: optionalField('location'),
     );
   }
 }
