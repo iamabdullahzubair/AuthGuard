@@ -106,7 +106,11 @@ function allowedUpstreamPath(method: string, parts: string[]) {
 async function proxy(request: NextRequest, context: { params: { path: string[] } }) {
   const method = request.method.toUpperCase();
   const origin = request.headers.get('origin');
-  if (method !== 'GET' && origin && origin !== request.nextUrl.origin) {
+  // Nginx preserves the browser Host and sets the scheme before terminating TLS.
+  // The standalone server's nextUrl can point at the internal container address.
+  const host = request.headers.get('host') || request.nextUrl.host;
+  const scheme = request.headers.get('x-forwarded-proto') || request.nextUrl.protocol.slice(0, -1);
+  if (method !== 'GET' && origin && origin !== `${scheme}://${host}`) {
     return error(403, 'Cross-origin request rejected.', 'ORIGIN_MISMATCH');
   }
   const path = context.params.path || [];
