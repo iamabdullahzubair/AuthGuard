@@ -3,12 +3,14 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import '../models/approval_history.dart';
 import '../models/paired_account.dart';
 import '../services/app_update.dart';
 import '../services/authguard_api.dart';
 import '../services/crypto_service.dart';
 import '../services/fcm_service.dart';
 import '../services/storage_service.dart';
+import 'history_screen.dart';
 import 'pair_account_screen.dart';
 import 'push_approval_sheet.dart';
 import 'settings_screen.dart';
@@ -184,6 +186,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         override: _apiOverride,
       ),
       deviceId: challenge.deviceId,
+      ipAddress: challenge.ipAddress,
+      userAgent: challenge.userAgent,
+      location: challenge.location,
     );
 
     _modalOpen = true;
@@ -201,6 +206,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (result != null) {
       _handledChallenges.add(challenge.challengeId);
       _backoffIndex = 0;
+      await widget.storage.addHistoryEntry(
+        ApprovalHistoryEntry(
+          challengeId: challenge.challengeId,
+          account: account.account,
+          issuer: account.issuer,
+          decision: result == 'approved' ? 'approved' : 'denied',
+          timestamp: DateTime.now(),
+          deviceSummary: resolvedChallenge.deviceSummary,
+          ipAddress: resolvedChallenge.ipAddress,
+          location: resolvedChallenge.location,
+        ),
+      );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -402,6 +419,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Icon(Icons.notifications_active_outlined),
+          ),
+          IconButton(
+            tooltip: 'Approval History',
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => ApprovalHistoryScreen(storage: widget.storage),
+                ),
+              );
+            },
+            icon: const Icon(Icons.history_rounded),
           ),
           IconButton(
             tooltip: 'Settings',
