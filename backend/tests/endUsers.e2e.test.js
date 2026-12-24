@@ -633,11 +633,51 @@ test('end-user onboarding, TOTP, mobile push login, API key revocation and tenan
     });
     assert.equal(integrationDevices.status, 200);
     assert.equal((await integrationDevices.json()).data.devices.length, 1);
+    const setPolicy = (allowAuthGuardMobile,allowExternalAuthenticator,allowPushLogin)=>fetch(base+'/tenant/authentication-policy',{
+      headers:ownerHeaders,method:'PATCH',body:JSON.stringify({allowAuthGuardMobile,allowExternalAuthenticator,allowPushLogin})
+    });
+    const factorRequest = (path,body)=>fetch(base+'/integration/users/'+mobileUser.id+'/'+path,{
+      headers:keyHeaders,method:'POST',body:JSON.stringify(body)
+    });
+    assert.equal((await setPolicy(false,false,false)).status,400);
+    assert.equal((await setPolicy(false,true,true)).status,400);
+    assert.equal((await setPolicy(false,true,false)).status,200);
+    assert.equal((await factorRequest('enrollments',{mode:'authguard_mobile'})).status,403);
+    assert.equal((await factorRequest('totp/verify',{code:code(payload.secret,Date.now()+30000)})).status,404);
+    assert.equal((await factorRequest('push-login-challenges',{})).status,403);
+    const newFactor=await factorRequest('enrollments',{mode:'authenticator'});
+    const external=(await newFactor.json()).data;
+    assert.notEqual(external.secret,payload.secret);
+    const activated=await factorRequest('enrollments/verify',{enrollmentId:external.enrollmentId,code:code(external.secret)});
+    const {factorId}=(await activated.json()).data;
+    assert.ok(factorId);
+    assert.equal((await setPolicy(true,false,false)).status,200);
+    assert.equal((await factorRequest('enrollments',{mode:'authenticator'})).status,403);
+    const check=async secret=>(await (await factorRequest('totp/verify',{code:code(secret,Date.now()+30000)})).json()).data.valid;
+    assert.equal(await check(external.secret),false);
+    assert.equal((await setPolicy(true,true,true)).status,200);
+    assert.equal(await check(payload.secret),true);
+    const signedRequest = (action,proof)=>fetch(base+'/end-users/push-login/'+action,{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({device_id:paired.deviceId,ts,signature:proof.toString('base64url')})
+    });
+    assert.equal((await signedRequest('revoke',pollProof)).status,401);
     const integrationDeviceRevoke = await fetch(
       `${base}/integration/users/${mobileUser.id}/devices/${paired.deviceId}`,
       { method: 'DELETE', headers: keyHeaders }
     );
     assert.equal(integrationDeviceRevoke.status, 200);
+    assert.equal((await (await signedRequest('pending',pollProof)).json()).data.revoked,true);
+    const revokeProof=crypto.sign('sha256',Buffer.from(['AuthGuard-Revoke-Device','v1',paired.deviceId,ts].join('\n')),{key:mobileSigningKeys.privateKey,dsaEncoding:'ieee-p1363'});
+    assert.equal((await signedRequest('revoke',revokeProof)).status,200);
+
+    assert.equal(await check(external.secret),true);
+    const revokeExternal=await fetch(base+'/integration/users/'+mobileUser.id+'/devices/'+factorId,{method:'DELETE',headers:keyHeaders});
+    assert.equal(revokeExternal.status,200);
+    const remaining=await fetch(base+'/end-users/'+mobileUser.id+'/devices',{headers:ownerHeaders});
+    const state=(await remaining.json()).data;
+    assert.equal(state.authenticators.length,0);
+    assert.equal(state.twoFactorEnabled,false);
 
     const disable = await fetch(`${base}/end-users/${mobileUser.id}/status`, {
       method: 'PATCH',

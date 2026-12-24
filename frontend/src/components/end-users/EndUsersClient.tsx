@@ -32,7 +32,19 @@ type EndUser = {
   updatedAt: string;
 };
 
+type External = {id:string; created_at:string; legacy_shared:boolean; allowed:boolean};
+type Factors = {devices: Device[];authenticators:External[];twoFactorEnabled:boolean};
+
+function factors(result: Factors): Device[] {
+  return [...result.devices,...result.authenticators.map(item=>({
+    ...item, device_name:item.legacy_shared?'Legacy shared TOTP':'External authenticator '+item.id.slice(0,8),
+    device_type:'external',status:item.allowed?'active':'blocked',last_used_at:null
+  }))];
+}
+
 type Device = {
+  legacy_pairing?: boolean;
+  legacy_shared?: boolean;
   id: string;
   device_name: string;
   device_type: string;
@@ -64,11 +76,13 @@ type UserPage = {
 const PAGE_SIZE = 50;
 
 export function EndUsersClient({
+  policy,
   users: initial,
   pagination: initialPagination,
   initialError,
 }: {
   users: EndUser[];
+  policy: import('@/components/settings/BrandingClient').AuthenticationPolicy | null;
   pagination: UserPage['pagination'];
   initialError: string;
 }) {
@@ -84,7 +98,7 @@ export function EndUsersClient({
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<EndUser | null>(null);
-  const [mode, setMode] = useState<'authenticator' | 'authguard_mobile'>('authenticator');
+  const [mode, setMode] = useState<'authenticator' | 'authguard_mobile'>(policy?.allowAuthGuardMobile ? 'authguard_mobile' : 'authenticator');
   const [enrollment, setEnrollment] = useState<Enrollment | null>(null);
   const [code, setCode] = useState('');
   const [devices, setDevices] = useState<Device[]>([]);
@@ -93,11 +107,11 @@ export function EndUsersClient({
   const [resetTarget, setResetTarget] = useState<EndUser | null>(null);
 
   const refreshDevices = async (userId: string) => {
-    const result = await apiRequest<{ devices: Device[] }>(
+    const result = await apiRequest<Factors>(
       `end-users/${encodeURIComponent(userId)}/devices`
     );
-    setDevices(result.devices);
-    return result.devices;
+    setDevices(factors(result));
+    return result;
   };
 
   useEffect(() => {
@@ -113,7 +127,7 @@ export function EndUsersClient({
       }
       pending = true;
       try {
-        const result = await apiRequest<{ devices: Device[] }>(
+        const result = await apiRequest<Factors>(
           `end-users/${encodeURIComponent(selected.id)}/devices`
         );
         if (stopped) return;
@@ -122,7 +136,7 @@ export function EndUsersClient({
         const current = { ...selected, twoFactorEnabled: true, activeDevices: active.length };
         setUsers((existing) => existing.map((user) => (user.id === current.id ? current : user)));
         setSelected(current);
-        setDevices(result.devices);
+        setDevices(factors(result));
         setEnrollment(null);
         setNotice({ kind: 'success', text: `AuthGuard device paired for ${current.email}.` });
       } catch {
@@ -256,6 +270,7 @@ export function EndUsersClient({
       setUsers((current) => current.map((user) => (user.id === updated.id ? updated : user)));
       setEnrollment(null);
       setCode('');
+      await refreshDevices(selected.id);
       setNotice({
         kind: 'success',
         text: `Authenticator enabled for ${selected.email}.`,
@@ -341,17 +356,10 @@ export function EndUsersClient({
         { method: 'DELETE' }
       );
       setDeviceTarget(null);
-      await refreshDevices(selected.id);
-      setUsers((current) =>
-        current.map((user) =>
-          user.id === selected.id
-            ? {
-                ...user,
-                activeDevices: Math.max(0, (user.activeDevices || 0) - 1),
-              }
-            : user
-        )
-      );
+      const result = await refreshDevices(selected.id);
+      const updated = {...selected,activeDevices:result.devices.length,twoFactorEnabled:result.twoFactorEnabled};
+      setSelected(updated);
+      setUsers(current=>current.map(user=>user.id===updated.id?updated:user));
     } catch (error) {
       setNotice({
         kind: 'error',
@@ -657,7 +665,7 @@ export function EndUsersClient({
                 <h2 className="mt-4 text-[18px] font-semibold text-ink">{selected.email}</h2>
                 <p className="mt-1 text-[12px] text-muted">
                   Authenticator status: {selected.twoFactorEnabled ? 'enabled' : 'not enrolled'} ·{' '}
-                  {devices.length} active device
+                  {devices.length} factor
                   {devices.length === 1 ? '' : 's'}
                 </p>
               </div>
@@ -704,35 +712,26 @@ export function EndUsersClient({
                 </button>
               )}
 
-              {!enrollment && (
+              {!policy && <p role="alert">Could not load authentication policy. Reload to enroll.</p>}
+              {policy && !enrollment && (
                 <div className="mt-4 space-y-3">
                   <span className="label">
-                    {selected.twoFactorEnabled ? 'Add or rotate a factor' : 'QR setup method'}
+                    {selected.twoFactorEnabled ? 'Add another factor' : 'QR setup method'}
                   </span>
                   <SelectField
                     ariaLabel={
-                      selected.twoFactorEnabled ? 'Add or rotate a factor' : 'QR setup method'
+                      selected.twoFactorEnabled ? 'Add another factor' : 'QR setup method'
                     }
                     value={mode}
                     onChange={(nextMode) => setMode(nextMode as typeof mode)}
                     className="h-10 text-[12px]"
                     options={[
-                      {
-                        value: 'authenticator',
-                        label: 'Standard authenticator app',
-                        icon: <KeyRound size={13} />,
-                      },
-                      {
-                        value: 'authguard_mobile',
-                        label: 'AuthGuard Mobile App pairing',
-                        icon: <Smartphone size={13} />,
-                      },
+                      ...(policy.allowAuthGuardMobile ? [{value:'authguard_mobile',label:'AuthGuard Mobile (recommended)',icon:<Smartphone size={13}/>}] : []),
+                      ...(policy.allowExternalAuthenticator ? [{value:'authenticator',label:'External authenticator app',icon:<KeyRound size={13}/>}] : []),
                     ]}
                   />
                   <p className="text-[11px] leading-5 text-muted">
-                    Pairing another mobile device reuses the active TOTP secret, so existing
-                    devices keep working. Standard authenticator setup rotates the secret after
-                    proof.
+                    Each enrollment has its own setup key. Generate a separate QR for each device so you can revoke it independently.
                   </p>
                   <div className="flex justify-end border-t border-line pt-3">
                     <button
@@ -792,7 +791,7 @@ export function EndUsersClient({
                     )}
                   </div>
 
-                  <div className="mt-3 rounded-xl bg-mist p-3">
+                  {mode === 'authenticator' && <div className="mt-3 rounded-xl bg-mist p-3">
                     <div className="text-[10px] font-bold uppercase tracking-wide text-muted">
                       Manual setup key
                     </div>
@@ -808,7 +807,7 @@ export function EndUsersClient({
                         <Copy size={14} />
                       </button>
                     </div>
-                  </div>
+                  </div>}
 
                   {mode === 'authenticator' ? (
                     <form onSubmit={verify} className="mt-4 space-y-3">
@@ -851,14 +850,14 @@ export function EndUsersClient({
             <div className="mt-5">
               <div className="mb-2 flex items-center justify-between">
                 <h3 className="text-[12px] font-semibold text-ink">
-                  Paired AuthGuard devices
+                  Authentication factors
                 </h3>
-                <span className="text-[10px] text-muted">{devices.length} active</span>
+                <span className="text-[10px] text-muted">{devices.length} enrolled</span>
               </div>
 
               {devices.length === 0 ? (
                 <div className="rounded-xl bg-mist px-3 py-4 text-center text-[11px] text-muted">
-                  No active mobile devices are paired.
+                  No factors enrolled.
                 </div>
               ) : (
                 <div className="divide-y divide-line rounded-xl border border-line">
@@ -870,6 +869,8 @@ export function EndUsersClient({
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-[11px] font-semibold text-ink">
                           {device.device_name}
+                          {device.legacy_pairing && ' (legacy pairing)'}
+                          {(device.status === 'blocked' || (device.device_type === 'mobile' && policy && !policy.allowAuthGuardMobile)) && ' (blocked by policy)'}
                         </div>
                         <div className="mt-0.5 text-[10px] text-muted">
                           Paired <ClientDateTime value={device.created_at} />
@@ -910,13 +911,15 @@ export function EndUsersClient({
 
       <ConfirmDialog
         open={Boolean(deviceTarget)}
-        title="Revoke this device?"
+        title="Revoke this factor?"
         description={
           deviceTarget
-            ? `${deviceTarget.device_name} will no longer be registered for this end user.`
+            ? deviceTarget.legacy_shared || deviceTarget.legacy_pairing
+              ? 'Revoking this factor also invalidates the legacy shared code on all devices. Enroll a replacement first.'
+              : deviceTarget.device_name + ' will no longer work for this user.'
             : ''
         }
-        confirmLabel="Revoke device"
+        confirmLabel="Revoke factor"
         loading={busy}
         error={notice?.kind === 'error' ? notice.text : null}
         onCancel={() => setDeviceTarget(null)}

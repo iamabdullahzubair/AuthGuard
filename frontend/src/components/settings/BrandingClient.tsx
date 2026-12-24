@@ -4,7 +4,50 @@ import { FormEvent, useState } from 'react';
 import { Check, Paintbrush, ShieldCheck } from 'lucide-react';
 import { apiRequest } from '@/lib/api';
 
+export type AuthenticationPolicy = {
+  allowExternalAuthenticator: boolean;
+  allowAuthGuardMobile: boolean;
+  allowPushLogin: boolean;
+};
+
+function PolicyForm({ initial }: { initial: AuthenticationPolicy }) {
+  const [policy, setPolicy] = useState(initial);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
+  const mode = !policy.allowAuthGuardMobile ? 'external' : policy.allowExternalAuthenticator ? 'both' : 'mobile';
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSaving(true);
+    setMessage(null);
+    try {
+      await apiRequest('tenant/authentication-policy', {method:'PATCH', body: JSON.stringify(policy)});
+      setMessage({ kind: 'success', text: 'Authentication policy saved.' });
+    } catch (error) {
+      setMessage({ kind: 'error', text: error instanceof Error ? error.message : 'Could not save policy.' });
+    } finally {
+      setSaving(false);
+    }
+  }
+  return <form onSubmit={submit} className="card space-y-4 p-5 sm:p-7">
+    <h2 className="flex items-center gap-2 font-semibold text-ink"><ShieldCheck size={17}/>Authentication policy</h2>
+    <label className="label" htmlFor="methods">Allowed enrollment methods</label>
+    <select className="field h-10 text-[12px]" id="methods" value={mode} disabled={saving} onChange={event=>{
+      const choice = event.target.value;
+      setMessage(null);
+      setPolicy({allowAuthGuardMobile:choice!=='external',allowExternalAuthenticator:choice!=='mobile',allowPushLogin:choice!=='external' && policy.allowPushLogin});
+    }}>
+      <option value="both">AuthGuard Mobile and external authenticators</option>
+      <option value="mobile">AuthGuard Mobile only</option>
+      <option value="external">External authenticators only</option>
+    </select>
+    <label className="flex items-center gap-2 text-sm"><input type="checkbox" disabled={saving || mode==='external'} checked={policy.allowPushLogin} onChange={e=>{setMessage(null);setPolicy({...policy,allowPushLogin:e.target.checked})}}/>Allow push login with AuthGuard Mobile</label>
+    <p className="text-xs leading-5 text-muted">Changes apply immediately to existing users. Users with only blocked methods may lose access. Legacy shared codes require both methods. Enroll replacements before restricting access.</p>
+    <div className="flex items-center justify-between gap-3"><span role="status" className={`text-xs font-medium ${message?.kind === 'error' ? 'text-[#a34d3b]' : 'text-iris'}`}>{message?.text}</span><button disabled={saving} className="btn-primary h-9 px-4 text-xs">Save policy</button></div>
+  </form>;
+}
+
 type TenantSettings = {
+  authenticationPolicy: AuthenticationPolicy;
   name: string;
   branding: { issuerName?: string; primaryColor?: string; logoUrl?: string };
   verificationMode: 'number_choice';
@@ -59,10 +102,11 @@ export function BrandingClient({
         </p>
       </header>
 
+      {tenant?.authenticationPolicy && <PolicyForm initial={tenant.authenticationPolicy} />}
       {notice && (
         <div
           role="status"
-          className="rounded-xl border border-[#dce9e0] bg-white px-4 py-3 text-[12px] text-[#426552]"
+          className="rounded-xl border border-line bg-wash px-4 py-3 text-[12px] text-ink"
         >
           {notice}
         </div>

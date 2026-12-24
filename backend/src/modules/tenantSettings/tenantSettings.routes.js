@@ -7,6 +7,7 @@ const wrap = (handler) => (req, res, next) => Promise.resolve(handler(req, res, 
 
 router.get('/settings', wrap(tenantSettingsController.get));
 router.patch('/branding', requireTenantOwner, wrap(tenantSettingsController.updateBranding));
+router.patch('/authentication-policy', requireTenantOwner, wrap(tenantSettingsController.updatePolicy));
 router.get('/stats', wrap(tenantSettingsController.stats));
 
 export default router;

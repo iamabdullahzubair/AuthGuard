@@ -1,3 +1,4 @@
+import type { AuthenticationPolicy } from '@/components/settings/BrandingClient';
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { EndUsersClient } from '@/components/end-users/EndUsersClient';
@@ -35,10 +36,14 @@ export default async function EndUsersPage() {
     redirect('/dashboard');
   }
 
-  const result = await serverApi<Result>('end-users?limit=50');
+  const [result,settings] = await Promise.all([
+    serverApi<Result>('end-users?limit=50'),
+    serverApi<{tenant:{authenticationPolicy: AuthenticationPolicy}}>('tenant/settings'),
+  ]);
 
   return (
     <EndUsersClient
+      policy={settings?.data.tenant.authenticationPolicy ?? null}
       users={result?.data.users || []}
       pagination={
         result?.data.pagination || {

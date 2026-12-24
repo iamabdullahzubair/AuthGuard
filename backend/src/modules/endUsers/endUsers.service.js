@@ -165,7 +165,7 @@ export async function getUserEnrollmentStatus(tenantId, identifier) {
   }
   const activeDevices = user.status === 'active' ? user.active_devices : 0;
   const factors = [];
-  if (user.status === 'active' && user.two_factor_enabled) factors.push('totp');
+  if (user.status === 'active' && user.has_totp) factors.push('totp');
   if (activeDevices > 0) factors.push('push');
   return {
     enrolled: factors.length > 0,
@@ -243,7 +243,7 @@ export async function onboardViaApi({ tenantId, email, externalId, req }) {
   if (!user.inserted) {
     throw new EndUserError(
       409,
-      'This user already exists. Use the existing user ID to start or rotate enrollment.',
+      'This user already exists. Use the existing user ID to add another factor.',
       'END_USER_EXISTS'
     );
   }
@@ -266,7 +266,6 @@ export async function onboardViaApi({ tenantId, email, externalId, req }) {
   const enrollment = await beginEnrollment({
     tenantId,
     userId: user.id,
-    mode: 'authenticator',
     req,
   });
 
@@ -282,25 +281,17 @@ export async function beginEnrollment({ tenantId, userId, mode, memberId, req })
     throw new EndUserError(409, 'Enable this user before enrolling a factor', 'END_USER_DISABLED');
   }
 
-  const active =
-    mode === 'authguard_mobile' && user.two_factor_enabled
-      ? await repo.findActiveFactor(tenantId, userId)
-      : null;
-  const reusesActiveSecret = Boolean(active);
-  const secret = active
-    ? decrypt({
-        encrypted_secret: active.encrypted_secret,
-        iv: active.iv,
-        tag: active.tag,
-      })
-    : secretOf();
+  mode ??= user.auth_policy === 'mobile' ? 'authguard_mobile' : 'authenticator';
+  if ((mode === 'authenticator' && user.auth_policy === 'mobile') ||
+      (mode === 'authguard_mobile' && user.auth_policy === 'external')) {
+    throw new EndUserError(403,'This enrollment method is disabled by workspace policy','FACTOR_NOT_ALLOWED');
+  }
+  const secret = secretOf();
 
   const id = crypto.randomUUID();
   const token = crypto.randomBytes(32).toString('base64url');
   const expiresAt = new Date(Date.now() + 10 * 60_000);
-  const encrypted = active
-    ? { ciphertext: active.encrypted_secret, iv: active.iv, tag: active.tag }
-    : encrypt(secret);
+  const encrypted = encrypt(secret);
 
   const created = await repo.createEnrollment({
     id,
@@ -311,8 +302,6 @@ export async function beginEnrollment({ tenantId, userId, mode, memberId, req })
     encrypted,
     expiresAt,
     memberId,
-    reusesActiveSecret,
-    lastVerifiedCounter: active?.last_verified_counter ?? null,
   });
 
   if (!created) {
@@ -324,6 +313,7 @@ export async function beginEnrollment({ tenantId, userId, mode, memberId, req })
   const provisioningQr = await qr(uri);
   const data = {
     enrollmentId: id,
+    mode,
     expiresAt: expiresAt.toISOString(),
     provisioningUri: uri,
     provisioningQr,
@@ -394,6 +384,7 @@ async function validateAndActivate({ tenantId, userId, enrollment, code, device,
     device,
   });
 
+  if (completed === 'disallowed') throw new EndUserError(403,'Method disabled by workspace policy','FACTOR_NOT_ALLOWED');
   if (completed === 'inactive') {
     throw new EndUserError(403, 'End user or tenant is disabled', 'END_USER_DISABLED');
   }
@@ -410,6 +401,7 @@ async function validateAndActivate({ tenantId, userId, enrollment, code, device,
     enrolled: true,
     devicePaired: Boolean(device),
     deviceId: completed.deviceId,
+    factorId: completed.deviceId || completed.factorId,
   };
 }
 
@@ -475,22 +467,21 @@ export async function completeMobileEnrollment({
 }
 
 export async function verifyTotp({ tenantId, userId, code, req }) {
-  const record = await repo.findActiveTotp(tenantId, userId);
-  if (!record || !record.two_factor_enabled) {
-    throw new EndUserError(404, 'Active authenticator not found', 'TOTP_NOT_ENROLLED');
-  }
-  if (record.status !== 'active') {
+  const record = await repo.findEndUser(tenantId,userId);
+  if (record && record.status !== 'active') {
     throw new EndUserError(403, 'End user is disabled', 'END_USER_DISABLED');
   }
-
-  const secret = decrypt({
-    encrypted_secret: record.encrypted_secret,
-    iv: record.iv,
-    tag: record.tag,
-  });
-  const counter = matchTotp(secret, code, Date.now(), record.last_verified_counter);
-
-  if (counter === null) {
+  const factors = await repo.findActiveTotp(tenantId,userId);
+  if (!record?.two_factor_enabled || !factors.length) {
+    throw new EndUserError(404,'Active authenticator not found','TOTP_NOT_ENROLLED');
+  }
+  const now = Date.now();
+  const matches = factors.map(factor=>({
+    id: factor.id,
+    counter: matchTotp(decrypt(factor),code,now),
+    previous: Number(factor.last_verified_counter ?? -1),
+  })).filter(match=>match.counter !== null);
+  if (matches.length !== 1 || matches[0].counter <= matches[0].previous) {
     if (req) {
       await auditRequest(req, {
         event: 'END_USER_TOTP_VERIFICATION_FAILED',
@@ -503,7 +494,7 @@ export async function verifyTotp({ tenantId, userId, code, req }) {
     return { valid: false };
   }
 
-  const accepted = await repo.acceptTotpCounter(tenantId, userId, counter);
+  const accepted = await repo.acceptTotpCounter(tenantId, userId, matches[0].id,matches[0].counter);
   if (!accepted) {
     if (req) {
       await auditRequest(req, {
@@ -580,10 +571,9 @@ export async function resetUserFactor({ tenantId, userId, req }) {
 }
 
 export async function getDevices({ tenantId, userId }) {
-  if (!(await repo.findEndUser(tenantId, userId))) {
-    throw new EndUserError(404, 'End user not found', 'END_USER_NOT_FOUND');
-  }
-  return { devices: await repo.listDevices(tenantId, userId) };
+  const user = await repo.findEndUser(tenantId, userId);
+  if (!user) throw new EndUserError(404, 'End user not found', 'END_USER_NOT_FOUND');
+  return { twoFactorEnabled:user.two_factor_enabled, devices: await repo.listDevices(tenantId, userId), authenticators:await repo.listAuthenticators(tenantId,userId) };
 }
 
 export async function removeDevice({ tenantId, userId, deviceId, req }) {
@@ -606,6 +596,8 @@ const pushDecisionMessage = (challengeId, nonce, decision, chosenNumber, deviceI
 const pendingPollMessage = (deviceId, ts) => `AuthGuard-Pending-Poll\nv1\n${deviceId}\n${ts}`;
 
 export async function createPushLoginChallenge({ tenantId, userId, req }) {
+  const policyUser = await repo.findEndUser(tenantId,userId);
+  if (policyUser && !policyUser.push_enabled) throw new EndUserError(403,'Push login disabled by workspace policy','PUSH_DISABLED');
   const id = crypto.randomUUID();
   const challengeToken = crypto.randomBytes(32).toString('base64url');
   const nonce = crypto.randomBytes(32).toString('hex');
@@ -671,10 +663,8 @@ export async function createPushLoginChallenge({ tenantId, userId, req }) {
       };
       const result = await sendFcmPush(device.push_subscription.token, pushPayload);
       if (result.expired) {
-        await repo.revokeExpiredPushDevice(device.id);
-        throw Object.assign(new Error('Expired push subscription'), {
-          code: 'messaging/registration-token-not-registered',
-        });
+        await repo.usePollingFallback(device.id);
+        return device.id;
       }
       if (result.status < 200 || result.status >= 300) {
         throw new Error(`Push service returned HTTP ${result.status}`);
@@ -733,11 +723,11 @@ export async function pollPushLoginChallenge({ tenantId, challengeId, challengeT
   };
 }
 
-export async function getPendingPushChallenges({ deviceId, ts, signature }) {
+async function verifyDeviceProof({ deviceId, ts, signature }, revoke) {
   if (Math.abs(Date.now() - ts) > 60_000) {
     throw new EndUserError(401, 'Poll request timestamp expired', 'POLL_TIMESTAMP_EXPIRED');
   }
-  const device = await repo.getActiveDeviceForPoll(deviceId);
+  const device = await repo.getDeviceForProof(deviceId);
   if (!device) {
     throw new EndUserError(404, 'Paired device not found or revoked', 'DEVICE_NOT_FOUND');
   }
@@ -747,7 +737,7 @@ export async function getPendingPushChallenges({ deviceId, ts, signature }) {
   } catch {
     throw new EndUserError(400, 'Paired device key is invalid', 'INVALID_DEVICE_KEY');
   }
-  const signed = Buffer.from(pendingPollMessage(deviceId, ts));
+  const signed = Buffer.from(revoke ? ['AuthGuard-Revoke-Device','v1',deviceId,ts].join('\n') : pendingPollMessage(deviceId, ts));
   const signatureBytes = Buffer.from(signature, 'base64url');
   const valid =
     signatureBytes.length === 64 &&
@@ -756,6 +746,21 @@ export async function getPendingPushChallenges({ deviceId, ts, signature }) {
     throw new EndUserError(401, 'Device proof is invalid', 'INVALID_DEVICE_PROOF');
   }
 
+  return device;
+}
+
+export async function revokeOwnDevice(input, req) {
+  const device = await verifyDeviceProof(input,true);
+  if (!device.revoked_at) {
+    await removeDevice({tenantId:device.tenant_id,userId:device.end_user_id,deviceId:device.id,req});
+  }
+  return {revoked:true,deviceId:device.id};
+}
+
+export async function getPendingPushChallenges(input) {
+  const device = await verifyDeviceProof(input,false);
+  if (device.revoked_at) return {revoked:true,deviceId:device.id,challenges:[]};
+  if (!device.can_poll) return {challenges:[]};
   const rows = await repo.listPendingPushChallengesForUser(device.tenant_id, device.end_user_id);
   return {
     challenges: rows.map((row) => ({

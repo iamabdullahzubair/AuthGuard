@@ -27,7 +27,7 @@ const userSchema = z.object({
 });
 
 const enrollmentSchema = z.object({
-  mode: z.enum(['authguard_mobile', 'authenticator']).default('authenticator'),
+  mode: z.enum(['authguard_mobile', 'authenticator']).optional(),
 });
 
 const mobilePushSubscriptionSchema = z
@@ -371,6 +371,10 @@ export const endUsersController = {
     );
   },
 
+  async revokeOwnDevice(req,res){
+    const {device_id,ts,signature}=parse(pendingPushSchema,req.body);
+    return APIResponse.success(res,await service.revokeOwnDevice({deviceId:device_id,ts,signature},req));
+  },
   async getPendingPushChallenges(req, res) {
     const input = parse(pendingPushSchema, req.body);
     return APIResponse.success(

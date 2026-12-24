@@ -28,6 +28,7 @@ router.post(
   limitEndUserTotpAttempts,
   wrap(endUsersController.completeMobile)
 );
+router.post('/push-login/revoke',limitPushLoginDetails,wrap(endUsersController.revokeOwnDevice));
 router.post(
   '/push-login/pending',
   limitPushLoginDetails,

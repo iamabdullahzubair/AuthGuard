@@ -1,6 +1,8 @@
 import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+
 import '../models/paired_account.dart';
 import 'crypto_service.dart';
 
@@ -13,6 +15,8 @@ class AuthGuardApiException implements Exception {
   @override
   String toString() => message;
 }
+
+class PairingRevoked implements Exception {}
 
 class AuthGuardApi {
   /// Default backend URL configured at build time via `--dart-define=API_BASE_URL=...`.
@@ -86,15 +90,8 @@ class AuthGuardApi {
     final validatedBase = resolveBaseUrl(apiBaseUrl);
     final uri = Uri.parse('$validatedBase/end-users/enrollments/complete');
     final pushSubscription = (fcmToken != null && fcmToken.trim().isNotEmpty)
-        ? {
-            'type': 'fcm',
-            'platform': 'android',
-            'token': fcmToken.trim(),
-          }
-        : {
-            'type': 'mobile_poll',
-            'platform': 'android',
-          };
+        ? {'type': 'fcm', 'platform': 'android', 'token': fcmToken.trim()}
+        : {'type': 'mobile_poll', 'platform': 'android'};
     final response = await http
         .post(
           uri,
@@ -138,8 +135,47 @@ class AuthGuardApi {
 
     final baseUrl = resolveBaseUrl(account.apiBaseUrl, override: apiOverride);
 
+    final data = await _deviceRequest(account, baseUrl, revoke: false);
+    if (data['revoked'] == true && data['deviceId'] == account.deviceId) {
+      throw PairingRevoked();
+    }
+    final items = data['challenges'] as List<dynamic>? ?? [];
+    return items
+        .map(
+          (item) => PendingLoginChallenge.fromJson(
+            item as Map<String, dynamic>,
+            apiBaseUrl: baseUrl,
+            deviceId: account.deviceId,
+          ),
+        )
+        .toList();
+  }
+
+  static Future<void> revokeDevice(
+    PairedAccount account, {
+    String apiOverride = '',
+  }) async {
+    final data = await _deviceRequest(
+      account,
+      resolveBaseUrl(account.apiBaseUrl, override: apiOverride),
+      revoke: true,
+    );
+    if (data['revoked'] != true || data['deviceId'] != account.deviceId) {
+      throw AuthGuardApiException('Could not confirm device removal.');
+    }
+  }
+
+  static Future<Map<String, dynamic>> _deviceRequest(
+    PairedAccount account,
+    String baseUrl, {
+    required bool revoke,
+  }) async {
+    final purpose = revoke
+        ? 'AuthGuard-Revoke-Device'
+        : 'AuthGuard-Pending-Poll';
+    final action = revoke ? 'revoke' : 'pending';
     final ts = DateTime.now().millisecondsSinceEpoch;
-    final message = 'AuthGuard-Pending-Poll\nv1\n${account.deviceId}\n$ts';
+    final message = '$purpose\nv1\n${account.deviceId}\n$ts';
     final signature = await CryptoService.signMessage(
       message: message,
       privateKeyD: account.privateKeyD,
@@ -147,7 +183,7 @@ class AuthGuardApi {
       publicKeyY: account.publicKeyY,
     );
 
-    final uri = Uri.parse('$baseUrl/end-users/push-login/pending');
+    final uri = Uri.parse('$baseUrl/end-users/push-login/$action');
     final response = await http
         .post(
           uri,
@@ -168,17 +204,7 @@ class AuthGuardApi {
       );
     }
 
-    final data = body['data'] as Map<String, dynamic>? ?? {};
-    final items = data['challenges'] as List<dynamic>? ?? [];
-    return items
-        .map(
-          (item) => PendingLoginChallenge.fromJson(
-            item as Map<String, dynamic>,
-            apiBaseUrl: baseUrl,
-            deviceId: account.deviceId,
-          ),
-        )
-        .toList();
+    return body['data'] as Map<String, dynamic>? ?? {};
   }
 
   static Future<String> respondToPushLogin({

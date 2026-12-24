@@ -241,6 +241,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             account: account,
             apiOverride: _apiOverride,
           );
+        } on PairingRevoked {
+          await _forgetAccount(account);
+          continue;
         } catch (_) {
           failed++;
           continue;
@@ -305,7 +308,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       builder: (ctx) => AlertDialog(
         title: const Text('Remove Account?'),
         content: Text(
-          'Remove ${account.account} from this device? You may need to re-enroll to use push login again.',
+          account.pushCapable
+              ? 'Revoke this pairing and remove the account? Legacy shared codes may stop working on other devices. An internet connection is required.'
+              : 'Remove this account locally? Remove the factor separately with your provider.',
         ),
         actions: [
           TextButton(
@@ -320,6 +325,27 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ),
     );
     if (confirm != true) return;
+    if (account.pushCapable) {
+      try {
+        await AuthGuardApi.revokeDevice(account, apiOverride: _apiOverride);
+      } catch (_) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Could not confirm revocation. Account kept. Check your connection and retry.',
+              ),
+            ),
+          );
+        }
+        return;
+      }
+    }
+    await _forgetAccount(account);
+  }
+
+  Future<void> _forgetAccount(PairedAccount account) async {
+    if (!mounted) return;
     final updated = _accounts.where((a) => a.id != account.id).toList();
     await widget.storage.saveAccounts(updated);
     if (!mounted) return;

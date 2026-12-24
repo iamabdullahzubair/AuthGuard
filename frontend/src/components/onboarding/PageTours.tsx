@@ -133,7 +133,7 @@ const tenantTours: Record<string, Tour> = {
   },
   '/dashboard/branding': {
     key: 'tenant.branding',
-    title: 'Workspace branding',
+    title: 'Workspace settings',
     steps: [
       {
         title: 'Set the authenticator identity',

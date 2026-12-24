@@ -3,7 +3,7 @@ import { recordAuditEvent } from '../audit/audit.service.js';
 
 export async function getTenantSettings(tenantId) {
   const result = await pool.query(
-    `SELECT id, name, slug, status, tier, branding, verification_mode, created_at
+    `SELECT id, name, slug, status, tier, branding, verification_mode, auth_policy, push_enabled, created_at
        FROM tenants WHERE id = $1`,
     [tenantId]
   );
@@ -121,4 +121,30 @@ export async function getTenantStats(tenantId) {
     },
     recentActivity: activity.rows,
   };
+}
+
+export async function setPolicy(req, policy, push) {
+  const tenantId=req.tenant.id;
+  const client=await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const {rows:[before]}=await client.query(
+      'SELECT auth_policy,push_enabled FROM tenants WHERE id=$1 FOR UPDATE',[tenantId]);
+    await client.query('UPDATE tenants SET auth_policy=$2, push_enabled=$3, updated_at=NOW() WHERE id=$1',[tenantId,policy,push]);
+    await client.query(`UPDATE end_user_enrollments SET completed_at=NOW()
+      WHERE tenant_id=$1 AND completed_at IS NULL AND
+      (($2='mobile' AND mode='authenticator') OR ($2='external' AND mode='authguard_mobile'))`,[tenantId,policy]);
+    if (!push) await client.query(`UPDATE end_user_login_challenges SET status='cancelled'
+      WHERE tenant_id=$1 AND status IN ('pending','approved')`,[tenantId]);
+    await client.query('SELECT refresh_auth_factors($1,NULL)',[tenantId]);
+    await recordAuditEvent({
+      tenantId,actorId:req.member.id,actorEmail:req.member.email,actorRole:req.member.role,
+      event:'TENANT_AUTH_POLICY_UPDATED',ipAddress:req.ip,userAgent:req.get('user-agent'),
+      metadata:{before,after:{auth_policy:policy,push_enabled:push}},
+    },client);
+    await client.query('COMMIT');
+  } catch(error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally { client.release(); }
 }

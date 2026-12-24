@@ -26,7 +26,7 @@ const items = [
   { href: '/dashboard/api-keys', label: 'API keys', icon: Code2 },
   { href: '/dashboard/api-reference', label: 'API reference', icon: BookOpen },
   { href: '/dashboard/webhooks', label: 'Webhooks', icon: Webhook },
-  { href: '/dashboard/branding', label: 'Workspace branding', icon: Paintbrush },
+  { href: '/dashboard/branding', label: 'Workspace settings', icon: Paintbrush },
   {
     href: '/dashboard/activity',
     label: 'Activity & audit logs',

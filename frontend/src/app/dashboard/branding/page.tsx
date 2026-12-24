@@ -1,11 +1,12 @@
 import type { Metadata } from 'next';
 import { serverApi } from '@/lib/server-api';
-import { BrandingClient } from '@/components/settings/BrandingClient';
+import { type AuthenticationPolicy, BrandingClient } from '@/components/settings/BrandingClient';
 
-export const metadata: Metadata = { title: 'Workspace branding' };
+export const metadata: Metadata = { title: 'Workspace settings' };
 
 type Settings = {
   tenant: {
+    authenticationPolicy: AuthenticationPolicy;
     name: string;
     branding: { issuerName?: string; primaryColor?: string; logoUrl?: string };
     verificationMode: 'number_choice';

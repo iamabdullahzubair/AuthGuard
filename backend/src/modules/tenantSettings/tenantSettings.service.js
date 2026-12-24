@@ -8,6 +8,12 @@ export class TenantSettingsError extends Error {
   }
 }
 
+export async function updatePolicy(req,input) {
+  const policy = input.allowAuthGuardMobile ? (input.allowExternalAuthenticator ? 'both' : 'mobile') : 'external';
+  await repo.setPolicy(req, policy, input.allowPushLogin);
+  return getSettings(req.tenant.id);
+}
+
 export async function getSettings(tenantId) {
   const tenant = await repo.getTenantSettings(tenantId);
   if (!tenant) throw new TenantSettingsError(404, 'Tenant not found', 'TENANT_NOT_FOUND');
@@ -20,6 +26,11 @@ export async function getSettings(tenantId) {
       tier: tenant.tier,
       branding: tenant.branding,
       verificationMode: tenant.verification_mode,
+      authenticationPolicy: {
+        allowExternalAuthenticator: tenant.auth_policy !== 'mobile',
+        allowAuthGuardMobile: tenant.auth_policy !== 'external',
+        allowPushLogin: tenant.push_enabled,
+      },
       createdAt: tenant.created_at,
     },
   };
