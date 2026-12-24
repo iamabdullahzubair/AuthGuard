@@ -100,13 +100,13 @@ export function SecurityClient({
   return (
     <div className="space-y-6">
       <div>
-        <div className="mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.14em] text-[#438267]">
+        <div className="mb-2 flex items-center gap-2 text-[11px] font-bold uppercase tracking-[.14em] text-iris">
           <ShieldCheck size={14} /> Account protection
         </div>
-        <h1 className="text-[27px] font-semibold tracking-[-.05em] text-[#1d3027]">
+        <h1 className="text-[27px] font-semibold tracking-[-.05em] text-ink">
           Security & sessions
         </h1>
-        <p className="mt-1.5 text-[12px] text-[#849088]">
+        <p className="mt-1.5 text-[12px] text-muted">
           Control your password and the devices connected to {email}.
         </p>
       </div>
@@ -114,7 +114,7 @@ export function SecurityClient({
       {notice && (
         <div
           role="alert"
-          className="flex items-start gap-2.5 rounded-xl border border-[#f0d2cb] bg-[#fff6f3] px-4 py-3 text-[11px] leading-5 text-[#9b4b3c]"
+          className="flex items-start gap-2.5 rounded-xl border border-[#f0d2cb] bg-[#fff6f3] px-4 py-3 text-[12px] leading-5 text-[#9b4b3c]"
         >
           <AlertTriangle size={15} className="mt-0.5 shrink-0" />
           {notice}
@@ -123,7 +123,7 @@ export function SecurityClient({
       {passwordSuccess && (
         <div
           role="status"
-          className="flex items-center gap-2.5 rounded-xl border border-[#d3eadb] bg-[#f0faf3] px-4 py-3 text-[11px] text-[#286344]"
+          className="flex items-center gap-2.5 rounded-xl border border-[#d3eadb] bg-[#f0faf3] px-4 py-3 text-[12px] text-iris"
         >
           <Check size={15} />
           {passwordSuccess}
@@ -133,12 +133,12 @@ export function SecurityClient({
       <div className="grid gap-5 xl:grid-cols-[.84fr_1.16fr]">
         <section className="card p-5 sm:p-6">
           <div className="flex items-start gap-3">
-            <span className="rounded-[11px] bg-[#edf6f0] p-2.5 text-[#438267]">
+            <span className="rounded-[11px] bg-wash p-2.5 text-iris">
               <KeyRound size={17} />
             </span>
             <div>
-              <h2 className="text-[13px] font-semibold text-[#304037]">Change password</h2>
-              <p className="mt-1 text-[10px] leading-5 text-[#8b9890]">
+              <h2 className="text-[13px] font-semibold text-ink">Change password</h2>
+              <p className="mt-1 text-[11px] leading-5 text-muted">
                 Use a unique password you do not use elsewhere.
               </p>
             </div>
@@ -151,7 +151,7 @@ export function SecurityClient({
               <input
                 id="current-password"
                 name="currentPassword"
-                className="field text-[11px]"
+                className="field text-[12px]"
                 type="password"
                 autoComplete="current-password"
                 required
@@ -166,7 +166,7 @@ export function SecurityClient({
                 <input
                   id="new-password"
                   name="newPassword"
-                  className="field pr-11 text-[11px]"
+                  className="field pr-11 text-[12px]"
                   type={passwordVisible ? 'text' : 'password'}
                   autoComplete="new-password"
                   required
@@ -177,7 +177,7 @@ export function SecurityClient({
                   type="button"
                   onClick={() => setPasswordVisible((value) => !value)}
                   aria-label={passwordVisible ? 'Hide new password' : 'Show new password'}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-[#89968e]"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-muted"
                 >
                   {passwordVisible ? <EyeOff size={15} /> : <Eye size={15} />}
                 </button>
@@ -190,7 +190,7 @@ export function SecurityClient({
               <input
                 id="confirm-password"
                 name="confirmPassword"
-                className="field text-[11px]"
+                className="field text-[12px]"
                 type={passwordVisible ? 'text' : 'password'}
                 autoComplete="new-password"
                 required
@@ -198,13 +198,13 @@ export function SecurityClient({
                 maxLength={128}
               />
             </div>
-            <div className="rounded-xl border border-[#edf1ee] bg-[#f9fbf9] px-3.5 py-3 text-[9px] leading-5 text-[#849188]">
+            <div className="rounded-xl border border-line bg-[#f9fbf9] px-3.5 py-3 text-[10px] leading-5 text-[#849188]">
               Changing your password signs out your other devices. This session stays active.
             </div>
             <button
               type="submit"
               disabled={savingPassword}
-              className="btn-primary h-10 w-full text-[11px]"
+              className="btn-primary h-10 w-full text-[12px]"
             >
               {savingPassword ? (
                 <LoaderCircle size={15} className="animate-spin" />
@@ -218,14 +218,14 @@ export function SecurityClient({
         </section>
 
         <section className="card overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#edf1ee] px-5 py-5 sm:px-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-5 sm:px-6">
             <div className="flex items-start gap-3">
               <span className="rounded-[11px] bg-[#edf2f8] p-2.5 text-[#587796]">
                 <Fingerprint size={17} />
               </span>
               <div>
-                <h2 className="text-[13px] font-semibold text-[#304037]">Active devices</h2>
-                <p className="mt-1 text-[10px] text-[#8b9890]">
+                <h2 className="text-[13px] font-semibold text-ink">Active devices</h2>
+                <p className="mt-1 text-[11px] text-muted">
                   Sessions currently signed in to your account.
                 </p>
               </div>
@@ -238,25 +238,25 @@ export function SecurityClient({
           {sessions.length === 0 ? (
             <div className="px-5 py-14 text-center">
               <MonitorSmartphone size={24} className="mx-auto text-[#a7b3ab]" />
-              <p className="mt-3 text-[11px] font-semibold text-[#526158]">
+              <p className="mt-3 text-[12px] font-semibold text-[#526158]">
                 No active sessions found
               </p>
             </div>
           ) : (
-            <div className="divide-y divide-[#eff2f0]">
+            <div className="divide-y divide-line">
               {sessions.map((session) => (
                 <SessionRow key={session.id} session={session} onRevoke={revokeSession} />
               ))}
             </div>
           )}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#edf1ee] bg-[#fcfdfc] px-5 py-4 sm:px-6">
-            <span className="max-w-sm text-[9px] leading-4 text-[#929e96]">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-mist px-5 py-4 sm:px-6">
+            <span className="max-w-sm text-[10px] leading-4 text-muted">
               Signing out all devices revokes every session, including this one.
             </span>
             <button
               onClick={signOutEverywhere}
               disabled={signingOut || sessions.length === 0}
-              className="inline-flex h-9 items-center gap-2 rounded-[10px] border border-[#efd8d3] bg-white px-3 text-[10px] font-semibold text-[#a54d3c] hover:bg-[#fff7f5] disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex h-9 items-center gap-2 rounded-[10px] border border-[#efd8d3] bg-white px-3 text-[11px] font-semibold text-[#a54d3c] hover:bg-[#fff7f5] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {signingOut ? (
                 <LoaderCircle size={13} className="animate-spin" />
@@ -309,15 +309,15 @@ function SessionRow({
         <DeviceIcon size={17} />
       </span>
       <div className="min-w-[180px] flex-1">
-        <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-[#34443b]">
+        <div className="flex flex-wrap items-center gap-2 text-[12px] font-semibold text-ink">
           {session.deviceName || 'Unknown device'}
           {session.current && (
-            <span className="status-pill bg-[#eaf6ee] px-2 py-1 text-[8px] text-[#347555]">
+            <span className="status-pill bg-[#eaf6ee] px-2 py-1 text-[9px] text-iris">
               This device
             </span>
           )}
         </div>
-        <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[9px] text-[#8a978f]">
+        <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-[#8a978f]">
           <span className="flex items-center gap-1">
             <Globe2 size={11} />
             {session.ipAddress || 'IP unavailable'}
@@ -332,7 +332,7 @@ function SessionRow({
             )}
           </span>
         </div>
-        <div className="mt-1.5 text-[9px] text-[#a1aaa4]">
+        <div className="mt-1.5 text-[10px] text-[#a1aaa4]">
           Expires{' '}
           {Number.isNaN(expires.getTime()) ? (
             'as configured'
@@ -344,7 +344,7 @@ function SessionRow({
       {!session.current && (
         <button
           onClick={() => onRevoke(session)}
-          className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[9px] font-semibold text-[#a45344] hover:bg-[#fff3f0]"
+          className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[10px] font-semibold text-[#a45344] hover:bg-[#fff3f0]"
         >
           <Trash2 size={12} /> Revoke
         </button>
@@ -364,12 +364,12 @@ function SecurityFact({
 }) {
   return (
     <div className="card flex items-start gap-3 p-4">
-      <span className="rounded-[10px] bg-[#edf6f0] p-2 text-[#438267]">
+      <span className="rounded-[10px] bg-wash p-2 text-iris">
         <Icon size={15} />
       </span>
       <div>
-        <div className="text-[10px] font-semibold text-[#405047]">{title}</div>
-        <div className="mt-1 text-[9px] leading-4 text-[#8b9890]">{detail}</div>
+        <div className="text-[11px] font-semibold text-[#405047]">{title}</div>
+        <div className="mt-1 text-[10px] leading-4 text-muted">{detail}</div>
       </div>
     </div>
   );

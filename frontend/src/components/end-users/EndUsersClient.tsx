@@ -395,15 +395,15 @@ export function EndUsersClient({
     <div className="space-y-6">
       <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <div className="mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.14em] text-[#438267]">
+          <div className="mb-2 flex items-center gap-2 text-[11px] font-bold uppercase tracking-[.14em] text-iris">
             <UserRoundSearch size={14} /> Identity management
           </div>
-          <h1 className="text-[27px] font-semibold tracking-[-.05em] text-[#1d3027]">End users</h1>
-          <p className="mt-1.5 text-[12px] text-[#849088]">
+          <h1 className="text-[27px] font-semibold tracking-[-.05em] text-ink">End users</h1>
+          <p className="mt-1.5 text-[12px] text-muted">
             Manage your application users, TOTP enrollment and paired AuthGuard devices.
           </p>
         </div>
-        <button onClick={() => setCreating(true)} className="btn-primary h-10 px-4 text-[11px]">
+        <button onClick={() => setCreating(true)} className="btn-primary h-10 px-4 text-[12px]">
           <Plus size={15} /> Add end user
         </button>
       </header>
@@ -411,9 +411,9 @@ export function EndUsersClient({
       {notice && (
         <div
           role="status"
-          className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-[11px] ${
+          className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-[12px] ${
             notice.kind === 'success'
-              ? 'border-[#d3eadb] bg-[#f0faf3] text-[#286344]'
+              ? 'border-[#d3eadb] bg-[#f0faf3] text-iris'
               : 'border-[#f0d2cb] bg-[#fff6f3] text-[#9b4b3c]'
           }`}
         >
@@ -425,28 +425,28 @@ export function EndUsersClient({
         </div>
       )}
 
-      <section className="grid gap-3 sm:grid-cols-3">
+      <section aria-label="Total users and current page metrics" className="grid grid-cols-3 gap-2 sm:gap-3">
         <Metric title="Total users" value={total} />
         <Metric
-          title="TOTP enabled on this page"
+          title="TOTP on page"
           value={users.filter((user) => user.twoFactorEnabled).length}
         />
         <Metric
-          title="Mobile devices on this page"
+          title="Devices on page"
           value={users.reduce((sum, user) => sum + (user.activeDevices || 0), 0)}
         />
       </section>
 
       <section className="card overflow-hidden">
-        <div className="flex flex-col gap-3 border-b border-[#edf1ee] px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+        <div className="flex flex-col gap-3 border-b border-line px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
           <div>
-            <h2 className="text-[12px] font-semibold text-[#304037]">
+            <h2 className="text-[12px] font-semibold text-ink">
               Application identities{' '}
-              <span className="ml-1 rounded-full bg-[#f0f4f1] px-2 py-0.5 text-[9px] text-[#77867c]">
+              <span className="ml-1 rounded-full bg-[#f0f4f1] px-2 py-0.5 text-[10px] text-[#77867c]">
                 {total}
               </span>
             </h2>
-            <p className="mt-1 text-[10px] text-[#98a39c]">
+            <p className="mt-1 text-[11px] text-muted">
               Tenant scoped users and their registered authentication factors.
             </p>
           </div>
@@ -463,13 +463,13 @@ export function EndUsersClient({
                 className="absolute left-3 top-1/2 -translate-y-1/2 text-[#96a39a]"
               />
               <input
-                className="field h-9 rounded-[10px] py-2 pl-9 text-[11px]"
+                className="field h-9 rounded-[10px] py-2 pl-9 text-[12px]"
                 placeholder="Search email or external ID"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
               />
             </div>
-            <button className="btn-secondary h-9 px-3 text-[10px]" disabled={busy}>
+            <button className="btn-secondary h-9 px-3 text-[11px]" disabled={busy}>
               Search
             </button>
           </form>
@@ -477,13 +477,13 @@ export function EndUsersClient({
 
         {shown.length === 0 ? (
           <div className="px-5 py-16 text-center">
-            <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#edf6f0] text-[#438267]">
+            <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-wash text-iris">
               <UserRoundSearch size={20} />
             </span>
             <div className="mt-4 text-[13px] font-semibold text-[#34453c]">
               {total ? 'No users on this page' : 'No end users yet'}
             </div>
-            <p className="mt-1 text-[11px] text-[#8b9890]">
+            <p className="mt-1 text-[12px] text-muted">
               Create an identity here or onboard users through the tenant API.
             </p>
           </div>
@@ -491,7 +491,7 @@ export function EndUsersClient({
           <div className="overflow-x-auto">
             <table className="w-full min-w-[820px] text-left">
               <thead>
-                <tr className="bg-[#fafcfa] text-[9px] font-bold uppercase tracking-[.12em] text-[#99a49d]">
+                <tr className="bg-mist text-[10px] font-bold uppercase tracking-[.12em] text-muted">
                   <th className="px-5 py-3">End user</th>
                   <th className="px-4 py-3">TOTP</th>
                   <th className="px-4 py-3">Devices</th>
@@ -499,12 +499,12 @@ export function EndUsersClient({
                   <th className="px-4 py-3 text-right">Manage</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#eff2f0]">
+              <tbody className="divide-y divide-line">
                 {shown.map((user) => (
-                  <tr key={user.id} className="hover:bg-[#fbfdfb]">
+                  <tr key={user.id} className="hover:bg-mist">
                     <td className="px-5 py-3.5">
-                      <div className="text-[11px] font-semibold text-[#34443b]">{user.email}</div>
-                      <div className="mt-1 text-[9px] text-[#9ba69f]">
+                      <div className="text-[12px] font-semibold text-ink">{user.email}</div>
+                      <div className="mt-1 text-[10px] text-[#9ba69f]">
                         {user.externalId
                           ? `External ID · ${user.externalId}`
                           : `ID · ${user.id.slice(0, 8)}`}
@@ -514,7 +514,7 @@ export function EndUsersClient({
                       <span
                         className={`status-pill ${
                           user.twoFactorEnabled
-                            ? 'bg-[#e9f6ed] text-[#347555]'
+                            ? 'bg-wash text-iris'
                             : 'bg-[#fff6e3] text-[#926a1f]'
                         }`}
                       >
@@ -522,26 +522,26 @@ export function EndUsersClient({
                         {user.twoFactorEnabled ? 'Enabled' : 'Not enrolled'}
                       </span>
                     </td>
-                    <td className="px-4 py-3.5 text-[10px] text-[#66756c]">
+                    <td className="px-4 py-3.5 text-[11px] text-[#66756c]">
                       <span className="inline-flex items-center gap-1.5">
                         <Smartphone size={13} />
                         {user.activeDevices || 0}
                       </span>
                     </td>
-                    <td className="px-4 py-3.5 text-[10px] text-[#8e9a92]">
+                    <td className="px-4 py-3.5 text-[11px] text-muted">
                       <ClientDateTime value={user.createdAt} />
                     </td>
                     <td className="px-4 py-3.5 text-right">
                       <div className="inline-flex items-center gap-1">
                         <button
                           onClick={() => void openUser(user)}
-                          className="rounded-lg px-2.5 py-1.5 text-[10px] font-semibold text-[#527461] hover:bg-[#edf6f0]"
+                          className="rounded-lg px-2.5 py-1.5 text-[11px] font-semibold text-[#527461] hover:bg-wash"
                         >
                           Manage
                         </button>
                         <button
                           onClick={() => void toggle(user)}
-                          className="rounded-lg px-2.5 py-1.5 text-[10px] text-[#66756c] hover:bg-[#f0f3f1]"
+                          className="rounded-lg px-2.5 py-1.5 text-[11px] text-[#66756c] hover:bg-[#f0f3f1]"
                         >
                           {user.status === 'active' ? 'Disable' : 'Enable'}
                         </button>
@@ -564,7 +564,7 @@ export function EndUsersClient({
           </div>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#edf1ee] bg-[#fcfdfc] px-5 py-3 text-[9px] text-[#96a29a]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-mist px-5 py-3 text-[10px] text-[#96a29a]">
           <span>
             {total === 0
               ? 'No users'
@@ -574,14 +574,14 @@ export function EndUsersClient({
             <button
               onClick={() => void loadPage(Math.max(0, offset - PAGE_SIZE))}
               disabled={busy || offset === 0}
-              className="btn-secondary h-8 px-3 text-[10px] disabled:opacity-50"
+              className="btn-secondary h-8 px-3 text-[11px] disabled:opacity-50"
             >
               Previous
             </button>
             <button
               onClick={() => void loadPage(offset + PAGE_SIZE)}
               disabled={busy || offset + shown.length >= total}
-              className="btn-secondary h-8 px-3 text-[10px] disabled:opacity-50"
+              className="btn-secondary h-8 px-3 text-[11px] disabled:opacity-50"
             >
               Next
             </button>
@@ -608,7 +608,7 @@ export function EndUsersClient({
             </div>
             <div>
               <label className="label" htmlFor="external-id">
-                External user ID <span className="font-normal text-[#9aa59e]">(optional)</span>
+                External user ID <span className="font-normal text-muted">(optional)</span>
               </label>
               <input
                 className="field text-[12px]"
@@ -618,15 +618,15 @@ export function EndUsersClient({
                 placeholder="your-system-user-id"
               />
             </div>
-            <div className="flex justify-end gap-2 border-t border-[#edf1ee] pt-4">
+            <div className="flex justify-end gap-2 border-t border-line pt-4">
               <button
                 type="button"
-                className="btn-secondary h-9 px-4 text-[11px]"
+                className="btn-secondary h-9 px-4 text-[12px]"
                 onClick={() => setCreating(false)}
               >
                 Cancel
               </button>
-              <button className="btn-primary h-9 px-4 text-[11px]" disabled={busy}>
+              <button className="btn-primary h-9 px-4 text-[12px]" disabled={busy}>
                 {busy ? 'Creating…' : 'Create user'}
               </button>
             </div>
@@ -636,7 +636,7 @@ export function EndUsersClient({
 
       {selected && (
         <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-[#11241c]/45 p-4 backdrop-blur-[3px]"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-midnight/45 p-4 backdrop-blur-[3px]"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) {
               setSelected(null);
@@ -651,11 +651,11 @@ export function EndUsersClient({
           >
             <div className="flex items-start justify-between">
               <div>
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#e9f6ed] text-[#347555]">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-wash text-iris">
                   <KeyRound size={18} />
                 </span>
-                <h2 className="mt-4 text-[18px] font-semibold text-[#203229]">{selected.email}</h2>
-                <p className="mt-1 text-[11px] text-[#87938b]">
+                <h2 className="mt-4 text-[18px] font-semibold text-ink">{selected.email}</h2>
+                <p className="mt-1 text-[12px] text-muted">
                   Authenticator status: {selected.twoFactorEnabled ? 'enabled' : 'not enrolled'} ·{' '}
                   {devices.length} active device
                   {devices.length === 1 ? '' : 's'}
@@ -673,18 +673,18 @@ export function EndUsersClient({
               </button>
             </div>
 
-            <div className="mt-5 rounded-xl border border-[#edf1ee] p-4">
+            <div className="mt-5 rounded-xl border border-line p-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <div className="text-[10px] font-semibold text-[#42544a]">TOTP factor</div>
-                  <div className="mt-1 text-[9px] text-[#8b9890]">
+                  <div className="text-[11px] font-semibold text-[#42544a]">TOTP factor</div>
+                  <div className="mt-1 text-[10px] text-muted">
                     {selected.twoFactorEnabled ? 'Active and verified' : 'Setup required'}
                   </div>
                 </div>
                 <span
                   className={`status-pill ${
                     selected.twoFactorEnabled
-                      ? 'bg-[#e9f6ed] text-[#347555]'
+                      ? 'bg-wash text-iris'
                       : 'bg-[#fff6e3] text-[#926a1f]'
                   }`}
                 >
@@ -698,7 +698,7 @@ export function EndUsersClient({
                     setNotice(null);
                     setResetTarget(selected);
                   }}
-                  className="mt-3 inline-flex h-8 items-center gap-2 rounded-lg border border-[#f0d8d2] px-3 text-[9px] font-semibold text-[#a35446] hover:bg-[#fff6f3]"
+                  className="mt-3 inline-flex h-8 items-center gap-2 rounded-lg border border-[#f0d8d2] px-3 text-[10px] font-semibold text-[#a35446] hover:bg-[#fff6f3]"
                 >
                   <RefreshCw size={12} /> Reset authenticator and devices
                 </button>
@@ -729,16 +729,16 @@ export function EndUsersClient({
                       },
                     ]}
                   />
-                  <p className="text-[10px] leading-5 text-[#87938b]">
+                  <p className="text-[11px] leading-5 text-muted">
                     Pairing another mobile device reuses the active TOTP secret, so existing
                     devices keep working. Standard authenticator setup rotates the secret after
                     proof.
                   </p>
-                  <div className="flex justify-end border-t border-[#edf1ee] pt-3">
+                  <div className="flex justify-end border-t border-line pt-3">
                     <button
                       onClick={() => void begin(selected)}
                       disabled={busy || selected.status !== 'active'}
-                      className="btn-primary h-9 px-4 text-[10px]"
+                      className="btn-primary h-9 px-4 text-[11px]"
                     >
                       <RefreshCw size={13} />
                       {busy ? 'Preparing…' : 'Generate enrollment QR'}
@@ -749,12 +749,12 @@ export function EndUsersClient({
 
               {enrollment && (
                 <div className="mt-4">
-                  <div className="rounded-xl border border-[#f0e5c6] bg-[#fffbf1] p-3 text-[10px] leading-5 text-[#795c21]">
+                  <div className="rounded-xl border border-[#f0e5c6] bg-[#fffbf1] p-3 text-[11px] leading-5 text-[#795c21]">
                     This QR expires at <ClientDateTime value={enrollment.expiresAt} /> and contains
                     the TOTP setup secret.
                   </div>
 
-                  <div className="mt-3 flex flex-col items-center rounded-2xl border border-[#edf1ee] bg-[#fbfdfb] p-4">
+                  <div className="mt-3 flex flex-col items-center rounded-2xl border border-line bg-mist p-4">
                     {mode === 'authguard_mobile' && enrollment.mobileQr ? (
                       <>
                         <Image
@@ -764,13 +764,13 @@ export function EndUsersClient({
                           height={240}
                           unoptimized
                         />
-                        <div className="text-[10px] font-semibold text-[#405247]">
+                        <div className="text-[11px] font-semibold text-ink">
                           Scan in AuthGuard Mobile App
                         </div>
                         <a
                           href="/downloads/authguard.apk"
                           download="authguard.apk"
-                          className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-[#d6e2d9] bg-white px-3 py-1.5 text-[10px] font-semibold text-[#235440] transition hover:bg-[#f2f7f3]"
+                          className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-[#d6e2d9] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#235440] transition hover:bg-[#f2f7f3]"
                         >
                           <Smartphone size={12} />
                           Download Android APK (Latest)
@@ -785,19 +785,19 @@ export function EndUsersClient({
                           height={240}
                           unoptimized
                         />
-                        <div className="text-[10px] font-semibold text-[#405247]">
+                        <div className="text-[11px] font-semibold text-ink">
                           Scan in an authenticator app
                         </div>
                       </>
                     )}
                   </div>
 
-                  <div className="mt-3 rounded-xl bg-[#f5f8f5] p-3">
-                    <div className="text-[9px] font-bold uppercase tracking-wide text-[#8b9890]">
+                  <div className="mt-3 rounded-xl bg-mist p-3">
+                    <div className="text-[10px] font-bold uppercase tracking-wide text-muted">
                       Manual setup key
                     </div>
                     <div className="mt-1 flex items-center gap-2">
-                      <code className="min-w-0 flex-1 break-all text-[11px] font-semibold text-[#304037]">
+                      <code className="min-w-0 flex-1 break-all text-[12px] font-semibold text-ink">
                         {enrollment.secret}
                       </code>
                       <button
@@ -831,7 +831,7 @@ export function EndUsersClient({
                           required
                         />
                         <button
-                          className="btn-primary h-10 shrink-0 px-4 text-[11px]"
+                          className="btn-primary h-10 shrink-0 px-4 text-[12px]"
                           disabled={busy || code.replace(/\s/g, '').length !== 6}
                         >
                           <Check size={14} />
@@ -840,7 +840,7 @@ export function EndUsersClient({
                       </div>
                     </form>
                   ) : (
-                    <div className="mt-4 rounded-xl bg-[#f0faf3] px-3 py-2.5 text-[10px] text-[#286344]">
+                    <div className="mt-4 rounded-xl bg-[#f0faf3] px-3 py-2.5 text-[11px] text-iris">
                       Waiting for the AuthGuard mobile app to complete pairing…
                     </div>
                   )}
@@ -850,28 +850,28 @@ export function EndUsersClient({
 
             <div className="mt-5">
               <div className="mb-2 flex items-center justify-between">
-                <h3 className="text-[11px] font-semibold text-[#405247]">
+                <h3 className="text-[12px] font-semibold text-ink">
                   Paired AuthGuard devices
                 </h3>
-                <span className="text-[9px] text-[#8b9890]">{devices.length} active</span>
+                <span className="text-[10px] text-muted">{devices.length} active</span>
               </div>
 
               {devices.length === 0 ? (
-                <div className="rounded-xl bg-[#fafcfa] px-3 py-4 text-center text-[10px] text-[#8b9890]">
+                <div className="rounded-xl bg-mist px-3 py-4 text-center text-[11px] text-muted">
                   No active mobile devices are paired.
                 </div>
               ) : (
-                <div className="divide-y divide-[#edf1ee] rounded-xl border border-[#edf1ee]">
+                <div className="divide-y divide-line rounded-xl border border-line">
                   {devices.map((device) => (
                     <div key={device.id} className="flex items-center gap-3 px-3 py-2.5">
-                      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#edf6f0] text-[#438267]">
+                      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-wash text-iris">
                         <Smartphone size={14} />
                       </span>
                       <div className="min-w-0 flex-1">
-                        <div className="truncate text-[10px] font-semibold text-[#405247]">
+                        <div className="truncate text-[11px] font-semibold text-ink">
                           {device.device_name}
                         </div>
-                        <div className="mt-0.5 text-[9px] text-[#8b9890]">
+                        <div className="mt-0.5 text-[10px] text-muted">
                           Paired <ClientDateTime value={device.created_at} />
                         </div>
                       </div>
@@ -880,7 +880,7 @@ export function EndUsersClient({
                           setNotice(null);
                           setDeviceTarget(device);
                         }}
-                        className="rounded-lg px-2.5 py-1.5 text-[9px] font-semibold text-[#9b5549] hover:bg-[#fff2ef]"
+                        className="rounded-lg px-2.5 py-1.5 text-[10px] font-semibold text-[#9b5549] hover:bg-[#fff2ef]"
                       >
                         Revoke
                       </button>
@@ -942,9 +942,9 @@ export function EndUsersClient({
 
 function Metric({ title, value }: { title: string; value: number }) {
   return (
-    <div className="card px-4 py-4">
-      <div className="text-[9px] font-bold uppercase tracking-[.12em] text-[#9aa59e]">{title}</div>
-      <div className="mt-1 text-[20px] font-semibold tracking-[-.04em] text-[#263930]">{value}</div>
+    <div className="card flex flex-col justify-between p-2.5 sm:p-4">
+      <div className="text-[10px] font-bold uppercase tracking-[.12em] text-muted">{title}</div>
+      <div className="mt-1 text-[20px] font-semibold tracking-[-.04em] text-ink">{value}</div>
     </div>
   );
 }
@@ -959,14 +959,14 @@ function Modal({
   children: React.ReactNode;
 }) {
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-[#11241c]/45 p-4 backdrop-blur-[3px]">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-midnight/45 p-4 backdrop-blur-[3px]">
       <section
         role="dialog"
         aria-modal="true"
         className="surface-shadow w-full max-w-[450px] rounded-[22px] border border-white/70 bg-white p-6 sm:p-7"
       >
         <div className="mb-5 flex items-center justify-between">
-          <h2 className="text-[18px] font-semibold text-[#203229]">{title}</h2>
+          <h2 className="text-[18px] font-semibold text-ink">{title}</h2>
           <button
             onClick={close}
             aria-label="Close"

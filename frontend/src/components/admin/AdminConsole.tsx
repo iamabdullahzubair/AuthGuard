@@ -238,23 +238,23 @@ export function AdminConsole({
     <div className="space-y-6">
       <section className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.14em] text-[#438267]">
+          <div className="mb-2 flex items-center gap-2 text-[11px] font-bold uppercase tracking-[.14em] text-iris">
             <Building2 size={14} /> Platform workspaces
           </div>
-          <h1 className="text-[27px] font-semibold tracking-[-.05em] text-[#1d3027]">
+          <h1 className="text-[27px] font-semibold tracking-[-.05em] text-ink">
             Tenant directory
           </h1>
-          <p className="mt-1.5 max-w-2xl text-[12px] leading-5 text-[#849088]">
+          <p className="mt-1.5 max-w-2xl text-[12px] leading-5 text-muted">
             Onboard tenants, manage service tier and access, recover owner accounts, or open a
             scoped support session.
           </p>
         </div>
         <div className="flex items-center gap-3">
-          <div className="rounded-xl border border-[#e5ebe7] bg-white px-4 py-2.5">
-            <div className="text-[9px] font-semibold uppercase tracking-wide text-[#89968e]">
+          <div className="rounded-xl border border-line bg-white px-4 py-2.5">
+            <div className="text-[10px] font-semibold uppercase tracking-wide text-muted">
               Total workspaces
             </div>
-            <div className="mt-1 text-[18px] font-semibold text-[#263930]">{total}</div>
+            <div className="mt-1 text-[18px] font-semibold text-ink">{total}</div>
           </div>
           <button
             onClick={() => {
@@ -263,7 +263,7 @@ export function AdminConsole({
               setDraft({ ...emptyDraft, initialPassword: makePassword() });
               setShowCreate(true);
             }}
-            className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#24392d] px-4 text-[10px] font-semibold text-white hover:bg-[#31523f]"
+            className="inline-flex h-10 items-center gap-2 rounded-xl bg-ink px-4 text-[11px] font-semibold text-white hover:bg-[#31523f]"
           >
             <Plus size={14} /> Onboard tenant
           </button>
@@ -273,18 +273,18 @@ export function AdminConsole({
       {error && (
         <div
           role="alert"
-          className="flex items-start gap-2.5 rounded-xl border border-[#f0d2cb] bg-[#fff6f3] px-4 py-3 text-[11px] leading-5 text-[#9b4b3c]"
+          className="flex items-start gap-2.5 rounded-xl border border-[#f0d2cb] bg-[#fff6f3] px-4 py-3 text-[12px] leading-5 text-[#9b4b3c]"
         >
           <ShieldAlert size={15} className="mt-0.5 shrink-0" />
           {error}
         </div>
       )}
 
-      <section className="overflow-hidden rounded-[18px] border border-[#e5ebe7] bg-white">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#edf1ee] px-5 py-4 sm:px-6">
+      <section className="overflow-hidden rounded-[18px] border border-line bg-white">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4 sm:px-6">
           <div>
-            <h2 className="text-[12px] font-semibold text-[#34443b]">All tenant workspaces</h2>
-            <p className="mt-1 text-[10px] text-[#98a39c]">
+            <h2 className="text-[12px] font-semibold text-ink">All tenant workspaces</h2>
+            <p className="mt-1 text-[11px] text-muted">
               Search by tenant name, slug, or owner email.
             </p>
           </div>
@@ -292,18 +292,18 @@ export function AdminConsole({
             <label className="relative min-w-0 flex-1 sm:w-[280px]">
               <Search
                 size={14}
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-[#98a39c]"
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-muted"
               />
               <input
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                className="field h-10 pl-9 text-[11px]"
+                className="field h-10 pl-9 text-[12px]"
                 placeholder="Search tenants"
               />
             </label>
             <button
               disabled={loading}
-              className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#24392d] px-3.5 text-[10px] font-semibold text-white hover:bg-[#31523f] disabled:opacity-60"
+              className="inline-flex h-10 items-center gap-2 rounded-xl bg-ink px-3.5 text-[11px] font-semibold text-white hover:bg-[#31523f] disabled:opacity-60"
             >
               {loading ? <LoaderCircle size={13} className="animate-spin" /> : <Search size={13} />}{' '}
               Search
@@ -313,10 +313,10 @@ export function AdminConsole({
         {tenants.length === 0 ? (
           <div className="px-6 py-16 text-center">
             <Building2 size={24} className="mx-auto text-[#a8b4ac]" />
-            <p className="mt-3 text-[11px] font-semibold text-[#4d5c53]">
+            <p className="mt-3 text-[12px] font-semibold text-[#4d5c53]">
               {activeQuery ? 'No matching tenants' : 'No tenant workspaces yet'}
             </p>
-            <p className="mt-1 text-[9px] text-[#909c94]">
+            <p className="mt-1 text-[10px] text-[#909c94]">
               {activeQuery
                 ? 'Try another name, slug, or owner email.'
                 : 'Onboard a tenant to get started.'}
@@ -324,7 +324,7 @@ export function AdminConsole({
           </div>
         ) : (
           <>
-            <div className="hidden grid-cols-[minmax(190px,1.3fr)_minmax(150px,1fr)_70px_105px_130px_minmax(300px,1.5fr)] gap-3 border-b border-[#edf1ee] bg-[#fafcfb] px-6 py-3 text-[9px] font-bold uppercase tracking-[.1em] text-[#98a39c] xl:grid">
+            <div className="hidden grid-cols-[minmax(190px,1.3fr)_minmax(150px,1fr)_70px_105px_130px_minmax(300px,1.5fr)] gap-3 border-b border-line bg-mist px-6 py-3 text-[10px] font-bold uppercase tracking-[.1em] text-muted 2xl:grid">
               <span>Workspace</span>
               <span>Owner</span>
               <span>Team</span>
@@ -332,38 +332,38 @@ export function AdminConsole({
               <span>Tier</span>
               <span className="text-right">Management</span>
             </div>
-            <div className="divide-y divide-[#eff2f0]">
+            <div className="tenant-rows divide-y divide-line">
               {tenants.map((tenant) => (
                 <div
                   key={tenant.id}
-                  className="grid gap-3 px-5 py-4 xl:grid-cols-[minmax(190px,1.3fr)_minmax(150px,1fr)_70px_105px_130px_minmax(300px,1.5fr)] xl:items-center xl:gap-3 xl:px-6"
+                  className="grid gap-3 px-5 py-4 md:grid-cols-2 2xl:grid-cols-[minmax(190px,1.3fr)_minmax(150px,1fr)_70px_105px_130px_minmax(300px,1.5fr)] xl:items-center xl:gap-3 xl:px-6"
                 >
                   <div className="flex min-w-0 items-center gap-3">
                     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] bg-[#fbf3dc] text-[#987733]">
                       <Building2 size={15} />
                     </span>
                     <div className="min-w-0">
-                      <div className="truncate text-[11px] font-semibold text-[#34443b]">
+                      <div className="truncate text-[12px] font-semibold text-ink">
                         {tenant.name}
                       </div>
                       <button
                         title="Copy workspace login link"
                         onClick={() => void copyLoginLink(tenant.slug)}
-                        className="mt-1 inline-flex max-w-full items-center gap-1 truncate text-[9px] text-[#929e96] hover:text-[#3e7654]"
+                        className="mt-1 inline-flex max-w-full items-center gap-1 truncate text-[10px] text-muted hover:text-iris"
                       >
                         {tenant.slug}{' '}
                         {copiedSlug === tenant.slug ? <span>Copied</span> : <Copy size={10} />}
                       </button>
                     </div>
                   </div>
-                  <div className="min-w-0 text-[10px] text-[#68766d]">
-                    <span className="mr-2 text-[8px] font-bold uppercase tracking-wide text-[#a0aaa3] xl:hidden">
+                  <div className="min-w-0 text-[11px] text-muted">
+                    <span className="mr-2 text-[9px] font-bold uppercase tracking-wide text-[#a0aaa3] 2xl:hidden">
                       Owner
                     </span>
                     {tenant.ownerEmail || 'No owner listed'}
                   </div>
-                  <div className="text-[10px] text-[#68766d]">
-                    <span className="mr-2 text-[8px] font-bold uppercase tracking-wide text-[#a0aaa3] xl:hidden">
+                  <div className="text-[11px] text-muted">
+                    <span className="mr-2 text-[9px] font-bold uppercase tracking-wide text-[#a0aaa3] 2xl:hidden">
                       Members
                     </span>
                     <span className="inline-flex items-center gap-1.5">
@@ -373,7 +373,7 @@ export function AdminConsole({
                   </div>
                   <div>
                     <span
-                      className={`status-pill px-2 py-1 text-[8px] ${tenant.status === 'active' ? 'bg-[#edf7f0] text-[#397a58]' : 'bg-[#fff3e8] text-[#a0602b]'}`}
+                      className={`status-pill px-2 py-1 text-[9px] ${tenant.status === 'active' ? 'bg-[#edf7f0] text-[#397a58]' : 'bg-[#fff3e8] text-[#a0602b]'}`}
                     >
                       {tenant.status}
                     </span>
@@ -388,7 +388,7 @@ export function AdminConsole({
                       }
                       disabled={busyTenant === tenant.id}
                       onChange={(nextTier) => void updateTenant(tenant, { tier: nextTier })}
-                      className="h-9 text-[10px]"
+                      className="h-9 text-[11px]"
                       options={[
                         ...(!tenant.tier ||
                         !['developer', 'pro', 'enterprise'].includes(tenant.tier)
@@ -406,8 +406,8 @@ export function AdminConsole({
                       ]}
                     />
                   </div>
-                  <div className="flex flex-col items-start gap-2 xl:items-end">
-                    <span className="inline-flex items-center gap-1 text-[9px] text-[#929e96]">
+                  <div className="flex flex-col items-start gap-2 2xl:items-end">
+                    <span className="inline-flex items-center gap-1 text-[10px] text-muted">
                       <CalendarDays size={11} />
                       <ClientDateTime value={tenant.createdAt} />
                     </span>
@@ -415,7 +415,7 @@ export function AdminConsole({
                       <button
                         onClick={() => void impersonate(tenant)}
                         disabled={busyTenant !== null || tenant.status !== 'active'}
-                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#dce7df] bg-white px-2 text-[9px] font-semibold text-[#3e7654] hover:bg-[#f2f8f3] disabled:opacity-50"
+                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#dce7df] bg-white px-2 text-[10px] font-semibold text-iris hover:bg-[#f2f8f3] disabled:opacity-50"
                       >
                         {busyTenant === tenant.id ? (
                           <LoaderCircle size={11} className="animate-spin" />
@@ -431,7 +431,7 @@ export function AdminConsole({
                           setResetPassword(makePassword());
                         }}
                         disabled={busyTenant !== null || !tenant.ownerEmail}
-                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#e4eae5] bg-white px-2 text-[9px] font-semibold text-[#58685e] hover:bg-[#f7faf8] disabled:opacity-50"
+                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#e4eae5] bg-white px-2 text-[10px] font-semibold text-muted hover:bg-[#f7faf8] disabled:opacity-50"
                       >
                         <KeyRound size={11} />
                         Reset owner
@@ -445,7 +445,7 @@ export function AdminConsole({
                           });
                         }}
                         disabled={busyTenant !== null}
-                        className={`inline-flex h-8 items-center rounded-lg border px-2 text-[9px] font-semibold disabled:opacity-50 ${tenant.status === 'active' ? 'border-[#efd7cf] text-[#a45a48] hover:bg-[#fff6f3]' : 'border-[#dce7df] text-[#3e7654] hover:bg-[#f2f8f3]'}`}
+                        className={`inline-flex h-8 items-center rounded-lg border px-2 text-[10px] font-semibold disabled:opacity-50 ${tenant.status === 'active' ? 'border-[#efd7cf] text-[#a45a48] hover:bg-[#fff6f3]' : 'border-[#dce7df] text-iris hover:bg-[#f2f8f3]'}`}
                       >
                         {tenant.status === 'active' ? 'Suspend' : 'Reactivate'}
                       </button>
@@ -454,22 +454,22 @@ export function AdminConsole({
                 </div>
               ))}
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#edf1ee] bg-[#fcfdfc] px-5 py-3.5 sm:px-6">
-              <span className="text-[9px] text-[#929e96]">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-mist px-5 py-3.5 sm:px-6">
+              <span className="text-[10px] text-muted">
                 Showing {first}–{last} of {total}
               </span>
               <div className="flex gap-2">
                 <button
                   onClick={() => void loadTenants(activeQuery, Math.max(0, offset - PAGE_SIZE))}
                   disabled={loading || offset === 0}
-                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#e4eae5] bg-white px-2.5 text-[9px] font-semibold text-[#58685e] disabled:opacity-40"
+                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#e4eae5] bg-white px-2.5 text-[10px] font-semibold text-muted disabled:opacity-40"
                 >
                   <ChevronLeft size={13} /> Previous
                 </button>
                 <button
                   onClick={() => void loadTenants(activeQuery, offset + PAGE_SIZE)}
                   disabled={loading || last >= total}
-                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#e4eae5] bg-white px-2.5 text-[9px] font-semibold text-[#58685e] disabled:opacity-40"
+                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#e4eae5] bg-white px-2.5 text-[10px] font-semibold text-muted disabled:opacity-40"
                 >
                   Next <ChevronRight size={13} />
                 </button>
@@ -480,19 +480,19 @@ export function AdminConsole({
       </section>
 
       {showCreate && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#15231b]/45 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-midnight/45 p-4">
           <section
             role="dialog"
             aria-modal="true"
             aria-labelledby="tenant-dialog-title"
-            className="my-auto w-full max-w-lg rounded-2xl border border-[#e5ebe7] bg-white p-6 shadow-2xl"
+            className="my-auto w-full max-w-lg rounded-2xl border border-line bg-white p-6 shadow-2xl"
           >
             <div className="flex items-start justify-between">
               <div>
-                <h2 id="tenant-dialog-title" className="text-[17px] font-semibold text-[#24392d]">
+                <h2 id="tenant-dialog-title" className="text-[17px] font-semibold text-ink">
                   {created ? 'Tenant credentials' : 'Onboard tenant'}
                 </h2>
-                <p className="mt-1 text-[11px] text-[#849088]">
+                <p className="mt-1 text-[12px] text-muted">
                   {created
                     ? 'Share these one time with the tenant owner.'
                     : 'Create a workspace and owner account.'}
@@ -503,14 +503,14 @@ export function AdminConsole({
                   setShowCreate(false);
                   setCreated(null);
                 }}
-                className="rounded-lg px-2 py-1 text-sm text-[#849088] hover:bg-[#f5f8f6]"
+                className="rounded-lg px-2 py-1 text-sm text-muted hover:bg-[#f5f8f6]"
               >
                 Close
               </button>
             </div>
             {created ? (
               <div className="mt-5 space-y-3">
-                <div className="rounded-xl border border-[#dce7df] bg-[#f6faf7] p-4 text-[11px] leading-6 text-[#34443b]">
+                <div className="rounded-xl border border-[#dce7df] bg-[#f6faf7] p-4 text-[12px] leading-6 text-ink">
                   <div>
                     <b>Workspace:</b> {created.name} ({created.tier})
                   </div>
@@ -527,7 +527,7 @@ export function AdminConsole({
                       ? `${window.location.origin}/login?tenant=${created.slug}`
                       : `/login?tenant=${created.slug}`}
                   </div>
-                  <p className="mt-2 text-[10px] text-[#63766a]">
+                  <p className="mt-2 text-[11px] text-[#63766a]">
                     The owner must choose a new password at first sign in. A password reset also
                     signs out all of the owner’s existing sessions.
                   </p>
@@ -538,7 +538,7 @@ export function AdminConsole({
                       setShowCreate(false);
                       setCreated(null);
                     }}
-                    className="h-9 rounded-lg bg-[#24392d] px-4 text-[10px] font-semibold text-white"
+                    className="h-9 rounded-lg bg-ink px-4 text-[11px] font-semibold text-white"
                   >
                     Done
                   </button>
@@ -549,12 +549,12 @@ export function AdminConsole({
                 {formError && (
                   <div
                     role="alert"
-                    className="rounded-lg bg-[#fff6f3] px-3 py-2 text-[10px] text-[#9b4b3c]"
+                    className="rounded-lg bg-[#fff6f3] px-3 py-2 text-[11px] text-[#9b4b3c]"
                   >
                     {formError}
                   </div>
                 )}
-                <label className="block text-[10px] font-semibold text-[#58685e]">
+                <label className="block text-[11px] font-semibold text-muted">
                   Company name
                   <input
                     required
@@ -562,10 +562,10 @@ export function AdminConsole({
                     maxLength={120}
                     value={draft.name}
                     onChange={(event) => setName(event.target.value)}
-                    className="field mt-1 h-10 text-[11px]"
+                    className="field mt-1 h-10 text-[12px]"
                   />
                 </label>
-                <label className="block text-[10px] font-semibold text-[#58685e]">
+                <label className="block text-[11px] font-semibold text-muted">
                   Tenant slug
                   <input
                     required
@@ -580,10 +580,10 @@ export function AdminConsole({
                         slug: event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''),
                       });
                     }}
-                    className="field mt-1 h-10 font-mono text-[11px]"
+                    className="field mt-1 h-10 font-mono text-[12px]"
                   />
                 </label>
-                <label className="block text-[10px] font-semibold text-[#58685e]">
+                <label className="block text-[11px] font-semibold text-muted">
                   Owner email
                   <input
                     required
@@ -591,16 +591,16 @@ export function AdminConsole({
                     maxLength={254}
                     value={draft.ownerEmail}
                     onChange={(event) => setDraft({ ...draft, ownerEmail: event.target.value })}
-                    className="field mt-1 h-10 text-[11px]"
+                    className="field mt-1 h-10 text-[12px]"
                   />
                 </label>
-                <div className="block text-[10px] font-semibold text-[#58685e]">
+                <div className="block text-[11px] font-semibold text-muted">
                   Initial tier
                   <SelectField
                     ariaLabel="Initial tier"
                     value={draft.tier}
                     onChange={(nextTier) => setDraft({ ...draft, tier: nextTier as Tier })}
-                    className="mt-1 h-10 text-[11px]"
+                    className="mt-1 h-10 text-[12px]"
                     options={[
                       { value: 'developer', label: 'Developer' },
                       { value: 'pro', label: 'Pro' },
@@ -608,7 +608,7 @@ export function AdminConsole({
                     ]}
                   />
                 </div>
-                <label className="block text-[10px] font-semibold text-[#58685e]">
+                <label className="block text-[11px] font-semibold text-muted">
                   Temporary owner password
                   <input
                     required
@@ -618,31 +618,31 @@ export function AdminConsole({
                     onChange={(event) =>
                       setDraft({ ...draft, initialPassword: event.target.value })
                     }
-                    className="field mt-1 h-10 font-mono text-[11px]"
+                    className="field mt-1 h-10 font-mono text-[12px]"
                   />
                   <button
                     type="button"
                     onClick={() => setDraft({ ...draft, initialPassword: makePassword() })}
-                    className="mt-1 text-[9px] font-semibold text-[#3e7654]"
+                    className="mt-1 text-[10px] font-semibold text-iris"
                   >
                     Generate strong password
                   </button>
                 </label>
-                <p className="text-[10px] leading-5 text-[#849088]">
+                <p className="text-[11px] leading-5 text-muted">
                   The owner will be required to change this password at first sign in. Credentials
                   are shown once after creation.
                 </p>
-                <div className="flex justify-end gap-2 border-t border-[#edf1ee] pt-3">
+                <div className="flex justify-end gap-2 border-t border-line pt-3">
                   <button
                     type="button"
                     onClick={() => setShowCreate(false)}
-                    className="h-9 rounded-lg px-3 text-[10px] font-semibold text-[#68766d]"
+                    className="h-9 rounded-lg px-3 text-[11px] font-semibold text-muted"
                   >
                     Cancel
                   </button>
                   <button
                     disabled={creating}
-                    className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#24392d] px-4 text-[10px] font-semibold text-white disabled:opacity-60"
+                    className="inline-flex h-9 items-center gap-2 rounded-lg bg-ink px-4 text-[11px] font-semibold text-white disabled:opacity-60"
                   >
                     {creating && <LoaderCircle size={12} className="animate-spin" />}Create tenant
                   </button>
@@ -654,17 +654,17 @@ export function AdminConsole({
       )}
 
       {resetTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#15231b]/45 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-midnight/45 p-4">
           <section
             role="dialog"
             aria-modal="true"
             aria-labelledby="reset-dialog-title"
-            className="w-full max-w-md rounded-2xl border border-[#e5ebe7] bg-white p-6 shadow-2xl"
+            className="w-full max-w-md rounded-2xl border border-line bg-white p-6 shadow-2xl"
           >
-            <h2 id="reset-dialog-title" className="text-[17px] font-semibold text-[#24392d]">
+            <h2 id="reset-dialog-title" className="text-[17px] font-semibold text-ink">
               Reset owner password
             </h2>
-            <p className="mt-1 text-[11px] leading-5 text-[#849088]">
+            <p className="mt-1 text-[12px] leading-5 text-muted">
               Set a temporary password for {resetTarget.ownerEmail}. Their current sessions will
               end, and the owner must change the password at next sign in.
             </p>
@@ -672,12 +672,12 @@ export function AdminConsole({
               {formError && (
                 <div
                   role="alert"
-                  className="rounded-lg bg-[#fff6f3] px-3 py-2 text-[10px] text-[#9b4b3c]"
+                  className="rounded-lg bg-[#fff6f3] px-3 py-2 text-[11px] text-[#9b4b3c]"
                 >
                   {formError}
                 </div>
               )}
-              <label className="block text-[10px] font-semibold text-[#58685e]">
+              <label className="block text-[11px] font-semibold text-muted">
                 Temporary password
                 <input
                   required
@@ -685,27 +685,27 @@ export function AdminConsole({
                   maxLength={128}
                   value={resetPassword}
                   onChange={(event) => setResetPassword(event.target.value)}
-                  className="field mt-1 h-10 font-mono text-[11px]"
+                  className="field mt-1 h-10 font-mono text-[12px]"
                 />
                 <button
                   type="button"
                   onClick={() => setResetPassword(makePassword())}
-                  className="mt-1 text-[9px] font-semibold text-[#3e7654]"
+                  className="mt-1 text-[10px] font-semibold text-iris"
                 >
                   Generate strong password
                 </button>
               </label>
-              <div className="flex justify-end gap-2 border-t border-[#edf1ee] pt-3">
+              <div className="flex justify-end gap-2 border-t border-line pt-3">
                 <button
                   type="button"
                   onClick={() => setResetTarget(null)}
-                  className="h-9 rounded-lg px-3 text-[10px] font-semibold text-[#68766d]"
+                  className="h-9 rounded-lg px-3 text-[11px] font-semibold text-muted"
                 >
                   Cancel
                 </button>
                 <button
                   disabled={resetting}
-                  className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#24392d] px-4 text-[10px] font-semibold text-white disabled:opacity-60"
+                  className="inline-flex h-9 items-center gap-2 rounded-lg bg-ink px-4 text-[11px] font-semibold text-white disabled:opacity-60"
                 >
                   {resetting && <LoaderCircle size={12} className="animate-spin" />}Set password
                 </button>

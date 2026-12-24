@@ -428,16 +428,16 @@ export function PageTours({ scope }: { scope: 'tenant' | 'platform' }) {
           setOpen(true);
           void save('in_progress', index);
         }}
-        className="fixed bottom-5 right-5 z-[80] inline-flex h-10 items-center gap-2 rounded-full border border-[#d9e6dc] bg-white px-4 text-[11px] font-semibold text-[#315542] shadow-lg transition hover:border-[#b8d2bf] hover:bg-[#f5faf6]"
+        className="inline-flex h-9 items-center gap-2 rounded-xl border border-line bg-white px-2.5 text-[12px] font-semibold text-iris transition hover:bg-wash sm:px-3"
         aria-label={`Open ${tour.title} page tour`}
       >
-        <CircleHelp size={15} /> {completed ? 'Page tour' : 'Tour this page'}
+        <CircleHelp size={16} /> <span className="hidden sm:inline">{completed ? 'Page tour' : 'Tour this page'}</span>
       </button>
       {open && step && (
-        <div className="pointer-events-none fixed inset-0 z-[100] bg-[#10231b]/45">
+        <div className="pointer-events-none fixed inset-0 z-[100] bg-midnight/45">
           {targetRect && (
             <div
-              className="pointer-events-none fixed rounded-xl border-2 border-[#9ce3b2] shadow-[0_0_0_9999px_rgba(12,27,22,0.28)] transition-all"
+              className="pointer-events-none fixed rounded-xl border-2 border-aqua shadow-[0_0_0_9999px_rgba(20,25,55,0.32)] transition-all"
               style={{
                 left: Math.max(4, targetRect.left - 5),
                 top: Math.max(4, targetRect.top - 5),
@@ -450,10 +450,10 @@ export function PageTours({ scope }: { scope: 'tenant' | 'platform' }) {
             role="dialog"
             aria-modal="true"
             aria-labelledby="page-tour-title"
-            className="pointer-events-auto fixed bottom-5 right-5 w-[min(430px,calc(100vw-32px))] rounded-2xl border border-[#e3ebe5] bg-white p-5 shadow-2xl sm:bottom-8 sm:right-8 sm:p-6"
+            className="pointer-events-auto fixed bottom-5 right-5 w-[min(430px,calc(100vw-32px))] rounded-2xl border border-line bg-white p-5 shadow-2xl sm:bottom-8 sm:right-8 sm:p-6"
           >
             <div className="flex items-start justify-between gap-4">
-              <div className="flex items-center gap-2 text-[9px] font-bold uppercase tracking-[.13em] text-[#438267]">
+              <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.13em] text-iris">
                 <Compass size={14} /> {tour.title} · {stepIndex + 1}/{tour.steps.length}
               </div>
               <button
@@ -468,17 +468,17 @@ export function PageTours({ scope }: { scope: 'tenant' | 'platform' }) {
             </div>
             <h2
               id="page-tour-title"
-              className="mt-4 text-[19px] font-semibold tracking-[-.035em] text-[#1d3027]"
+              className="mt-4 text-[19px] font-semibold tracking-[-.035em] text-ink"
             >
               {step.title}
             </h2>
-            <p className="mt-2 text-[11px] leading-5 text-[#728078]">{step.body}</p>
-            <div className="mt-5 flex items-center justify-between border-t border-[#edf1ee] pt-4">
+            <p className="mt-2 text-[12px] leading-5 text-muted">{step.body}</p>
+            <div className="mt-5 flex items-center justify-between border-t border-line pt-4">
               <button
                 type="button"
                 onClick={() => void save('dismissed', stepIndex)}
                 disabled={saving}
-                className="text-[10px] font-semibold text-[#849088] hover:text-[#34443b]"
+                className="text-[11px] font-semibold text-muted hover:text-ink"
               >
                 Show me later
               </button>
@@ -488,7 +488,7 @@ export function PageTours({ scope }: { scope: 'tenant' | 'platform' }) {
                     type="button"
                     onClick={() => void save('in_progress', stepIndex - 1)}
                     disabled={saving}
-                    className="btn-secondary h-9 px-3 text-[10px]"
+                    className="btn-secondary h-9 px-3 text-[11px]"
                   >
                     <ArrowLeft size={13} /> Back
                   </button>
@@ -498,7 +498,7 @@ export function PageTours({ scope }: { scope: 'tenant' | 'platform' }) {
                     type="button"
                     onClick={() => void save('in_progress', stepIndex + 1)}
                     disabled={saving}
-                    className="btn-primary h-9 px-3 text-[10px]"
+                    className="btn-primary h-9 px-3 text-[11px]"
                   >
                     Next <ArrowRight size={13} />
                   </button>
@@ -507,7 +507,7 @@ export function PageTours({ scope }: { scope: 'tenant' | 'platform' }) {
                     type="button"
                     onClick={() => void save('completed', stepIndex)}
                     disabled={saving}
-                    className="btn-primary h-9 px-3 text-[10px]"
+                    className="btn-primary h-9 px-3 text-[11px]"
                   >
                     Finish tour
                   </button>
@@ -515,7 +515,7 @@ export function PageTours({ scope }: { scope: 'tenant' | 'platform' }) {
               </div>
             </div>
             {error && (
-              <p role="alert" className="mt-3 text-[10px] text-[#a34d3b]">
+              <p role="alert" className="mt-3 text-[11px] text-[#a34d3b]">
                 {error}
               </p>
             )}

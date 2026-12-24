@@ -202,19 +202,19 @@ export function ApiKeysClient({
     <div className="space-y-6">
       <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <div className="mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.14em] text-[#438267]">
+          <div className="mb-2 flex items-center gap-2 text-[11px] font-bold uppercase tracking-[.14em] text-iris">
             <Code2 size={14} /> Developer access
           </div>
-          <h1 className="text-[27px] font-semibold tracking-[-.05em] text-[#1d3027]">API keys</h1>
-          <p className="mt-1.5 text-[12px] text-[#849088]">
+          <h1 className="text-[27px] font-semibold tracking-[-.05em] text-ink">API keys</h1>
+          <p className="mt-1.5 text-[12px] text-muted">
             Issue and revoke tenant scoped credentials for end-user onboarding.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <a href="/dashboard/api-reference" className="btn-secondary h-10 px-4 text-[11px]">
+          <a href="/dashboard/api-reference" className="btn-secondary h-10 px-4 text-[12px]">
             <Code2 size={14} /> API reference
           </a>
-          <button onClick={() => setCreating(true)} className="btn-primary h-10 px-4 text-[11px]">
+          <button onClick={() => setCreating(true)} className="btn-primary h-10 px-4 text-[12px]">
             <Plus size={15} /> Create API key
           </button>
         </div>
@@ -223,9 +223,9 @@ export function ApiKeysClient({
       {notice && (
         <div
           role="status"
-          className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-[11px] ${
+          className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-[12px] ${
             notice.kind === 'success'
-              ? 'border-[#d3eadb] bg-[#f0faf3] text-[#286344]'
+              ? 'border-[#d3eadb] bg-[#f0faf3] text-iris'
               : 'border-[#f0d2cb] bg-[#fff6f3] text-[#9b4b3c]'
           }`}
         >
@@ -241,10 +241,10 @@ export function ApiKeysClient({
         <div className="flex gap-3">
           <ShieldAlert size={17} className="mt-0.5 shrink-0 text-[#9a782d]" />
           <div>
-            <h2 className="text-[11px] font-semibold text-[#73581e]">
+            <h2 className="text-[12px] font-semibold text-[#73581e]">
               Treat API keys like passwords
             </h2>
-            <p className="mt-1 text-[10px] leading-5 text-[#8a7138]">
+            <p className="mt-1 text-[11px] leading-5 text-[#8a7138]">
               Keys grant only their selected permissions for this tenant. Store them in your
               server’s secret manager, send them in the{' '}
               <code className="font-semibold">X-API-Key</code> header, and revoke keys that are no
@@ -255,16 +255,16 @@ export function ApiKeysClient({
       </section>
 
       <section className="card overflow-hidden">
-        <div className="border-b border-[#edf1ee] px-5 py-4">
+        <div className="border-b border-line px-5 py-4">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <h2 className="text-[12px] font-semibold text-[#304037]">
+              <h2 className="text-[12px] font-semibold text-ink">
                 Tenant API credentials{' '}
-                <span className="ml-1 rounded-full bg-[#f0f4f1] px-2 py-0.5 text-[9px] text-[#77867c]">
+                <span className="ml-1 rounded-full bg-[#f0f4f1] px-2 py-0.5 text-[10px] text-[#77867c]">
                   {filteredKeys.length} / {keys.length}
                 </span>
               </h2>
-              <p className="mt-1 text-[10px] text-[#98a39c]">
+              <p className="mt-1 text-[11px] text-muted">
                 Active credentials and revoked-key history. Secrets are hashed and cannot be
                 recovered.
               </p>
@@ -281,14 +281,14 @@ export function ApiKeysClient({
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder="Search name or key prefix"
                 aria-label="Search API keys"
-                className="field h-9 w-full pl-9 text-[11px]"
+                className="field h-9 w-full pl-9 text-[12px]"
               />
             </label>
             <SelectField
               value={statusFilter}
               onChange={(value) => setStatusFilter(value as typeof statusFilter)}
               aria-label="Filter by key status"
-              className="h-9 text-[11px]"
+              className="h-9 text-[12px]"
               options={[
                 { value: 'all', label: 'All statuses' },
                 { value: 'active', label: 'Active' },
@@ -300,7 +300,7 @@ export function ApiKeysClient({
               value={environmentFilter}
               onChange={(value) => setEnvironmentFilter(value as typeof environmentFilter)}
               aria-label="Filter by environment"
-              className="h-9 text-[11px]"
+              className="h-9 text-[12px]"
               options={[
                 { value: 'all', label: 'All environments' },
                 { value: 'live', label: 'Live' },
@@ -314,15 +314,15 @@ export function ApiKeysClient({
           <div className="px-5 py-14 text-center">
             <KeyRound size={22} className="mx-auto text-[#71917f]" />
             <div className="mt-3 text-[13px] font-semibold text-[#34453c]">No API keys yet</div>
-            <p className="mt-1 text-[11px] text-[#8b9890]">
+            <p className="mt-1 text-[12px] text-muted">
               Create a key to onboard end users from your application server.
             </p>
           </div>
         ) : filteredKeys.length === 0 ? (
           <div className="px-5 py-12 text-center">
-            <Search size={20} className="mx-auto text-[#91a097]" />
+            <Search size={20} className="mx-auto text-muted" />
             <p className="mt-3 text-[12px] font-semibold text-[#34453c]">No matching API keys</p>
-            <p className="mt-1 text-[10px] text-[#8b9890]">
+            <p className="mt-1 text-[11px] text-muted">
               Change or clear the filters to see other keys.
             </p>
           </div>
@@ -330,7 +330,7 @@ export function ApiKeysClient({
           <div className="overflow-x-auto">
             <table className="w-full min-w-[1060px] text-left">
               <thead>
-                <tr className="bg-[#fafcfa] text-[9px] font-bold uppercase tracking-[.12em] text-[#99a49d]">
+                <tr className="bg-mist text-[10px] font-bold uppercase tracking-[.12em] text-muted">
                   <th className="px-5 py-3">Key</th>
                   <th className="px-4 py-3">Environment</th>
                   <th className="px-4 py-3">Status</th>
@@ -341,28 +341,28 @@ export function ApiKeysClient({
                   <th className="px-4 py-3 text-right">Manage</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#eff2f0]">
+              <tbody className="divide-y divide-line">
                 {filteredKeys.map((k) => (
                   <tr key={k.id}>
                     <td className="px-5 py-3.5">
-                      <div className="text-[11px] font-semibold text-[#34443b]">{k.name}</div>
-                      <code className="mt-1 block text-[10px] text-[#8b9890]">
+                      <div className="text-[12px] font-semibold text-ink">{k.name}</div>
+                      <code className="mt-1 block text-[11px] text-muted">
                         {k.key_prefix}••••••••••••
                       </code>
                     </td>
                     <td className="px-4 py-3.5">
-                      <span className="status-pill bg-[#e9f6ed] text-[#347555]">
+                      <span className="status-pill bg-wash text-iris">
                         {k.environment}
                       </span>
                     </td>
                     <td className="px-4 py-3.5">
                       <span
-                        className={`status-pill ${isUsable(k) ? 'bg-[#e9f6ed] text-[#347555]' : 'bg-[#fff1e9] text-[#a45b39]'}`}
+                        className={`status-pill ${isUsable(k) ? 'bg-wash text-iris' : 'bg-[#fff1e9] text-[#a45b39]'}`}
                       >
                         {isUsable(k) ? 'Active' : isExpired(k) ? 'Expired' : 'Revoked'}
                       </span>
                       {k.revoked_at && (
-                        <div className="mt-1 text-[9px] text-[#9a8a7d]">
+                        <div className="mt-1 text-[10px] text-[#9a8a7d]">
                           Revoked <ClientDateTime value={k.revoked_at} />
                         </div>
                       )}
@@ -372,24 +372,24 @@ export function ApiKeysClient({
                         {k.scopes.map((scope) => (
                           <span
                             key={scope}
-                            className="rounded-md bg-[#f1f5f2] px-1.5 py-1 font-mono text-[8px] text-[#607268]"
+                            className="rounded-md bg-[#f1f5f2] px-1.5 py-1 font-mono text-[9px] text-[#607268]"
                           >
                             {scope}
                           </span>
                         ))}
                       </div>
                     </td>
-                    <td className="px-4 py-3.5 text-[10px] text-[#8e9a92]">
+                    <td className="px-4 py-3.5 text-[11px] text-muted">
                       {k.expires_at ? <ClientDateTime value={k.expires_at} /> : 'No expiry'}
                     </td>
-                    <td className="px-4 py-3.5 text-[10px] text-[#8e9a92]">
+                    <td className="px-4 py-3.5 text-[11px] text-muted">
                       {k.last_used_at ? (
                         <ClientDateTime value={k.last_used_at} />
                       ) : (
                         <span>Never</span>
                       )}
                     </td>
-                    <td className="px-4 py-3.5 text-[10px] text-[#8e9a92]">
+                    <td className="px-4 py-3.5 text-[11px] text-muted">
                       <ClientDateTime value={k.created_at} />
                     </td>
                     <td className="px-4 py-3.5 text-right">
@@ -402,7 +402,7 @@ export function ApiKeysClient({
                             }}
                             aria-label={`Rotate ${k.name}`}
                             title="Rotate key"
-                            className="rounded-lg p-2 text-[#668273] hover:bg-[#eef6f0] hover:text-[#286344]"
+                            className="rounded-lg p-2 text-[#668273] hover:bg-[#eef6f0] hover:text-iris"
                           >
                             <RotateCw size={14} />
                           </button>
@@ -433,14 +433,14 @@ export function ApiKeysClient({
       </section>
 
       <section className="card p-5">
-        <h2 className="text-[12px] font-semibold text-[#304037]">Onboard an end user</h2>
-        <p className="mt-1 text-[10px] text-[#87938b]">
+        <h2 className="text-[12px] font-semibold text-ink">Onboard an end user</h2>
+        <p className="mt-1 text-[11px] text-muted">
           Create an end user and a TOTP enrollment with this tenant key.
         </p>
-        <pre className="mt-4 overflow-x-auto rounded-xl bg-[#18382e] p-4 text-[10px] leading-5 text-[#d7eadf]">
+        <pre className="mt-4 overflow-x-auto rounded-xl bg-midnight p-4 text-[11px] leading-5 text-[#d7eadf]">
           {`curl -X POST "$AUTHGUARD_API/api/v2/integration/users" \\\n  -H "X-API-Key: $AUTHGUARD_API_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '{"email":"user@example.com","externalId":"customer-user-123"}'`}
         </pre>
-        <p className="mt-3 text-[10px] leading-5 text-[#87938b]">
+        <p className="mt-3 text-[11px] leading-5 text-muted">
           The response contains the enrollment ID, provisioning URI and setup secret once. Ask the
           end user to add it to an authenticator app, then submit a current code to{' '}
           <code>/api/v2/integration/users/:userId/totp/verify</code> as part of your sign-in flow.
@@ -448,19 +448,19 @@ export function ApiKeysClient({
       </section>
 
       <section className="card p-5">
-        <h2 className="text-[12px] font-semibold text-[#304037]">
+        <h2 className="text-[12px] font-semibold text-ink">
           Approve sign-ins with AuthGuard Mobile
         </h2>
-        <p className="mt-1 text-[10px] leading-5 text-[#87938b]">
+        <p className="mt-1 text-[11px] leading-5 text-muted">
           After the user has enrolled an authenticator and paired an AuthGuard mobile device, create a
           short-lived push challenge from your sign-in backend. Keep the returned challenge token
           server-side and poll with your tenant API key until the status is approved, denied or
           expired.
         </p>
-        <pre className="mt-4 overflow-x-auto rounded-xl bg-[#18382e] p-4 text-[10px] leading-5 text-[#d7eadf]">
+        <pre className="mt-4 overflow-x-auto rounded-xl bg-midnight p-4 text-[11px] leading-5 text-[#d7eadf]">
           {`curl -X POST "$AUTHGUARD_API/api/v2/integration/users/$USER_ID/push-login-challenges" \\\n  -H "X-API-Key: $AUTHGUARD_API_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '{}'`}
         </pre>
-        <p className="mt-3 text-[10px] leading-5 text-[#87938b]">
+        <p className="mt-3 text-[11px] leading-5 text-muted">
           The response includes the challenge number shown to the user; the AuthGuard mobile app receives
           three choices (one matches) in its push notification. It sends a signed-device response at{' '}
           <code>POST /api/v2/end-users/push-login/respond</code>. It signs the exact UTF-8 string{' '}
@@ -475,14 +475,14 @@ export function ApiKeysClient({
       </section>
 
       {creating && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-[#11241c]/45 p-4 backdrop-blur-[3px]">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-midnight/45 p-4 backdrop-blur-[3px]">
           <section
             role="dialog"
             aria-modal="true"
             className="surface-shadow w-full max-w-[430px] rounded-[22px] bg-white p-6"
           >
             <div className="flex items-center justify-between">
-              <h2 className="text-[18px] font-semibold text-[#203229]">Create tenant API key</h2>
+              <h2 className="text-[18px] font-semibold text-ink">Create tenant API key</h2>
               <button onClick={() => setCreating(false)} aria-label="Close">
                 <X size={16} />
               </button>
@@ -518,11 +518,11 @@ export function ApiKeysClient({
               </div>
               <div>
                 <span className="label">Permissions</span>
-                <div className="mt-2 space-y-2 rounded-xl border border-[#e7ede9] bg-[#fbfcfb] p-3">
+                <div className="mt-2 space-y-2 rounded-xl border border-line bg-mist p-3">
                   {apiScopes.map(([scope, description]) => (
                     <label
                       key={scope}
-                      className="flex items-start gap-2 text-[10px] text-[#607268]"
+                      className="flex items-start gap-2 text-[11px] text-[#607268]"
                     >
                       <input
                         type="checkbox"
@@ -537,8 +537,8 @@ export function ApiKeysClient({
                         className="mt-0.5"
                       />
                       <span>
-                        <code className="font-mono font-semibold text-[#34443b]">{scope}</code>
-                        <span className="ml-2 text-[#8b9890]">{description}</span>
+                        <code className="font-mono font-semibold text-ink">{scope}</code>
+                        <span className="ml-2 text-muted">{description}</span>
                       </span>
                     </label>
                   ))}
@@ -550,7 +550,7 @@ export function ApiKeysClient({
                   ariaLabel="Key expiry"
                   value={expiresInDays}
                   onChange={setExpiresInDays}
-                  className="mt-1.5 h-10 text-[11px]"
+                  className="mt-1.5 h-10 text-[12px]"
                   options={[
                     { value: '30', label: '30 days' },
                     { value: '90', label: '90 days' },
@@ -559,16 +559,16 @@ export function ApiKeysClient({
                   ]}
                 />
               </div>
-              <div className="flex justify-end gap-2 border-t border-[#edf1ee] pt-4">
+              <div className="flex justify-end gap-2 border-t border-line pt-4">
                 <button
                   type="button"
-                  className="btn-secondary h-9 px-4 text-[11px]"
+                  className="btn-secondary h-9 px-4 text-[12px]"
                   onClick={() => setCreating(false)}
                 >
                   Cancel
                 </button>
                 <button
-                  className="btn-primary h-9 px-4 text-[11px]"
+                  className="btn-primary h-9 px-4 text-[12px]"
                   disabled={busy || !scopes.length}
                 >
                   {busy ? 'Creating…' : 'Create key'}
@@ -580,7 +580,7 @@ export function ApiKeysClient({
       )}
 
       {rotateTarget && (
-        <div className="fixed inset-0 z-[65] flex items-center justify-center bg-[#11241c]/45 p-4 backdrop-blur-[3px]">
+        <div className="fixed inset-0 z-[65] flex items-center justify-center bg-midnight/45 p-4 backdrop-blur-[3px]">
           <section
             role="dialog"
             aria-modal="true"
@@ -588,8 +588,8 @@ export function ApiKeysClient({
           >
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="text-[18px] font-semibold text-[#203229]">Rotate API key</h2>
-                <p className="mt-1 text-[10px] text-[#87938b]">
+                <h2 className="text-[18px] font-semibold text-ink">Rotate API key</h2>
+                <p className="mt-1 text-[11px] text-muted">
                   {rotateTarget.name} · replacement keeps the same permissions
                 </p>
               </div>
@@ -604,7 +604,7 @@ export function ApiKeysClient({
                   ariaLabel="Previous key grace period"
                   value={gracePeriodHours}
                   onChange={setGracePeriodHours}
-                  className="mt-1.5 h-10 text-[11px]"
+                  className="mt-1.5 h-10 text-[12px]"
                   options={[
                     { value: '0', label: 'Revoke immediately' },
                     { value: '1', label: '1 hour' },
@@ -613,7 +613,7 @@ export function ApiKeysClient({
                     { value: '168', label: '7 days' },
                   ]}
                 />
-                <p className="mt-1 text-[9px] leading-4 text-[#8b9890]">
+                <p className="mt-1 text-[10px] leading-4 text-muted">
                   The old key stops working at the earlier of this grace period or its existing
                   expiry.
                 </p>
@@ -624,7 +624,7 @@ export function ApiKeysClient({
                   ariaLabel="Replacement key expiry"
                   value={rotationExpiresInDays}
                   onChange={setRotationExpiresInDays}
-                  className="mt-1.5 h-10 text-[11px]"
+                  className="mt-1.5 h-10 text-[12px]"
                   options={[
                     { value: '30', label: '30 days' },
                     { value: '90', label: '90 days' },
@@ -633,15 +633,15 @@ export function ApiKeysClient({
                   ]}
                 />
               </div>
-              <div className="flex justify-end gap-2 border-t border-[#edf1ee] pt-4">
+              <div className="flex justify-end gap-2 border-t border-line pt-4">
                 <button
-                  className="btn-secondary h-9 px-4 text-[11px]"
+                  className="btn-secondary h-9 px-4 text-[12px]"
                   onClick={() => setRotateTarget(null)}
                 >
                   Cancel
                 </button>
                 <button
-                  className="btn-primary h-9 px-4 text-[11px]"
+                  className="btn-primary h-9 px-4 text-[12px]"
                   onClick={rotate}
                   disabled={busy}
                 >
@@ -654,7 +654,7 @@ export function ApiKeysClient({
       )}
 
       {newKey && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-[#11241c]/50 p-4 backdrop-blur-[3px]">
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-midnight/50 p-4 backdrop-blur-[3px]">
           <section
             role="alertdialog"
             aria-modal="true"
@@ -664,12 +664,12 @@ export function ApiKeysClient({
               <KeyRound size={18} />
             </div>
             <h2 className="mt-4 text-[18px] font-semibold text-[#24352c]">Copy your API key</h2>
-            <p className="mt-2 text-[11px] leading-5 text-[#79867e]">
+            <p className="mt-2 text-[12px] leading-5 text-[#79867e]">
               This is the only time the full key will be shown. Store it in a secure environment
               variable before closing.
             </p>
-            <div className="mt-4 flex items-center gap-2 rounded-xl border border-[#e3eae5] bg-[#fafcfa] p-3">
-              <code className="min-w-0 flex-1 break-all text-[10px] text-[#304037]">
+            <div className="mt-4 flex items-center gap-2 rounded-xl border border-[#e3eae5] bg-mist p-3">
+              <code className="min-w-0 flex-1 break-all text-[11px] text-ink">
                 {newKey.secret}
               </code>
               <button
@@ -682,7 +682,7 @@ export function ApiKeysClient({
             </div>
             <button
               onClick={() => setNewKey(null)}
-              className="btn-primary mt-5 h-10 w-full justify-center text-[11px]"
+              className="btn-primary mt-5 h-10 w-full justify-center text-[12px]"
             >
               I have saved the key
             </button>

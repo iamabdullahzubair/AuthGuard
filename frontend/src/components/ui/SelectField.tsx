@@ -201,14 +201,14 @@ export function SelectField({
               top: position.placement === 'bottom' ? position.top : undefined,
               bottom: position.placement === 'top' ? window.innerHeight - position.top : undefined,
             }}
-            className="z-[90] flex flex-col overflow-hidden rounded-[14px] border border-[#dce5df] bg-white shadow-[0_18px_44px_rgba(20,35,31,0.14),0_2px_8px_rgba(20,35,31,0.05)] outline-none"
+            className="z-[90] flex flex-col overflow-hidden rounded-[14px] border border-line bg-white shadow-[0_18px_44px_rgba(20,35,31,0.14),0_2px_8px_rgba(20,35,31,0.05)] outline-none"
           >
             {searchable && (
-              <div className="border-b border-[#edf1ee] bg-[#fafcfb] p-2">
+              <div className="border-b border-line bg-mist p-2">
                 <div className="relative flex items-center">
                   <Search
                     size={12}
-                    className="pointer-events-none absolute left-2.5 text-[#8d9b92]"
+                    className="pointer-events-none absolute left-2.5 text-muted"
                   />
                   <input
                     ref={searchInputRef}
@@ -219,7 +219,7 @@ export function SelectField({
                       setActiveIndex(0);
                     }}
                     placeholder={searchPlaceholder}
-                    className="h-8 w-full rounded-[9px] border border-[#dfe7e2] bg-white pl-7 pr-7 text-[11px] text-[#24342d] outline-none transition placeholder:text-[#9aa79f] focus:border-[#55a27c] focus:shadow-[0_0_0_3px_rgba(57,145,99,0.12)]"
+                    className="h-8 w-full rounded-[9px] border border-line bg-white pl-7 pr-7 text-[12px] text-ink outline-none transition placeholder:text-[#8c94b2] focus:border-iris focus:shadow-[0_0_0_3px_rgba(93,74,230,0.12)]"
                   />
                   {query && (
                     <button
@@ -230,7 +230,7 @@ export function SelectField({
                         searchInputRef.current?.focus();
                       }}
                       aria-label="Clear filter"
-                      className="absolute right-2 rounded p-0.5 text-[#8d9b92] transition hover:bg-[#edf2ee] hover:text-[#34443b]"
+                      className="absolute right-2 rounded p-0.5 text-muted transition hover:bg-mist hover:text-ink"
                     >
                       <X size={11} />
                     </button>
@@ -248,7 +248,7 @@ export function SelectField({
               className="overflow-y-auto p-1.5"
             >
               {filteredOptions.length === 0 ? (
-                <div className="px-3 py-6 text-center text-[11px] text-[#8d9b92]">{emptyText}</div>
+                <div className="px-3 py-6 text-center text-[12px] text-muted">{emptyText}</div>
               ) : (
                 filteredOptions.map((option, index) => {
                   const isSelected = option.value === value;
@@ -269,14 +269,14 @@ export function SelectField({
                       onClick={() => {
                         if (!option.disabled) selectOption(option.value);
                       }}
-                      className={`flex w-full items-center justify-between gap-2.5 rounded-[9px] px-2.5 py-2 text-left text-[11px] transition ${
+                      className={`flex w-full items-center justify-between gap-2.5 rounded-[9px] px-2.5 py-2 text-left text-[12px] transition ${
                         option.disabled
-                          ? 'cursor-not-allowed text-[#9aa79f] opacity-70'
+                          ? 'cursor-not-allowed text-[#8c94b2] opacity-70'
                           : isSelected
-                            ? 'bg-[#edf7f2] font-semibold text-[#176b52]'
+                            ? 'bg-wash font-semibold text-iris'
                             : isActive
-                              ? 'bg-[#f3f7f4] text-[#24342d]'
-                              : 'text-[#34443b] hover:bg-[#f3f7f4]'
+                              ? 'bg-mist text-ink'
+                              : 'text-ink hover:bg-mist'
                       }`}
                     >
                       <span className="flex min-w-0 items-center gap-2">
@@ -284,8 +284,8 @@ export function SelectField({
                           <span
                             className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border ${
                               isSelected
-                                ? 'border-[#cde6d8] bg-white text-[#176b52]'
-                                : 'border-[#e7ede9] bg-[#fafcfb] text-[#6d7d74]'
+                                ? 'border-[#d8d5ff] bg-white text-iris'
+                                : 'border-line bg-mist text-muted'
                             }`}
                           >
                             {option.icon}
@@ -295,11 +295,11 @@ export function SelectField({
                       </span>
                       <span className="flex shrink-0 items-center gap-1.5">
                         {option.hint && (
-                          <span className="text-[9px] font-medium text-[#8e9b93]">
+                          <span className="text-[10px] font-medium text-muted">
                             {option.hint}
                           </span>
                         )}
-                        {isSelected && <Check size={13} className="text-[#176b52]" />}
+                        {isSelected && <Check size={13} className="text-iris" />}
                       </span>
                     </button>
                   );
@@ -323,24 +323,24 @@ export function SelectField({
         aria-controls={open ? listboxId : undefined}
         aria-label={ariaLabel}
         onClick={() => setOpen((prev) => !prev)}
-        className={`flex h-10 w-full items-center justify-between gap-2 rounded-[12px] border bg-white px-3 text-left text-[10px] font-normal normal-case tracking-normal text-[#24342d] outline-none transition ${
+        className={`flex h-10 w-full items-center justify-between gap-2 rounded-[12px] border bg-white px-3 text-left text-[11px] font-normal normal-case tracking-normal text-ink outline-none transition ${
           open
-            ? 'border-[#55a27c] shadow-[0_0_0_4px_rgba(57,145,99,0.12)]'
-            : 'border-[#dce5df] hover:border-[#c3d3c9] focus:border-[#55a27c] focus:shadow-[0_0_0_4px_rgba(57,145,99,0.12)]'
+            ? 'border-iris shadow-[0_0_0_4px_rgba(93,74,230,0.12)]'
+            : 'border-line hover:border-[#bfc6e5] focus:border-iris focus:shadow-[0_0_0_4px_rgba(93,74,230,0.12)]'
         } disabled:cursor-not-allowed disabled:opacity-60 ${className}`}
       >
         <span className="flex min-w-0 items-center gap-2">
           {selectedOption?.icon && (
-            <span className="flex shrink-0 items-center text-[#5c7267]">{selectedOption.icon}</span>
+            <span className="flex shrink-0 items-center text-muted">{selectedOption.icon}</span>
           )}
-          <span className={`truncate ${selectedOption ? 'text-[#24342d]' : 'text-[#89968e]'}`}>
+          <span className={`truncate ${selectedOption ? 'text-ink' : 'text-muted'}`}>
             {selectedOption ? selectedOption.label : placeholder}
           </span>
         </span>
         <ChevronDown
           size={14}
-          className={`shrink-0 text-[#718078] transition-transform duration-150 ${
-            open ? 'rotate-180 text-[#176b52]' : ''
+          className={`shrink-0 text-muted transition-transform duration-150 ${
+            open ? 'rotate-180 text-iris' : ''
           }`}
         />
       </button>

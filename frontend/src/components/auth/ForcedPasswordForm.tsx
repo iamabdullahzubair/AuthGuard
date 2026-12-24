@@ -67,19 +67,19 @@ export function ForcedPasswordForm({
   return (
     <div>
       <div className="mb-7">
-        <p className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[.16em] text-[#b1842e]">
+        <p className="mb-2 flex items-center gap-1.5 text-[12px] font-bold uppercase tracking-[.16em] text-[#b1842e]">
           <KeyRound size={13} /> One-time setup
         </p>
-        <h2 className="text-[30px] font-semibold tracking-[-.05em] text-[#17251f]">
+        <h2 className="text-[30px] font-semibold tracking-[-.05em] text-ink">
           Set your password
         </h2>
-        <p className="mt-2 text-[13px] leading-6 text-[#748078]">
+        <p className="mt-2 text-[13px] leading-6 text-muted">
           Your workspace owner created your account with a temporary password. Choose your own
           password to continue.
         </p>
       </div>
 
-      <div className="mb-5 flex items-start gap-2.5 rounded-xl border border-[#f0e3c2] bg-[#fff9eb] px-3.5 py-3 text-[10px] leading-5 text-[#806421]">
+      <div className="mb-5 flex items-start gap-2.5 rounded-xl border border-[#f0e3c2] bg-[#fff9eb] px-3.5 py-3 text-[11px] leading-5 text-[#806421]">
         <ShieldCheck size={15} className="mt-0.5 shrink-0" />
         <span>
           This step is required before you can use the workspace. Your other signed-in sessions will
@@ -129,12 +129,12 @@ export function ForcedPasswordForm({
               type="button"
               onClick={() => setVisible((value) => !value)}
               aria-label={visible ? 'Hide password' : 'Show password'}
-              className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-[#89968e]"
+              className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-muted"
             >
               {visible ? <EyeOff size={15} /> : <Eye size={15} />}
             </button>
           </div>
-          <p className="mt-1.5 text-[10px] text-[#9aa69f]">Use 8–128 characters.</p>
+          <p className="mt-1.5 text-[11px] text-muted">Use 8–128 characters.</p>
         </div>
         <div>
           <label className="label" htmlFor="confirm-password">
@@ -169,7 +169,7 @@ export function ForcedPasswordForm({
         type="button"
         disabled={signingOut || pending}
         onClick={signOut}
-        className="mt-4 flex h-10 w-full items-center justify-center gap-2 rounded-xl text-[11px] font-semibold text-[#7c8981] hover:bg-[#f5f8f5] hover:text-[#405047] disabled:opacity-50"
+        className="mt-4 flex h-10 w-full items-center justify-center gap-2 rounded-xl text-[12px] font-semibold text-[#7c8981] hover:bg-mist hover:text-[#405047] disabled:opacity-50"
       >
         {signingOut ? <LoaderCircle size={14} className="animate-spin" /> : <LogOut size={14} />}
         Sign out instead

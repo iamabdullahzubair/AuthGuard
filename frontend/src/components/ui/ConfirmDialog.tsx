@@ -40,12 +40,12 @@ export function ConfirmDialog({
 
   if (!open) return null;
   const iconTone =
-    variant === 'danger' ? 'bg-[#fff1ed] text-[#ad5143]' : 'bg-[#edf6f0] text-[#397451]';
+    variant === 'danger' ? 'bg-[#fff1ed] text-[#ad5143]' : 'bg-wash text-iris';
   const confirmTone =
-    variant === 'danger' ? 'bg-[#ad5143] hover:bg-[#963f33]' : 'bg-[#24392d] hover:bg-[#31523f]';
+    variant === 'danger' ? 'bg-[#ad5143] hover:bg-[#963f33]' : 'bg-ink hover:bg-[#31523f]';
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#10231b]/50 p-4 backdrop-blur-[2px]">
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-midnight/50 p-4 backdrop-blur-[2px]">
       <section
         role="alertdialog"
         aria-modal="true"
@@ -60,10 +60,10 @@ export function ConfirmDialog({
             <AlertTriangle size={17} />
           </span>
           <div className="min-w-0 pt-0.5">
-            <h2 id={titleId} className="text-[16px] font-semibold text-[#26372f]">
+            <h2 id={titleId} className="text-[16px] font-semibold text-ink">
               {title}
             </h2>
-            <div id={descriptionId} className="mt-2 text-[11px] leading-5 text-[#748078]">
+            <div id={descriptionId} className="mt-2 text-[12px] leading-5 text-[#748078]">
               {description}
             </div>
           </div>
@@ -71,15 +71,15 @@ export function ConfirmDialog({
         {error && (
           <p
             role="alert"
-            className="mt-4 rounded-lg border border-[#f0d2cb] bg-[#fff6f3] px-3 py-2 text-[10px] leading-4 text-[#9b4b3c]"
+            className="mt-4 rounded-lg border border-[#f0d2cb] bg-[#fff6f3] px-3 py-2 text-[11px] leading-4 text-[#9b4b3c]"
           >
             {error}
           </p>
         )}
-        <div className="mt-6 flex justify-end gap-2 border-t border-[#edf1ee] pt-4">
+        <div className="mt-6 flex justify-end gap-2 border-t border-line pt-4">
           <button
             type="button"
-            className="btn-secondary h-9 px-4 text-[10px]"
+            className="btn-secondary h-9 px-4 text-[11px]"
             onClick={onCancel}
             disabled={loading}
           >
@@ -87,7 +87,7 @@ export function ConfirmDialog({
           </button>
           <button
             type="button"
-            className={`inline-flex h-9 items-center gap-2 rounded-[10px] px-4 text-[10px] font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-60 ${confirmTone}`}
+            className={`inline-flex h-9 items-center gap-2 rounded-[10px] px-4 text-[11px] font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-60 ${confirmTone}`}
             onClick={() => void onConfirm()}
             disabled={loading}
           >

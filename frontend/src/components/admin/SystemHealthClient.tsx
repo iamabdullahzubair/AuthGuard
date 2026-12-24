@@ -66,20 +66,20 @@ export function SystemHealthClient({
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div className="mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.14em] text-[#438267]">
+          <div className="mb-2 flex items-center gap-2 text-[11px] font-bold uppercase tracking-[.14em] text-iris">
             <ServerCog size={14} /> Observability
           </div>
-          <h1 className="text-[27px] font-semibold tracking-[-.05em] text-[#1d3027]">
+          <h1 className="text-[27px] font-semibold tracking-[-.05em] text-ink">
             System health
           </h1>
-          <p className="mt-1.5 text-[12px] text-[#849088]">
+          <p className="mt-1.5 text-[12px] text-muted">
             API dependencies and background webhook processes. Refreshes every minute.
           </p>
         </div>
         <button
           onClick={() => void refresh()}
           disabled={refreshing}
-          className="btn-secondary h-9 px-3 text-[10px]"
+          className="btn-secondary h-9 px-3 text-[11px]"
         >
           <RotateCw size={13} className={refreshing ? 'animate-spin' : ''} /> Refresh
         </button>
@@ -88,7 +88,7 @@ export function SystemHealthClient({
       {error && (
         <div
           role="alert"
-          className="flex items-center gap-2 rounded-xl border border-[#f0d2cb] bg-[#fff6f3] px-4 py-3 text-[10px] text-[#9b4b3c]"
+          className="flex items-center gap-2 rounded-xl border border-[#f0d2cb] bg-[#fff6f3] px-4 py-3 text-[11px] text-[#9b4b3c]"
         >
           <CircleAlert size={14} /> {error}
         </div>
@@ -98,12 +98,12 @@ export function SystemHealthClient({
         <>
           <section className="card flex flex-wrap items-center justify-between gap-3 p-5">
             <div>
-              <div className="text-[11px] font-semibold text-[#34443b]">Overall status</div>
-              <div className="mt-1 text-[10px] text-[#89958d]">
+              <div className="text-[12px] font-semibold text-ink">Overall status</div>
+              <div className="mt-1 text-[11px] text-muted">
                 Checked <ClientDateTime value={health.checkedAt} />
               </div>
             </div>
-            <span className={`status-pill px-3 py-1.5 text-[9px] uppercase ${tone(health.status)}`}>
+            <span className={`status-pill px-3 py-1.5 text-[10px] uppercase ${tone(health.status)}`}>
               {health.status}
             </span>
           </section>
@@ -119,19 +119,19 @@ export function SystemHealthClient({
                       <span className="rounded-lg bg-[#f0f5f1] p-2 text-[#527461]">
                         <Icon size={14} />
                       </span>
-                      <h2 className="text-[10px] font-semibold text-[#3c4d43]">{item.label}</h2>
+                      <h2 className="text-[11px] font-semibold text-[#3c4d43]">{item.label}</h2>
                     </div>
                     <span
-                      className={`status-pill px-2 py-1 text-[8px] uppercase ${tone(state.status)}`}
+                      className={`status-pill px-2 py-1 text-[9px] uppercase ${tone(state.status)}`}
                     >
                       {state.status}
                     </span>
                   </div>
-                  <p className="mt-3 text-[9px] text-[#86938a]">
+                  <p className="mt-3 text-[10px] text-[#86938a]">
                     {state.detail || 'No detail available'}
                   </p>
                   {state.lastSeenAt && (
-                    <p className="mt-1 text-[9px] text-[#9aa59e]">
+                    <p className="mt-1 text-[10px] text-muted">
                       Last heartbeat <ClientDateTime value={state.lastSeenAt} />
                     </p>
                   )}
@@ -141,7 +141,7 @@ export function SystemHealthClient({
           </section>
 
           <section className="card p-5">
-            <h2 className="text-[11px] font-semibold text-[#34443b]">API runtime</h2>
+            <h2 className="text-[12px] font-semibold text-ink">API runtime</h2>
             <div className="mt-3 grid gap-3 sm:grid-cols-3">
               <Runtime label="Node.js" value={health.runtime.nodeVersion} />
               <Runtime
@@ -153,7 +153,7 @@ export function SystemHealthClient({
           </section>
         </>
       ) : !error ? (
-        <div className="card p-8 text-center text-[11px] text-[#89958d]">
+        <div className="card p-8 text-center text-[12px] text-muted">
           Loading service health…
         </div>
       ) : null}
@@ -163,9 +163,9 @@ export function SystemHealthClient({
 
 function Runtime({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl border border-[#edf1ee] bg-[#fbfcfb] px-3 py-2.5">
-      <div className="text-[8px] font-bold uppercase tracking-wide text-[#9aa69f]">{label}</div>
-      <div className="mt-1 text-[10px] font-semibold text-[#405247]">{value}</div>
+    <div className="rounded-xl border border-line bg-mist px-3 py-2.5">
+      <div className="text-[9px] font-bold uppercase tracking-wide text-muted">{label}</div>
+      <div className="mt-1 text-[11px] font-semibold text-ink">{value}</div>
     </div>
   );
 }

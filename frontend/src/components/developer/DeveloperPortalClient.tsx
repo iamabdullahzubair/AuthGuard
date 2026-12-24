@@ -182,7 +182,7 @@ const methodStyle = (method: string) =>
       ? 'bg-[#fff0ed] text-[#ad5144]'
       : method === 'PATCH'
         ? 'bg-[#fff7e7] text-[#99722d]'
-        : 'bg-[#e9f6ed] text-[#347555]';
+        : 'bg-wash text-iris';
 
 export function DeveloperPortalClient() {
   const [selectedId, setSelectedId] = useState(operations[0].id);
@@ -295,18 +295,18 @@ export function DeveloperPortalClient() {
     <div className="space-y-6">
       <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <div className="mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.14em] text-[#438267]">
+          <div className="mb-2 flex items-center gap-2 text-[11px] font-bold uppercase tracking-[.14em] text-iris">
             <BookOpen size={14} /> Developer resources
           </div>
-          <h1 className="text-[27px] font-semibold tracking-[-.05em] text-[#1d3027]">
+          <h1 className="text-[27px] font-semibold tracking-[-.05em] text-ink">
             API reference
           </h1>
-          <p className="mt-1.5 max-w-2xl text-[12px] leading-5 text-[#849088]">
+          <p className="mt-1.5 max-w-2xl text-[12px] leading-5 text-muted">
             Integrate tenant user onboarding, TOTP verification, AuthGuard Mobile pairing, and push
             approvals.
           </p>
         </div>
-        <a href="/dashboard/api-keys" className="btn-secondary h-9 px-3 text-[10px]">
+        <a href="/dashboard/api-keys" className="btn-secondary h-9 px-3 text-[11px]">
           Manage API keys <ExternalLink size={13} />
         </a>
       </header>
@@ -330,12 +330,12 @@ export function DeveloperPortalClient() {
           ],
         ].map(([number, title, description]) => (
           <article key={number} className="card flex gap-3 p-4">
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#eaf3ec] text-[11px] font-bold text-[#397451]">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-wash text-[12px] font-bold text-iris">
               {number}
             </span>
             <div>
-              <h2 className="text-[11px] font-semibold text-[#34443b]">{title}</h2>
-              <p className="mt-1 text-[10px] leading-4 text-[#87938b]">{description}</p>
+              <h2 className="text-[12px] font-semibold text-ink">{title}</h2>
+              <p className="mt-1 text-[11px] leading-4 text-muted">{description}</p>
             </div>
           </article>
         ))}
@@ -343,16 +343,16 @@ export function DeveloperPortalClient() {
 
       <section className="card grid gap-4 p-5 lg:grid-cols-2">
         <div>
-          <h2 className="text-[12px] font-semibold text-[#304037]">Scoped, expiring credentials</h2>
-          <p className="mt-1 text-[10px] leading-5 text-[#87938b]">
+          <h2 className="text-[12px] font-semibold text-ink">Scoped, expiring credentials</h2>
+          <p className="mt-1 text-[11px] leading-5 text-muted">
             Create one key per integration and grant only what it needs: <code>users:read</code>,{' '}
             <code>users:write</code>, <code>users:manage</code>, <code>mfa:verify</code>, and{' '}
             <code>push:request</code>. Keys expire on the date chosen during creation.
           </p>
         </div>
         <div>
-          <h2 className="text-[12px] font-semibold text-[#304037]">Safe retries</h2>
-          <p className="mt-1 text-[10px] leading-5 text-[#87938b]">
+          <h2 className="text-[12px] font-semibold text-ink">Safe retries</h2>
+          <p className="mt-1 text-[11px] leading-5 text-muted">
             For POST/PATCH/DELETE integration requests, send an <code>Idempotency-Key</code>. A
             matching request replays the same response for 24 hours; reusing the key with a
             different body returns <code>409 IDEMPOTENCY_KEY_REUSED</code>. Setup responses are
@@ -362,57 +362,58 @@ export function DeveloperPortalClient() {
       </section>
 
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(390px,0.92fr)]">
-        <section className="card overflow-hidden">
-          <div className="border-b border-[#edf1ee] px-5 py-4">
-            <h2 className="text-[13px] font-semibold text-[#304037]">API catalogue</h2>
-            <p className="mt-1 text-[10px] text-[#87938b]">
+        <section className="api-panel card overflow-hidden">
+          <div className="border-b border-line px-5 py-4">
+            <h2 className="text-[13px] font-semibold text-ink">API catalogue</h2>
+            <p className="mt-1 text-[11px] text-muted">
               Tenant integration and mobile device endpoints supported by V2.
             </p>
           </div>
-          <div className="divide-y divide-[#edf1ee]">
+          <div className="divide-y divide-line">
             {operations.map((operation) => (
               <button
                 key={operation.id}
                 type="button"
+                aria-pressed={selectedId === operation.id}
                 onClick={() => choose(operation.id)}
-                className={`block w-full px-5 py-3.5 text-left transition hover:bg-[#fafcfa] ${selectedId === operation.id ? 'bg-[#f3f8f4]' : 'bg-white'}`}
+                className={`block w-full px-5 py-3.5 text-left transition hover:bg-mist ${selectedId === operation.id ? 'bg-wash' : 'bg-white'}`}
               >
                 <div className="flex flex-wrap items-center gap-2">
                   <span
-                    className={`rounded-md px-2 py-1 font-mono text-[8px] font-bold ${methodStyle(operation.method)}`}
+                    className={`rounded-md px-2 py-1 font-mono text-[9px] font-bold ${methodStyle(operation.method)}`}
                   >
                     {operation.method}
                   </span>
-                  <span className="text-[11px] font-semibold text-[#34443b]">
+                  <span className="text-[12px] font-semibold text-ink">
                     {operation.title}
                   </span>
                   <span
-                    className={`ml-auto rounded-full px-2 py-1 text-[8px] ${operation.auth === 'key' ? 'bg-[#f2f4f3] text-[#6f7e75]' : 'bg-[#fff7e7] text-[#99722d]'}`}
+                    className={`ml-auto rounded-full px-2 py-1 text-[9px] ${operation.auth === 'key' ? 'bg-[#f2f4f3] text-[#6f7e75]' : 'bg-[#fff7e7] text-[#99722d]'}`}
                   >
                     {operation.auth === 'key' ? 'Tenant API key' : 'Mobile device flow'}
                   </span>
                 </div>
-                <code className="mt-2 block break-all text-[9px] text-[#6b7b71]">
+                <code className="mt-2 block break-all text-[10px] text-muted">
                   /api/v2{operation.path}
                 </code>
-                <p className="mt-1.5 text-[10px] leading-4 text-[#89968e]">{operation.summary}</p>
+                <p className="mt-1.5 text-[11px] leading-4 text-muted">{operation.summary}</p>
               </button>
             ))}
           </div>
         </section>
 
-        <section className="card overflow-hidden xl:sticky xl:top-[88px]">
-          <div className="flex items-start justify-between gap-3 border-b border-[#edf1ee] px-5 py-4">
+        <section className="api-panel card overflow-hidden">
+          <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
             <div>
               <div className="flex items-center gap-2">
-                <Activity size={15} className="text-[#438267]" />
-                <h2 className="text-[13px] font-semibold text-[#304037]">Live API console</h2>
+                <Activity size={15} className="text-iris" />
+                <h2 className="text-[13px] font-semibold text-ink">Live API console</h2>
               </div>
-              <p className="mt-1 text-[10px] text-[#87938b]">
+              <p className="mt-1 text-[11px] text-muted">
                 Sends a real request to V2 and displays its actual response.
               </p>
             </div>
-            <span className="rounded-full bg-[#e9f6ed] px-2 py-1 text-[8px] font-bold uppercase tracking-wide text-[#347555]">
+            <span className="rounded-full bg-wash px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-iris">
               Live
             </span>
           </div>
@@ -423,7 +424,7 @@ export function DeveloperPortalClient() {
                 ariaLabel="API endpoint"
                 value={selectedId}
                 onChange={choose}
-                className="mt-1.5 h-10 text-[11px]"
+                className="mt-1.5 h-10 text-[12px]"
                 options={operations.map((operation) => ({
                   value: operation.id,
                   label: operation.title,
@@ -444,14 +445,14 @@ export function DeveloperPortalClient() {
                   value={apiKey}
                   onChange={(event) => setApiKey(event.target.value)}
                   placeholder="agv2_live_… or agv2_test_…"
-                  className="field mt-1.5 h-10 w-full font-mono text-[10px]"
+                  className="field mt-1.5 h-10 w-full font-mono text-[11px]"
                 />
-                <p className="mt-1 text-[9px] text-[#929d96]">
+                <p className="mt-1 text-[10px] text-[#929d96]">
                   Used for this request only; never saved in browser storage.
                 </p>
               </div>
             ) : (
-              <div className="flex gap-2 rounded-xl border border-[#dce8df] bg-[#f5faf6] p-3 text-[10px] leading-4 text-[#587263]">
+              <div className="flex gap-2 rounded-xl border border-line bg-[#f5faf6] p-3 text-[11px] leading-4 text-[#587263]">
                 <ShieldCheck size={15} className="mt-0.5 shrink-0" /> Mobile endpoint: enrollment token
                 or signed device request is used instead of a tenant API key.
               </div>
@@ -464,7 +465,7 @@ export function DeveloperPortalClient() {
                     ariaLabel="Find user by"
                     value={lookupType}
                     onChange={(value) => setLookupType(value as typeof lookupType)}
-                    className="mt-1.5 h-9 text-[10px]"
+                    className="mt-1.5 h-9 text-[11px]"
                     options={[
                       { value: 'email', label: 'Email' },
                       { value: 'username', label: 'Username' },
@@ -478,7 +479,7 @@ export function DeveloperPortalClient() {
                   </label>
                   <input
                     id="lookup-value"
-                    className="field mt-1.5 h-9 w-full text-[11px]"
+                    className="field mt-1.5 h-9 w-full text-[12px]"
                     value={lookupValue}
                     onChange={(event) => setLookupValue(event.target.value)}
                   />
@@ -492,7 +493,7 @@ export function DeveloperPortalClient() {
                 </label>
                 <input
                   id="test-user-id"
-                  className="field mt-1.5 h-9 w-full font-mono text-[10px]"
+                  className="field mt-1.5 h-9 w-full font-mono text-[11px]"
                   value={userId}
                   onChange={(event) => setUserId(event.target.value)}
                   placeholder="UUID from create/status response"
@@ -506,7 +507,7 @@ export function DeveloperPortalClient() {
                 </label>
                 <input
                   id="test-device-id"
-                  className="field mt-1.5 h-9 w-full font-mono text-[10px]"
+                  className="field mt-1.5 h-9 w-full font-mono text-[11px]"
                   value={deviceId}
                   onChange={(event) => setDeviceId(event.target.value)}
                   placeholder="UUID from paired-device list"
@@ -520,21 +521,21 @@ export function DeveloperPortalClient() {
                 </label>
                 <input
                   id="test-challenge-id"
-                  className="field mt-1.5 h-9 w-full font-mono text-[10px]"
+                  className="field mt-1.5 h-9 w-full font-mono text-[11px]"
                   value={challengeId}
                   onChange={(event) => setChallengeId(event.target.value)}
                   placeholder="UUID from challenge response"
                 />
               </div>
             )}
-            <div className="rounded-xl border border-[#e8eeea] bg-[#fbfcfb] p-3">
+            <div className="rounded-xl border border-line bg-mist p-3">
               <div className="flex items-center gap-2">
                 <span
-                  className={`rounded-md px-2 py-1 font-mono text-[8px] font-bold ${methodStyle(selected.method)}`}
+                  className={`rounded-md px-2 py-1 font-mono text-[9px] font-bold ${methodStyle(selected.method)}`}
                 >
                   {selected.method}
                 </span>
-                <code className="min-w-0 break-all text-[9px] text-[#52645a]">/api/v2{path}</code>
+                <code className="min-w-0 break-all text-[10px] text-muted">/api/v2{path}</code>
               </div>
             </div>
             {(selected.method === 'POST' || selected.method === 'PATCH') && (
@@ -547,7 +548,7 @@ export function DeveloperPortalClient() {
                   value={body}
                   onChange={(event) => setBody(event.target.value)}
                   spellCheck={false}
-                  className="field mt-1.5 min-h-32 w-full font-mono text-[10px] leading-5"
+                  className="field mt-1.5 min-h-32 w-full font-mono text-[11px] leading-5"
                 />
               </div>
             )}
@@ -555,31 +556,31 @@ export function DeveloperPortalClient() {
               <div>
                 <label htmlFor="developer-idempotency-key" className="label">
                   Idempotency-Key{' '}
-                  <span className="font-normal text-[#98a39c]">(optional; reuse on retry)</span>
+                  <span className="font-normal text-muted">(optional; reuse on retry)</span>
                 </label>
                 <div className="mt-1.5 flex gap-2">
                   <input
                     id="developer-idempotency-key"
                     value={idempotencyKey}
                     onChange={(event) => setIdempotencyKey(event.target.value)}
-                    className="field h-9 min-w-0 flex-1 font-mono text-[10px]"
+                    className="field h-9 min-w-0 flex-1 font-mono text-[11px]"
                     placeholder="e.g. customer-123-enroll-v1"
                   />
                   <button
                     type="button"
                     onClick={() => setIdempotencyKey(globalThis.crypto.randomUUID())}
-                    className="btn-secondary h-9 shrink-0 px-3 text-[9px]"
+                    className="btn-secondary h-9 shrink-0 px-3 text-[10px]"
                   >
                     Generate
                   </button>
                 </div>
-                <p className="mt-1 text-[9px] text-[#929d96]">
+                <p className="mt-1 text-[10px] text-[#929d96]">
                   Reuse for the same request retry. Change the key if the request body changes.
                 </p>
               </div>
             )}
             {selected.destructive && (
-              <label className="flex items-start gap-2 rounded-xl border border-[#f0d2cb] bg-[#fff6f3] p-3 text-[9px] leading-4 text-[#9b4b3c]">
+              <label className="flex items-start gap-2 rounded-xl border border-[#f0d2cb] bg-[#fff6f3] p-3 text-[10px] leading-4 text-[#9b4b3c]">
                 <input
                   type="checkbox"
                   checked={confirmDestructive}
@@ -594,14 +595,14 @@ export function DeveloperPortalClient() {
               <button
                 onClick={send}
                 disabled={busy || Boolean(selected.destructive && !confirmDestructive)}
-                className="btn-primary h-9 px-4 text-[10px]"
+                className="btn-primary h-9 px-4 text-[11px]"
               >
                 <Play size={13} /> {busy ? 'Sending…' : 'Send request'}
               </button>
               {result && (
                 <button
                   onClick={() => setResult(null)}
-                  className="btn-secondary h-9 px-3 text-[10px]"
+                  className="btn-secondary h-9 px-3 text-[11px]"
                 >
                   Clear response
                 </button>
@@ -610,35 +611,35 @@ export function DeveloperPortalClient() {
             {error && (
               <div
                 role="alert"
-                className="rounded-xl border border-[#f0d2cb] bg-[#fff6f3] p-3 text-[10px] text-[#9b4b3c]"
+                className="rounded-xl border border-[#f0d2cb] bg-[#fff6f3] p-3 text-[11px] text-[#9b4b3c]"
               >
                 {error}
               </div>
             )}
             {result && (
-              <div className="overflow-hidden rounded-xl border border-[#e1e9e3]">
+              <div className="overflow-hidden rounded-xl border border-line">
                 <div className="flex items-center justify-between bg-[#f6f9f6] px-3 py-2.5">
                   <div className="flex items-center gap-2">
                     <span
-                      className={`rounded-md px-2 py-1 text-[9px] font-bold ${result.status >= 200 && result.status < 300 ? 'bg-[#e9f6ed] text-[#347555]' : 'bg-[#fff1e9] text-[#a45b39]'}`}
+                      className={`rounded-md px-2 py-1 text-[10px] font-bold ${result.status >= 200 && result.status < 300 ? 'bg-wash text-iris' : 'bg-[#fff1e9] text-[#a45b39]'}`}
                     >
                       HTTP {result.status}
                     </span>
-                    <span className="text-[9px] text-[#87938b]">{result.duration} ms</span>
+                    <span className="text-[10px] text-muted">{result.duration} ms</span>
                   </div>
                   <button
                     onClick={() => navigator.clipboard.writeText(result.text)}
-                    className="flex items-center gap-1 text-[9px] text-[#718078]"
+                    className="flex items-center gap-1 text-[10px] text-muted"
                   >
                     <Copy size={12} /> Copy
                   </button>
                 </div>
-                <pre className="max-h-[360px] overflow-auto bg-[#1f3027] p-3 text-[9px] leading-4 text-[#e1eee5]">
+                <pre className="max-h-[360px] overflow-auto bg-midnight p-3 text-[10px] leading-4 text-[#e1eee5]">
                   {result.text || '(empty response)'}
                 </pre>
               </div>
             )}
-            <div className="flex gap-2 rounded-xl border border-[#f0e5c6] bg-[#fffbf1] p-3 text-[9px] leading-4 text-[#806c3e]">
+            <div className="flex gap-2 rounded-xl border border-[#f0e5c6] bg-[#fffbf1] p-3 text-[10px] leading-4 text-[#806c3e]">
               <CircleAlert size={14} className="mt-0.5 shrink-0" /> Requests are real. A “test” API
               key is currently only labeled test; it still accesses this tenant’s real data. User
               creation and enrollment calls create real records. Treat setup secrets and QR data as
@@ -649,17 +650,17 @@ export function DeveloperPortalClient() {
       </div>
 
       <section className="card p-5">
-        <h2 className="text-[12px] font-semibold text-[#304037]">Server-side quick start</h2>
-        <p className="mt-1 text-[10px] text-[#87938b]">
+        <h2 className="text-[12px] font-semibold text-ink">Server-side quick start</h2>
+        <p className="mt-1 text-[11px] text-muted">
           Keep the API key in your backend secret manager. Never ship it to browser JavaScript or
           mobile clients.
         </p>
-        <pre className="mt-3 overflow-x-auto rounded-xl bg-[#18382e] p-4 text-[10px] leading-5 text-[#d7eadf]">
+        <pre className="mt-3 overflow-x-auto rounded-xl bg-midnight p-4 text-[11px] leading-5 text-[#d7eadf]">
           {
             'curl -X POST "$AUTHGUARD_API/api/v2/integration/users" \\\n  -H "X-API-Key: $AUTHGUARD_API_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d \'{"email":"user@example.com","externalId":"customer-user-123"}\''
           }
         </pre>
-        <p className="mt-3 text-[10px] leading-5 text-[#87938b]">
+        <p className="mt-3 text-[11px] leading-5 text-muted">
           Successful creation returns the user and enrollment object. Deliver the provisioning
           URI/QR securely, then verify the first TOTP code with{' '}
           <code>/users/:userId/enrollments/verify</code>. Do not log responses containing setup
@@ -669,15 +670,15 @@ export function DeveloperPortalClient() {
 
       <section className="grid gap-4 lg:grid-cols-2">
         <article className="card p-5">
-          <h2 className="text-[12px] font-semibold text-[#304037]">Response format</h2>
-          <p className="mt-1 text-[10px] leading-4 text-[#87938b]">
+          <h2 className="text-[12px] font-semibold text-ink">Response format</h2>
+          <p className="mt-1 text-[11px] leading-4 text-muted">
             Every V2 endpoint returns a JSON envelope. Inspect both HTTP status and{' '}
             <code>success</code>; event-specific results are in <code>data</code>.
           </p>
-          <pre className="mt-3 overflow-x-auto rounded-xl bg-[#f5f8f5] p-3 text-[9px] leading-4 text-[#42564a]">
+          <pre className="mt-3 overflow-x-auto rounded-xl bg-mist p-3 text-[10px] leading-4 text-[#42564a]">
             {'{ "success": true, "message": "…", "data": { "…": "endpoint result" } }'}
           </pre>
-          <p className="mt-2 text-[9px] leading-4 text-[#87938b]">
+          <p className="mt-2 text-[10px] leading-4 text-muted">
             Errors return <code>success: false</code>, a human-readable <code>message</code>, and a
             stable <code>error.code</code>. Common statuses: 400 invalid input, 401 invalid/revoked
             key, 404 unknown user, 409 duplicate/conflict, 429 rate limited, 503 push service not
@@ -685,23 +686,23 @@ export function DeveloperPortalClient() {
           </p>
         </article>
         <article className="card p-5">
-          <h2 className="text-[12px] font-semibold text-[#304037]">Recommended sign-in flow</h2>
-          <ol className="mt-3 space-y-2 text-[10px] leading-4 text-[#79867e]">
+          <h2 className="text-[12px] font-semibold text-ink">Recommended sign-in flow</h2>
+          <ol className="mt-3 space-y-2 text-[11px] leading-4 text-[#79867e]">
             <li>
-              <strong className="text-[#52645a]">1. Enroll once:</strong> create the user, securely
+              <strong className="text-muted">1. Enroll once:</strong> create the user, securely
               show the returned provisioning QR/URI, and verify the first code.
             </li>
             <li>
-              <strong className="text-[#52645a]">2. On later sign-ins:</strong> ask for a fresh
+              <strong className="text-muted">2. On later sign-ins:</strong> ask for a fresh
               six-digit code and call TOTP verification.
             </li>
             <li>
-              <strong className="text-[#52645a]">3. Optional mobile approval:</strong> request a push
+              <strong className="text-muted">3. Optional mobile approval:</strong> request a push
               challenge, display the number to the user, and poll with the returned challenge token
               until it resolves.
             </li>
           </ol>
-          <p className="mt-3 rounded-lg bg-[#fff8e9] px-3 py-2 text-[9px] leading-4 text-[#806c3e]">
+          <p className="mt-3 rounded-lg bg-[#fff8e9] px-3 py-2 text-[10px] leading-4 text-[#806c3e]">
             The Test environment label does not isolate data yet. Test keys still act on the
             tenant’s real users and enrollment records.
           </p>

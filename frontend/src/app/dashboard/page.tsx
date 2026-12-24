@@ -41,39 +41,40 @@ export default async function DashboardPage() {
   ]);
   const activeSessions = sessionResult?.data.sessions.length ?? 0;
   const memberCount = memberResult?.data.members.length;
-  const firstName = profile.member.email.split('@')[0].split(/[._-]/)[0];
+  const username = profile.member.email.split('@')[0].split(/[._-]/)[0];
+
+  const firstName = username.charAt(0).toUpperCase() + username.slice(1);
 
   return (
     <div className="space-y-7">
-      <section className="relative overflow-hidden rounded-[24px] bg-[#173b2f] px-6 py-7 text-white sm:px-9 sm:py-9">
+      <section className="overview-banner relative overflow-hidden rounded-[24px] bg-midnight px-6 py-7 text-white sm:px-9 sm:py-9">
         <div className="pointer-events-none absolute -right-10 -top-24 h-[340px] w-[340px] rounded-full border border-white/[.07]" />
         <div className="pointer-events-none absolute -right-2 -top-10 h-[240px] w-[240px] rounded-full border border-white/[.07]" />
-        <div className="pointer-events-none absolute -bottom-24 right-40 h-48 w-48 rounded-full bg-[#6ddc9a]/10 blur-[70px]" />
+        <div className="pointer-events-none absolute -bottom-24 right-40 h-48 w-48 rounded-full bg-aqua/10 blur-[70px]" />
         <div className="relative z-10 max-w-[650px]">
-          <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-[#b9f3cf]/20 bg-[#b9f3cf]/[.08] px-3 py-1.5 text-[9px] font-bold uppercase tracking-[.14em] text-[#b9f3cf]">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#8fe5aa]" />
-            Workspace ready
+          <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-aqua/20 bg-aqua/[.08] px-3 py-1.5 text-[10px] font-bold uppercase tracking-[.14em] text-aqua">
+            <span className="h-1.5 w-1.5 rounded-full bg-aqua" />
+            Workspace overview
           </div>
           <h1 className="text-[29px] font-semibold tracking-[-.05em] sm:text-[36px]">
-            Good to see you, {firstName}.
+            Welcome back, {firstName}.
           </h1>
           <p className="mt-3 max-w-[550px] text-[12px] leading-6 text-[#bfd0c5] sm:text-[13px]">
-            Your workspace is protected and ready. Manage your people and keep an eye on active
-            access from here.
+            Manage team access, paired devices and active sessions.
           </p>
         </div>
         <div className="relative z-10 mt-7 flex flex-wrap gap-2.5">
           {!profile.member.isSuperAdmin && profile.member.role === 'owner' && (
             <Link
               href="/dashboard/team"
-              className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#b9f3cf] px-4 text-[11px] font-bold text-[#174d3b] transition hover:bg-[#d1f7df]"
+              className="inline-flex h-10 items-center gap-2 rounded-xl bg-aqua px-4 text-[12px] font-bold text-midnight transition hover:bg-[#9cf5e4]"
             >
               Manage team <ArrowUpRight size={15} />
             </Link>
           )}
           <Link
             href="/dashboard/security"
-            className="inline-flex h-10 items-center gap-2 rounded-xl border border-white/20 bg-white/[.07] px-4 text-[11px] font-semibold text-white transition hover:bg-white/[.12]"
+            className="inline-flex h-10 items-center gap-2 rounded-xl border border-white/20 bg-white/[.07] px-4 text-[12px] font-semibold text-white transition hover:bg-white/[.12]"
           >
             <KeyRound size={14} /> Security settings
           </Link>
@@ -83,15 +84,15 @@ export default async function DashboardPage() {
       {statsResult && (
         <section aria-label="Tenant security and usage" className="space-y-3">
           <div>
-            <h2 className="text-[13px] font-semibold text-[#25372e]">Tenant activity and usage</h2>
-            <p className="mt-1 text-[10px] text-[#89958d]">Live counts from the V2 tenant APIs.</p>
+            <h2 className="text-[13px] font-semibold text-ink">Tenant activity and usage</h2>
+            <p className="mt-1 text-[11px] text-muted">Current usage across your workspace.</p>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
             <SummaryCard
               icon={UsersRound}
               label="End users"
               value={String(statsResult.data.users.total)}
-              note={`${statsResult.data.users.active} active Â· ${statsResult.data.users.disabled} disabled`}
+              note={`${statsResult.data.users.active} active · ${statsResult.data.users.disabled} disabled`}
               tone="green"
             />
             <SummaryCard
@@ -123,7 +124,7 @@ export default async function DashboardPage() {
         </section>
       )}
 
-      <section aria-label="Workspace summary" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <section aria-label="Workspace summary" className="grid grid-cols-2 gap-3 xl:grid-cols-3">
         <SummaryCard
           icon={UsersRound}
           label="Workspace members"
@@ -155,12 +156,12 @@ export default async function DashboardPage() {
         <div className="card p-5 sm:p-6">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <div className="text-[13px] font-semibold text-[#25372e]">Your workspace</div>
-              <p className="mt-1 text-[11px] text-[#87938c]">
+              <div className="text-[13px] font-semibold text-ink">Your workspace</div>
+              <p className="mt-1 text-[12px] text-[#87938c]">
                 A quick look at the account you are using.
               </p>
             </div>
-            <span className="rounded-lg bg-[#edf6f0] p-2 text-[#398364]">
+            <span className="rounded-lg bg-wash p-2 text-[#398364]">
               <Activity size={17} />
             </span>
           </div>
@@ -180,7 +181,7 @@ export default async function DashboardPage() {
         </div>
 
         <div className="card p-5 sm:p-6">
-          <div className="text-[13px] font-semibold text-[#25372e]">
+          <div className="text-[13px] font-semibold text-ink">
             A couple of good next steps
           </div>
           <div className="mt-4 space-y-2">
@@ -240,15 +241,15 @@ function SummaryCard({
     amber: 'bg-[#fbf4e3] text-[#a47d2f]',
   };
   return (
-    <div className="card p-5">
+    <div className="card p-3 sm:p-5">
       <div className="flex items-center justify-between">
-        <span className="text-[11px] font-medium text-[#7e8b83]">{label}</span>
-        <span className={`rounded-[10px] p-2 ${tones[tone]}`}>
+        <span className="text-[12px] font-medium text-muted">{label}</span>
+        <span className={`rounded-[10px] p-1.5 sm:p-2 ${tones[tone]}`}>
           <Icon size={16} />
         </span>
       </div>
-      <div className="mt-4 text-[27px] font-semibold tracking-[-.05em] text-[#1d3027]">{value}</div>
-      <div className="mt-1 text-[10px] text-[#9aa59e]">{note}</div>
+      <div className="mt-2 text-[21px] sm:mt-4 sm:text-[27px] font-semibold tracking-[-.05em] text-ink">{value}</div>
+      <div className="mt-1 text-[11px] text-muted">{note}</div>
     </div>
   );
 }
@@ -263,10 +264,10 @@ function InfoTile({
   mono?: boolean;
 }) {
   return (
-    <div className="rounded-xl border border-[#edf1ee] bg-[#fbfcfb] px-3.5 py-3">
-      <div className="text-[9px] font-bold uppercase tracking-[.1em] text-[#9aa69f]">{label}</div>
+    <div className="rounded-xl border border-line bg-mist px-3.5 py-3">
+      <div className="text-[10px] font-bold uppercase tracking-[.1em] text-muted">{label}</div>
       <div
-        className={`mt-1.5 truncate text-[11px] font-semibold text-[#3b4a42] ${mono ? 'font-mono' : ''}`}
+        className={`mt-1.5 truncate text-[12px] font-semibold text-[#3b4a42] ${mono ? 'font-mono' : ''}`}
         title={value}
       >
         {value}
@@ -289,14 +290,14 @@ function QuickLink({
   return (
     <Link
       href={href}
-      className="group flex items-center gap-3 rounded-xl border border-[#edf1ee] p-3 transition hover:border-[#d2e4d8] hover:bg-[#fbfdfb]"
+      className="group flex items-center gap-3 rounded-xl border border-line p-3 transition hover:border-[#d2e4d8] hover:bg-mist"
     >
-      <span className="rounded-[10px] bg-[#edf6f0] p-2 text-[#398364]">
+      <span className="rounded-[10px] bg-wash p-2 text-[#398364]">
         <Icon size={15} />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-[11px] font-semibold text-[#35453c]">{title}</span>
-        <span className="mt-1 block text-[10px] text-[#89958d]">{description}</span>
+        <span className="block text-[12px] font-semibold text-[#35453c]">{title}</span>
+        <span className="mt-1 block text-[11px] text-muted">{description}</span>
       </span>
       <ArrowUpRight
         size={14}

@@ -24,7 +24,7 @@ export function AccountActions({ className = '' }: { className?: string }) {
     <button
       onClick={logout}
       disabled={pending}
-      className={`btn-secondary h-9 px-3 text-[11px] disabled:opacity-60 ${className}`}
+      className={`btn-secondary h-9 px-3 text-[12px] disabled:opacity-60 ${className}`}
     >
       {pending ? <LoaderCircle size={14} className="animate-spin" /> : <LogOut size={14} />}
       Sign out

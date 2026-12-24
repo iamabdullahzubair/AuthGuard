@@ -134,13 +134,13 @@ export function UsersClient({
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <div className="mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.14em] text-[#438267]">
+          <div className="mb-2 flex items-center gap-2 text-[11px] font-bold uppercase tracking-[.14em] text-iris">
             <UsersRound size={14} /> Workspace access
           </div>
-          <h1 className="text-[27px] font-semibold tracking-[-.05em] text-[#1d3027]">
+          <h1 className="text-[27px] font-semibold tracking-[-.05em] text-ink">
             Team members
           </h1>
-          <p className="mt-1.5 text-[12px] text-[#849088]">
+          <p className="mt-1.5 text-[12px] text-muted">
             Manage who can sign in to this tenant workspace.
           </p>
         </div>
@@ -149,7 +149,7 @@ export function UsersClient({
             setNotice(null);
             setCreating(true);
           }}
-          className="btn-primary h-10 px-4 text-[11px]"
+          className="btn-primary h-10 px-4 text-[12px]"
         >
           <Plus size={15} /> Add a member
         </button>
@@ -158,7 +158,7 @@ export function UsersClient({
       {notice && (
         <div
           role="status"
-          className={`flex items-start gap-2.5 rounded-xl border px-4 py-3 text-[11px] ${notice.kind === 'success' ? 'border-[#d3eadb] bg-[#f0faf3] text-[#286344]' : 'border-[#f0d2cb] bg-[#fff6f3] text-[#9b4b3c]'}`}
+          className={`flex items-start gap-2.5 rounded-xl border px-4 py-3 text-[12px] ${notice.kind === 'success' ? 'border-[#d3eadb] bg-[#f0faf3] text-iris' : 'border-[#f0d2cb] bg-[#fff6f3] text-[#9b4b3c]'}`}
         >
           <CircleAlert size={15} className="mt-0.5 shrink-0" />
           <span className="flex-1">{notice.text}</span>
@@ -183,22 +183,22 @@ export function UsersClient({
       </section>
 
       <section className="card overflow-hidden">
-        <div className="flex flex-col gap-3 border-b border-[#edf1ee] px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+        <div className="flex flex-col gap-3 border-b border-line px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
           <div>
-            <h2 className="text-[12px] font-semibold text-[#304037]">
+            <h2 className="text-[12px] font-semibold text-ink">
               All members{' '}
-              <span className="ml-1 rounded-full bg-[#f0f4f1] px-2 py-0.5 text-[9px] text-[#77867c]">
+              <span className="ml-1 rounded-full bg-[#f0f4f1] px-2 py-0.5 text-[10px] text-[#77867c]">
                 {members.length}
               </span>
             </h2>
-            <p className="mt-1 text-[10px] text-[#98a39c]">
+            <p className="mt-1 text-[11px] text-muted">
               Every account registered in this workspace.
             </p>
           </div>
           <div className="relative w-full sm:w-[250px]">
             <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#96a39a]" />
             <input
-              className="field h-9 rounded-[10px] py-2 pl-9 text-[11px]"
+              className="field h-9 rounded-[10px] py-2 pl-9 text-[12px]"
               placeholder="Search by email or role"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
@@ -208,11 +208,11 @@ export function UsersClient({
 
         {members.length === 0 ? (
           <div className="px-5 py-16 text-center">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#edf6f0] text-[#438267]">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-wash text-iris">
               <UsersRound size={20} />
             </div>
             <div className="mt-4 text-[13px] font-semibold text-[#34453c]">No member data yet</div>
-            <p className="mx-auto mt-1 max-w-sm text-[11px] leading-5 text-[#8b9890]">
+            <p className="mx-auto mt-1 max-w-sm text-[12px] leading-5 text-muted">
               Members registered in V2 will appear here. You can add the first teammate when ready.
             </p>
           </div>
@@ -220,28 +220,28 @@ export function UsersClient({
           <div className="overflow-x-auto">
             <table className="w-full min-w-[680px] border-collapse text-left">
               <thead>
-                <tr className="bg-[#fafcfa] text-[9px] font-bold uppercase tracking-[.12em] text-[#99a49d]">
+                <tr className="bg-mist text-[10px] font-bold uppercase tracking-[.12em] text-muted">
                   <th className="px-5 py-3">Member</th>
                   <th className="px-4 py-3">Role label</th>
                   <th className="px-4 py-3">Added</th>
                   <th className="px-4 py-3 text-right">Manage</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#eff2f0]">
+              <tbody className="divide-y divide-line">
                 {filteredMembers.map((member) => (
-                  <tr key={member.id} className="group transition hover:bg-[#fbfdfb]">
+                  <tr key={member.id} className="group transition hover:bg-mist">
                     <td className="px-5 py-3.5">
                       <div className="flex items-center gap-3">
                         <div
-                          className={`flex h-9 w-9 items-center justify-center rounded-xl text-[11px] font-bold ${member.role === 'owner' ? 'bg-[#e1f3e7] text-[#246346]' : 'bg-[#edf1f5] text-[#5c7083]'}`}
+                          className={`flex h-9 w-9 items-center justify-center rounded-xl text-[12px] font-bold ${member.role === 'owner' ? 'bg-[#e1f3e7] text-[#246346]' : 'bg-[#edf1f5] text-[#5c7083]'}`}
                         >
                           {member.email.slice(0, 1).toUpperCase()}
                         </div>
                         <div>
-                          <div className="text-[11px] font-semibold text-[#34443b]">
+                          <div className="text-[12px] font-semibold text-ink">
                             {member.email}
                           </div>
-                          <div className="mt-1 flex flex-wrap items-center gap-2 text-[9px] text-[#9ba69f]">
+                          <div className="mt-1 flex flex-wrap items-center gap-2 text-[10px] text-[#9ba69f]">
                             {member.id === ownerId
                               ? 'You · workspace owner'
                               : `Member ID ${member.id.slice(0, 8)}`}
@@ -262,7 +262,7 @@ export function UsersClient({
                             value={editRole}
                             maxLength={50}
                             onChange={(event) => setEditRole(event.target.value)}
-                            className="field h-8 w-36 rounded-lg px-2.5 py-1 text-[10px]"
+                            className="field h-8 w-36 rounded-lg px-2.5 py-1 text-[11px]"
                           />
                           <button
                             disabled={busy}
@@ -274,7 +274,7 @@ export function UsersClient({
                           </button>
                           <button
                             onClick={() => setEditing(null)}
-                            className="rounded-lg p-2 text-[#98a39c] hover:bg-[#f0f3f1]"
+                            className="rounded-lg p-2 text-muted hover:bg-[#f0f3f1]"
                             aria-label="Cancel role edit"
                           >
                             <X size={13} />
@@ -282,19 +282,19 @@ export function UsersClient({
                         </div>
                       ) : (
                         <span
-                          className={`status-pill ${member.role === 'owner' ? 'bg-[#e9f6ed] text-[#347555]' : 'bg-[#f0f3f5] text-[#5e6c77]'}`}
+                          className={`status-pill ${member.role === 'owner' ? 'bg-wash text-iris' : 'bg-[#f0f3f5] text-[#5e6c77]'}`}
                         >
                           {member.role === 'owner' && <ShieldCheck size={12} />}
                           {member.role}
                         </span>
                       )}
                     </td>
-                    <td className="px-4 py-3.5 text-[10px] text-[#8e9a92]">
+                    <td className="px-4 py-3.5 text-[11px] text-muted">
                       <ClientDateTime value={member.created_at} />
                     </td>
                     <td className="px-4 py-3.5 text-right">
                       {member.role === 'owner' ? (
-                        <span className="pr-2 text-[9px] font-medium text-[#a1aaa4]">
+                        <span className="pr-2 text-[10px] font-medium text-[#a1aaa4]">
                           Protected
                         </span>
                       ) : (
@@ -304,7 +304,7 @@ export function UsersClient({
                               setEditing(member.id);
                               setEditRole(member.role);
                             }}
-                            className="rounded-lg px-2.5 py-1.5 text-[10px] font-semibold text-[#527461] hover:bg-[#edf6f0]"
+                            className="rounded-lg px-2.5 py-1.5 text-[11px] font-semibold text-[#527461] hover:bg-wash"
                           >
                             Edit role
                           </button>
@@ -326,13 +326,13 @@ export function UsersClient({
               </tbody>
             </table>
             {filteredMembers.length === 0 && (
-              <div className="px-5 py-10 text-center text-[11px] text-[#8d9991]">
+              <div className="px-5 py-10 text-center text-[12px] text-[#8d9991]">
                 No members match “{query}”.
               </div>
             )}
           </div>
         )}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#edf1ee] bg-[#fcfdfc] px-5 py-3 text-[9px] text-[#96a29a]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-mist px-5 py-3 text-[10px] text-[#96a29a]">
           <span>Role labels help identify members; they do not grant permissions yet.</span>
           <span>
             {filteredMembers.length} of {members.length} shown
@@ -342,7 +342,7 @@ export function UsersClient({
 
       {creating && (
         <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-[#11241c]/45 p-4 backdrop-blur-[3px]"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-midnight/45 p-4 backdrop-blur-[3px]"
           role="presentation"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) setCreating(false);
@@ -356,16 +356,16 @@ export function UsersClient({
           >
             <div className="flex items-start justify-between">
               <div>
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#e9f6ed] text-[#347555]">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-wash text-iris">
                   <UserRound size={18} />
                 </span>
                 <h2
                   id="create-member-title"
-                  className="mt-4 text-[19px] font-semibold tracking-[-.04em] text-[#203229]"
+                  className="mt-4 text-[19px] font-semibold tracking-[-.04em] text-ink"
                 >
                   Add a team member
                 </h2>
-                <p className="mt-1 text-[11px] leading-5 text-[#87938b]">
+                <p className="mt-1 text-[12px] leading-5 text-muted">
                   Create a sign-in for someone in your workspace.
                 </p>
               </div>
@@ -406,7 +406,7 @@ export function UsersClient({
                   minLength={2}
                   maxLength={50}
                 />
-                <p className="mt-1.5 text-[9px] text-[#929e96]">
+                <p className="mt-1.5 text-[10px] text-muted">
                   A label for now; it does not grant permissions.
                 </p>
               </div>
@@ -425,19 +425,19 @@ export function UsersClient({
                   minLength={8}
                   maxLength={128}
                 />
-                <p className="mt-1.5 text-[9px] leading-4 text-[#929e96]">
+                <p className="mt-1.5 text-[10px] leading-4 text-muted">
                   Share this with the member securely. They can change it after signing in.
                 </p>
               </div>
-              <div className="flex justify-end gap-2 border-t border-[#edf1ee] pt-4">
+              <div className="flex justify-end gap-2 border-t border-line pt-4">
                 <button
                   type="button"
-                  className="btn-secondary h-10 px-4 text-[11px]"
+                  className="btn-secondary h-10 px-4 text-[12px]"
                   onClick={() => setCreating(false)}
                 >
                   Cancel
                 </button>
-                <button type="submit" className="btn-primary h-10 px-4 text-[11px]" disabled={busy}>
+                <button type="submit" className="btn-primary h-10 px-4 text-[12px]" disabled={busy}>
                   {busy ? (
                     'Creating…'
                   ) : (
@@ -482,14 +482,14 @@ function Metric({
 }) {
   return (
     <div className="card flex items-center gap-3.5 px-4 py-4">
-      <span className="rounded-[11px] bg-[#edf6f0] p-2.5 text-[#438267]">
+      <span className="rounded-[11px] bg-wash p-2.5 text-iris">
         <Icon size={16} />
       </span>
       <span>
-        <span className="block text-[9px] font-bold uppercase tracking-[.12em] text-[#9aa59e]">
+        <span className="block text-[10px] font-bold uppercase tracking-[.12em] text-muted">
           {label}
         </span>
-        <span className="mt-0.5 block text-[20px] font-semibold tracking-[-.04em] text-[#263930]">
+        <span className="mt-0.5 block text-[20px] font-semibold tracking-[-.04em] text-ink">
           {value}
         </span>
       </span>

@@ -260,16 +260,16 @@ export function WebhooksClient({
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.14em] text-[#438267]">
+          <div className="mb-2 flex items-center gap-2 text-[11px] font-bold uppercase tracking-[.14em] text-iris">
             <Webhook size={14} /> Integrations
           </div>
-          <h1 className="text-[27px] font-semibold tracking-[-.05em] text-[#1d3027]">Webhooks</h1>
-          <p className="mt-1.5 text-[12px] text-[#849088]">
+          <h1 className="text-[27px] font-semibold tracking-[-.05em] text-ink">Webhooks</h1>
+          <p className="mt-1.5 text-[12px] text-muted">
             Configure signed event deliveries, then inspect each request and delivery attempt.
           </p>
         </div>
         <button
-          className="btn-primary h-9 px-4 text-[10px]"
+          className="btn-primary h-9 px-4 text-[11px]"
           onClick={() => setCreating((value) => !value)}
         >
           <Plus size={14} /> Add endpoint
@@ -279,18 +279,18 @@ export function WebhooksClient({
       {notice && (
         <div
           role="status"
-          className="rounded-xl border border-[#dce9e0] bg-white px-4 py-3 text-[11px] text-[#426552]"
+          className="rounded-xl border border-[#dce9e0] bg-white px-4 py-3 text-[12px] text-[#426552]"
         >
           {notice}
         </div>
       )}
       {secret && (
-        <div className="rounded-xl border border-[#f0dca8] bg-[#fff9e9] p-4 text-[11px] text-[#775719]">
+        <div className="rounded-xl border border-[#f0dca8] bg-[#fff9e9] p-4 text-[12px] text-[#775719]">
           <strong>Signing secret — copy it now.</strong>
           <div className="mt-2 flex gap-2">
             <code className="min-w-0 flex-1 break-all rounded-lg bg-white p-2">{secret}</code>
             <button
-              className="btn-secondary h-9 shrink-0 px-3 text-[10px]"
+              className="btn-secondary h-9 shrink-0 px-3 text-[11px]"
               onClick={() => navigator.clipboard.writeText(secret)}
             >
               <Copy size={13} /> Copy
@@ -320,7 +320,7 @@ export function WebhooksClient({
             <legend className="label mb-2">Events</legend>
             <div className="flex flex-wrap gap-x-5 gap-y-2">
               {eventOptions.map((item) => (
-                <label key={item.id} className="flex items-center gap-2 text-[11px] text-[#52645a]">
+                <label key={item.id} className="flex items-center gap-2 text-[12px] text-muted">
                   <input
                     type="checkbox"
                     checked={events.includes(item.id)}
@@ -347,13 +347,13 @@ export function WebhooksClient({
           <div className="flex justify-end gap-2">
             <button
               type="button"
-              className="btn-secondary h-9 px-4 text-[10px]"
+              className="btn-secondary h-9 px-4 text-[11px]"
               onClick={() => setCreating(false)}
             >
               Cancel
             </button>
             <button
-              className="btn-primary h-9 px-4 text-[10px]"
+              className="btn-primary h-9 px-4 text-[11px]"
               disabled={busy === 'create' || !events.length}
             >
               {busy === 'create' ? (
@@ -373,7 +373,7 @@ export function WebhooksClient({
             <h2 className="text-[13px] font-semibold text-[#293a31]">Edit endpoint</h2>
             <button
               type="button"
-              className="text-[10px] text-[#718078]"
+              className="text-[11px] text-muted"
               onClick={() => setEditing(null)}
             >
               Cancel
@@ -397,7 +397,7 @@ export function WebhooksClient({
             <legend className="label mb-2">Events</legend>
             <div className="flex flex-wrap gap-x-5 gap-y-2">
               {eventOptions.map((item) => (
-                <label key={item.id} className="flex items-center gap-2 text-[11px] text-[#52645a]">
+                <label key={item.id} className="flex items-center gap-2 text-[12px] text-muted">
                   <input
                     type="checkbox"
                     checked={editEvents.includes(item.id)}
@@ -424,7 +424,7 @@ export function WebhooksClient({
           />
           <div className="flex justify-end">
             <button
-              className="btn-primary h-9 px-4 text-[10px]"
+              className="btn-primary h-9 px-4 text-[11px]"
               disabled={Boolean(busy) || !editEvents.length}
             >
               Save endpoint
@@ -437,51 +437,51 @@ export function WebhooksClient({
         <div className="flex items-center justify-between border-b border-[#e9efeb] px-5 py-4">
           <div>
             <h2 className="text-[13px] font-semibold text-[#293a31]">Endpoints</h2>
-            <p className="mt-1 text-[10px] text-[#89968e]">
+            <p className="mt-1 text-[11px] text-muted">
               Secrets are only displayed when an endpoint is created.
             </p>
           </div>
-          <span className="rounded-full bg-[#eff5f0] px-2.5 py-1 text-[10px] font-semibold text-[#52715e]">
+          <span className="rounded-full bg-[#eff5f0] px-2.5 py-1 text-[11px] font-semibold text-[#52715e]">
             {hooks.length} total
           </span>
         </div>
         {!hooks.length ? (
-          <div className="px-5 py-12 text-center text-[11px] text-[#89968e]">
+          <div className="px-5 py-12 text-center text-[12px] text-muted">
             No webhook endpoints yet. Add an HTTPS endpoint to start receiving events.
           </div>
         ) : (
-          <div className="divide-y divide-[#edf1ee]">
+          <div className="divide-y divide-line">
             {hooks.map((hook) => (
               <article key={hook.id} className="flex flex-wrap items-center gap-4 px-5 py-4">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#edf5ef] text-[#4a795d]">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-wash text-[#4a795d]">
                   <Webhook size={16} />
                 </div>
                 <div className="min-w-[200px] flex-1">
-                  <div className="break-all text-[11px] font-semibold text-[#304138]">
+                  <div className="break-all text-[12px] font-semibold text-[#304138]">
                     {hook.url}
                   </div>
                   <div className="mt-1 flex flex-wrap gap-1.5">
                     {hook.events.map((eventName) => (
                       <span
                         key={eventName}
-                        className="rounded-md bg-[#f2f6f3] px-1.5 py-1 text-[9px] text-[#64756b]"
+                        className="rounded-md bg-[#f2f6f3] px-1.5 py-1 text-[10px] text-[#64756b]"
                       >
                         {eventName}
                       </span>
                     ))}
                   </div>
-                  <div className="mt-2 flex flex-wrap gap-1.5 text-[8px] font-medium text-[#7f8d84]">
+                  <div className="mt-2 flex flex-wrap gap-1.5 text-[9px] font-medium text-[#7f8d84]">
                     <span className="rounded-md bg-[#f4f7f4] px-2 py-1">
                       {hook.customHeaderNames.length} custom headers
                     </span>
                     <span className="rounded-md bg-[#f4f7f4] px-2 py-1">
                       {hook.queryParamNames.length} query params
                     </span>
-                    <span className="rounded-md bg-[#eef5f0] px-2 py-1 text-[#397451]">
+                    <span className="rounded-md bg-[#eef5f0] px-2 py-1 text-iris">
                       Fixed AuthGuard JSON body
                     </span>
                   </div>
-                  <div className="mt-1.5 text-[9px] text-[#9aa49e]">
+                  <div className="mt-1.5 text-[10px] text-[#9aa49e]">
                     {hook.deliveryCount} deliveries
                     {hook.lastDeliveryAt ? (
                       <>
@@ -494,20 +494,20 @@ export function WebhooksClient({
                   </div>
                 </div>
                 <span
-                  className={`rounded-full px-2.5 py-1 text-[9px] font-semibold ${hook.isActive ? 'bg-[#e9f6ed] text-[#397451]' : 'bg-[#f2f2f2] text-[#777]'}`}
+                  className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${hook.isActive ? 'bg-wash text-iris' : 'bg-[#f2f2f2] text-[#777]'}`}
                 >
                   {hook.isActive ? 'Active' : 'Paused'}
                 </span>
                 <button
                   disabled={busy === hook.id}
-                  className="btn-secondary h-8 px-2.5 text-[9px]"
+                  className="btn-secondary h-8 px-2.5 text-[10px]"
                   onClick={() => beginEdit(hook)}
                 >
                   Edit
                 </button>
                 <button
                   disabled={busy === hook.id}
-                  className="btn-secondary h-8 px-2.5 text-[9px]"
+                  className="btn-secondary h-8 px-2.5 text-[10px]"
                   onClick={() => void toggle(hook)}
                 >
                   {busy === hook.id ? (
@@ -520,7 +520,7 @@ export function WebhooksClient({
                 </button>
                 <button
                   disabled={busy === hook.id || !hook.isActive}
-                  className="btn-secondary h-8 px-2.5 text-[9px]"
+                  className="btn-secondary h-8 px-2.5 text-[10px]"
                   onClick={() => void test(hook)}
                 >
                   <Send size={12} /> Test
@@ -528,7 +528,7 @@ export function WebhooksClient({
                 <button
                   disabled={busy === hook.id}
                   aria-label="Delete endpoint"
-                  className="btn-secondary h-8 px-2.5 text-[9px] text-[#9b4c42]"
+                  className="btn-secondary h-8 px-2.5 text-[10px] text-[#9b4c42]"
                   onClick={() => {
                     setNotice('');
                     setDeleteTarget(hook);
@@ -547,25 +547,25 @@ export function WebhooksClient({
           <Activity size={15} className="text-[#54816a]" />
           <div>
             <h2 className="text-[13px] font-semibold text-[#293a31]">Recent delivery activity</h2>
-            <p className="mt-1 text-[10px] text-[#89968e]">
+            <p className="mt-1 text-[11px] text-muted">
               Latest 20 delivery cycles across your endpoints.
             </p>
           </div>
           <button
-            className="ml-auto btn-secondary h-8 px-2.5 text-[9px]"
+            className="ml-auto btn-secondary h-8 px-2.5 text-[10px]"
             onClick={() => void refresh()}
           >
             <RotateCw size={12} /> Refresh
           </button>
         </div>
         {!deliveries.length ? (
-          <div className="px-5 py-10 text-center text-[11px] text-[#89968e]">
+          <div className="px-5 py-10 text-center text-[12px] text-muted">
             Delivery attempts will appear here when events are generated.
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[760px] text-left">
-              <thead className="bg-[#f8faf8] text-[9px] uppercase tracking-[.1em] text-[#89968e]">
+              <thead className="bg-mist text-[10px] uppercase tracking-[.1em] text-muted">
                 <tr>
                   <th className="px-5 py-3 font-semibold">Event / endpoint</th>
                   <th className="px-3 py-3 font-semibold">Status</th>
@@ -575,19 +575,19 @@ export function WebhooksClient({
                   <th className="px-5 py-3" />
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#edf1ee]">
+              <tbody className="divide-y divide-line">
                 {deliveries.map((delivery) => (
-                  <tr key={delivery.jobId} className="text-[10px] text-[#52645a]">
+                  <tr key={delivery.jobId} className="text-[11px] text-muted">
                     <td className="max-w-[340px] px-5 py-3">
                       <div className="font-semibold text-[#304138]">{delivery.event}</div>
-                      <div className="mt-1 truncate text-[9px] text-[#98a39c]">{delivery.url}</div>
+                      <div className="mt-1 truncate text-[10px] text-muted">{delivery.url}</div>
                       {delivery.error && (
-                        <div className="mt-1 text-[9px] text-[#a05247]">{delivery.error}</div>
+                        <div className="mt-1 text-[10px] text-[#a05247]">{delivery.error}</div>
                       )}
                     </td>
                     <td className="px-3 py-3">
                       <span
-                        className={`rounded-full px-2 py-1 text-[9px] ${delivery.status === 'success' ? 'bg-[#e9f6ed] text-[#397451]' : delivery.status === 'failed' || delivery.status === 'dead' ? 'bg-[#fff0ed] text-[#a05247]' : delivery.status === 'skipped' ? 'bg-[#f0f2f1] text-[#78847d]' : 'bg-[#fff7e6] text-[#99702b]'}`}
+                        className={`rounded-full px-2 py-1 text-[10px] ${delivery.status === 'success' ? 'bg-wash text-iris' : delivery.status === 'failed' || delivery.status === 'dead' ? 'bg-[#fff0ed] text-[#a05247]' : delivery.status === 'skipped' ? 'bg-[#f0f2f1] text-[#78847d]' : 'bg-[#fff7e6] text-[#99702b]'}`}
                       >
                         {delivery.status}
                       </span>
@@ -605,7 +605,7 @@ export function WebhooksClient({
                       {delivery.status === 'failed' && delivery.id && (
                         <button
                           disabled={busy === delivery.id}
-                          className="btn-secondary h-7 px-2 text-[9px]"
+                          className="btn-secondary h-7 px-2 text-[10px]"
                           onClick={() => void retry(delivery)}
                         >
                           <RotateCw size={11} /> Retry
@@ -653,10 +653,10 @@ function RequestConfigFields({
   editMode?: boolean;
 }) {
   return (
-    <section className="space-y-4 rounded-2xl border border-[#e7ede9] bg-[#fbfcfb] p-4 sm:p-5">
+    <section className="space-y-4 rounded-2xl border border-line bg-mist p-4 sm:p-5">
       <div>
-        <h3 className="text-[12px] font-semibold text-[#34443b]">Delivery request</h3>
-        <p className="mt-1 text-[10px] leading-4 text-[#87938b]">
+        <h3 className="text-[12px] font-semibold text-ink">Delivery request</h3>
+        <p className="mt-1 text-[11px] leading-4 text-muted">
           Customize POST headers and query parameters. AuthGuard sends its standard event body.
         </p>
       </div>
@@ -764,31 +764,31 @@ function WebhookContract() {
   };
 
   return (
-    <section className="overflow-hidden rounded-2xl border border-[#dce8df] bg-white shadow-[0_8px_24px_rgba(31,48,39,0.04)]">
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#e8eeea] px-4 py-4 sm:px-5">
+    <section className="overflow-hidden rounded-2xl border border-line bg-white shadow-[0_8px_24px_rgba(31,48,39,0.04)]">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-4 py-4 sm:px-5">
         <div>
           <div className="flex items-center gap-2">
-            <span className="rounded-lg bg-[#eaf3ec] p-2 text-[#397451]">
+            <span className="rounded-lg bg-wash p-2 text-iris">
               <Webhook size={15} />
             </span>
             <h3 className="text-[12px] font-semibold text-[#293a31]">Webhook contract</h3>
-            <span className="rounded-full bg-[#eef5f0] px-2 py-1 text-[8px] font-semibold uppercase tracking-wide text-[#397451]">
+            <span className="rounded-full bg-[#eef5f0] px-2 py-1 text-[9px] font-semibold uppercase tracking-wide text-iris">
               v2
             </span>
           </div>
-          <p className="mt-2 text-[10px] leading-4 text-[#87938b]">
+          <p className="mt-2 text-[11px] leading-4 text-muted">
             Exact request format and event data your HTTPS endpoint will receive.
           </p>
         </div>
-        <span className="rounded-lg border border-[#e7ede9] bg-[#fbfcfb] px-2.5 py-1.5 font-mono text-[9px] font-semibold text-[#52645a]">
+        <span className="rounded-lg border border-line bg-mist px-2.5 py-1.5 font-mono text-[10px] font-semibold text-muted">
           POST · application/json
         </span>
       </div>
 
       <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
-        <div className="space-y-4 border-b border-[#e8eeea] p-4 sm:p-5 lg:border-b-0 lg:border-r">
+        <div className="space-y-4 border-b border-line p-4 sm:p-5 lg:border-b-0 lg:border-r">
           <div>
-            <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#89968e]">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
               Choose an event
             </p>
             <div className="mt-2 flex flex-wrap gap-1.5">
@@ -798,7 +798,7 @@ function WebhookContract() {
                   type="button"
                   aria-pressed={selectedEvent === item.id}
                   onClick={() => setSelectedEvent(item.id)}
-                  className={`rounded-lg px-2.5 py-2 text-[9px] font-medium transition ${selectedEvent === item.id ? 'bg-[#24392e] text-white shadow-sm' : 'border border-[#e5ebe7] bg-white text-[#64756b] hover:bg-[#f5f8f5]'}`}
+                  className={`rounded-lg px-2.5 py-2 text-[10px] font-medium transition ${selectedEvent === item.id ? 'bg-[#24392e] text-white shadow-sm' : 'border border-line bg-white text-[#64756b] hover:bg-mist'}`}
                 >
                   {item.id}
                 </button>
@@ -806,29 +806,29 @@ function WebhookContract() {
             </div>
           </div>
           <div>
-            <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#89968e]">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
               data fields
             </p>
-            <dl className="mt-2 divide-y divide-[#edf1ee] rounded-xl border border-[#e8eeea]">
+            <dl className="mt-2 divide-y divide-line rounded-xl border border-line">
               {eventFields[selectedEvent].map(([field, description]) => (
                 <div
                   key={field}
                   className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-3 py-2"
                 >
-                  <dt className="min-w-[70px] font-mono text-[9px] font-semibold text-[#34443b]">
+                  <dt className="min-w-[70px] font-mono text-[10px] font-semibold text-ink">
                     {field}
                   </dt>
-                  <dd className="text-[9px] leading-4 text-[#7b8980]">{description}</dd>
+                  <dd className="text-[10px] leading-4 text-[#7b8980]">{description}</dd>
                 </div>
               ))}
             </dl>
           </div>
-          <div className="rounded-xl bg-[#f3f7f4] p-3">
-            <p className="text-[9px] font-semibold text-[#34443b]">Delivery guarantees</p>
-            <p className="mt-1 text-[9px] leading-4 text-[#718078]">
+          <div className="rounded-xl bg-mist p-3">
+            <p className="text-[10px] font-semibold text-ink">Delivery guarantees</p>
+            <p className="mt-1 text-[10px] leading-4 text-muted">
               Retries reuse the same event ID. Deduplicate with{' '}
-              <code className="font-mono text-[#52645a]">id</code> or{' '}
-              <code className="font-mono text-[#52645a]">Idempotency-Key</code>. Return any 2xx
+              <code className="font-mono text-muted">id</code> or{' '}
+              <code className="font-mono text-muted">Idempotency-Key</code>. Return any 2xx
               response to acknowledge delivery.
             </p>
           </div>
@@ -837,21 +837,21 @@ function WebhookContract() {
         <div className="min-w-0 space-y-4 p-4 sm:p-5">
           <div>
             <div className="flex items-center justify-between gap-2">
-              <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#89968e]">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
                 Example request body
               </p>
-              <span className="font-mono text-[8px] text-[#99a49d]">{selectedEvent}</span>
+              <span className="font-mono text-[9px] text-muted">{selectedEvent}</span>
             </div>
-            <pre className="mt-2 overflow-x-auto rounded-xl bg-[#1f3027] p-4 text-[9px] leading-[1.75] text-[#e1eee5]">
+            <pre className="mt-2 overflow-x-auto rounded-xl bg-midnight p-4 text-[10px] leading-[1.75] text-[#e1eee5]">
               {eventSamples[selectedEvent]}
             </pre>
-            <p className="mt-2 text-[9px] leading-4 text-[#87938b]">
+            <p className="mt-2 text-[10px] leading-4 text-muted">
               IDs and timestamp above are illustrative. The body envelope is fixed; these event
               fields match the V2 payload.
             </p>
           </div>
           <div>
-            <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#89968e]">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
               AuthGuard system headers
             </p>
             <div className="mt-2 grid gap-1.5 sm:grid-cols-2">
@@ -867,16 +867,16 @@ function WebhookContract() {
               ].map(([name, value]) => (
                 <div
                   key={name}
-                  className="flex min-w-0 flex-col rounded-lg border border-[#edf1ee] bg-[#fbfcfb] px-2.5 py-2"
+                  className="flex min-w-0 flex-col rounded-lg border border-line bg-mist px-2.5 py-2"
                 >
-                  <span className="truncate font-mono text-[8px] font-semibold text-[#42564a]">
+                  <span className="truncate font-mono text-[9px] font-semibold text-[#42564a]">
                     {name}
                   </span>
-                  <span className="mt-1 truncate font-mono text-[8px] text-[#89968e]">{value}</span>
+                  <span className="mt-1 truncate font-mono text-[9px] text-muted">{value}</span>
                 </div>
               ))}
             </div>
-            <p className="mt-2 text-[9px] leading-4 text-[#87938b]">
+            <p className="mt-2 text-[10px] leading-4 text-muted">
               Signature is HMAC-SHA256 of the exact raw body, using the endpoint signing secret.
               Verify the raw body before parsing JSON. System headers are reserved; custom headers
               are added separately.
@@ -904,18 +904,18 @@ function JsonConfigField({
 }) {
   return (
     <div>
-      <label htmlFor={id} className="text-[10px] font-semibold text-[#58685e]">
-        {label} <span className="font-normal text-[#9aa59e]">(JSON)</span>
+      <label htmlFor={id} className="text-[11px] font-semibold text-muted">
+        {label} <span className="font-normal text-muted">(JSON)</span>
       </label>
       <textarea
         id={id}
-        className="field mt-1.5 min-h-24 w-full font-mono text-[10px] leading-5"
+        className="field mt-1.5 min-h-24 w-full font-mono text-[11px] leading-5"
         placeholder={placeholder}
         value={value}
         onChange={(event) => onChange(event.target.value)}
         spellCheck={false}
       />
-      <p className="mt-1 text-[9px] leading-4 text-[#8b9890]">{hint}</p>
+      <p className="mt-1 text-[10px] leading-4 text-muted">{hint}</p>
     </div>
   );
 }

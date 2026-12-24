@@ -216,28 +216,28 @@ export function AuditLogViewer({
     <div className="space-y-6">
       <section className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.14em] text-[#438267]">
+          <div className="mb-2 flex items-center gap-2 text-[11px] font-bold uppercase tracking-[.14em] text-iris">
             <Activity size={14} />{' '}
             {scope === 'platform' ? 'Platform observability' : 'Workspace security'}
           </div>
-          <h1 className="text-[27px] font-semibold tracking-[-.05em] text-[#1d3027]">
+          <h1 className="text-[27px] font-semibold tracking-[-.05em] text-ink">
             Activity &amp; audit logs
           </h1>
-          <p className="mt-1.5 max-w-2xl text-[12px] leading-5 text-[#849088]">
+          <p className="mt-1.5 max-w-2xl text-[12px] leading-5 text-muted">
             {scope === 'platform'
               ? 'Review administrator actions, tenant changes, impersonation, and account activity across the platform.'
               : 'Review workspace sign-ins, security changes, and owner-managed team activity.'}
           </p>
         </div>
-        <div className="flex items-center gap-3 rounded-2xl border border-[#e5ebe7] bg-white px-4 py-3 shadow-[0_3px_12px_rgba(30,50,42,.025)]">
-          <span className="rounded-xl bg-[#edf6f0] p-2.5 text-[#438267]">
+        <div className="flex items-center gap-3 rounded-2xl border border-line bg-white px-4 py-3 shadow-[0_3px_12px_rgba(30,50,42,.025)]">
+          <span className="rounded-xl bg-wash p-2.5 text-iris">
             <Activity size={16} />
           </span>
           <div>
-            <div className="text-[9px] font-semibold uppercase tracking-[.1em] text-[#89968e]">
+            <div className="text-[10px] font-semibold uppercase tracking-[.1em] text-muted">
               Matching events
             </div>
-            <div className="mt-0.5 text-[18px] font-semibold leading-5 text-[#263930]">
+            <div className="mt-0.5 text-[18px] font-semibold leading-5 text-ink">
               {total.toLocaleString('en-IN')}
             </div>
           </div>
@@ -247,7 +247,7 @@ export function AuditLogViewer({
       {error && (
         <div
           role="alert"
-          className="flex items-start gap-2.5 rounded-xl border border-[#f0d2cb] bg-[#fff6f3] px-4 py-3 text-[11px] leading-5 text-[#9b4b3c]"
+          className="flex items-start gap-2.5 rounded-xl border border-[#f0d2cb] bg-[#fff6f3] px-4 py-3 text-[12px] leading-5 text-[#9b4b3c]"
         >
           <ShieldAlert size={15} className="mt-0.5 shrink-0" />
           {error}
@@ -255,21 +255,21 @@ export function AuditLogViewer({
       )}
 
       <section className="overflow-hidden rounded-[20px] border border-[#e3eae5] bg-white shadow-[0_8px_28px_rgba(31,53,43,.035)]">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#edf1ee] px-5 py-4 sm:px-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4 sm:px-6">
           <div>
-            <h2 className="text-[12px] font-semibold text-[#34443b]">Event history</h2>
-            <p className="mt-1 text-[10px] text-[#98a39c]">Newest activity appears first.</p>
+            <h2 className="text-[12px] font-semibold text-ink">Event history</h2>
+            <p className="mt-1 text-[11px] text-muted">Newest activity appears first.</p>
           </div>
-          <span className="rounded-full border border-[#e5ebe7] bg-[#fafcfb] px-2.5 py-1 text-[9px] font-semibold text-[#79877f]">
+          <span className="rounded-full border border-line bg-mist px-2.5 py-1 text-[10px] font-semibold text-[#79877f]">
             {scope === 'platform' ? 'All workspaces' : 'This workspace only'}
           </span>
         </div>
 
         <form
           onSubmit={submit}
-          className="grid gap-3 border-b border-[#edf1ee] bg-[#fafcfb] p-4 sm:grid-cols-2 xl:grid-cols-[minmax(220px,1fr)_minmax(190px,.85fr)_155px_155px_auto] xl:items-end xl:px-6"
+          className="grid gap-3 border-b border-line bg-mist p-4 sm:grid-cols-2 xl:grid-cols-[minmax(220px,1fr)_minmax(190px,.85fr)_155px_155px_auto] xl:items-end xl:px-6"
         >
-          <label className="text-[9px] font-bold uppercase tracking-[.1em] text-[#89968e]">
+          <label className="text-[10px] font-bold uppercase tracking-[.1em] text-muted">
             Search activity
             <span className="relative mt-1 block">
               <Search
@@ -280,11 +280,11 @@ export function AuditLogViewer({
                 value={filters.search}
                 onChange={(event) => setFilters({ ...filters, search: event.target.value })}
                 placeholder="Actor, tenant, or target"
-                className="field h-10 pl-9 text-[10px] normal-case tracking-normal"
+                className="field h-10 pl-9 text-[11px] normal-case tracking-normal"
               />
             </span>
           </label>
-          <div className="text-[9px] font-bold uppercase tracking-[.1em] text-[#89968e]">
+          <div className="text-[10px] font-bold uppercase tracking-[.1em] text-muted">
             Activity type
             <SelectField
               ariaLabel="Activity type"
@@ -311,28 +311,28 @@ export function AuditLogViewer({
               ]}
             />
           </div>
-          <label className="text-[9px] font-bold uppercase tracking-[.1em] text-[#89968e]">
+          <label className="text-[10px] font-bold uppercase tracking-[.1em] text-muted">
             From date
             <input
               type="date"
               value={filters.startDate}
               onChange={(event) => setFilters({ ...filters, startDate: event.target.value })}
-              className="field mt-1 h-10 text-[10px] normal-case tracking-normal"
+              className="field mt-1 h-10 text-[11px] normal-case tracking-normal"
             />
           </label>
-          <label className="text-[9px] font-bold uppercase tracking-[.1em] text-[#89968e]">
+          <label className="text-[10px] font-bold uppercase tracking-[.1em] text-muted">
             To date
             <input
               type="date"
               value={filters.endDate}
               onChange={(event) => setFilters({ ...filters, endDate: event.target.value })}
-              className="field mt-1 h-10 text-[10px] normal-case tracking-normal"
+              className="field mt-1 h-10 text-[11px] normal-case tracking-normal"
             />
           </label>
           <div className="flex items-center gap-2">
             <button
               disabled={loading}
-              className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-[#24392d] px-4 text-[10px] font-semibold text-white transition hover:bg-[#31523f] disabled:opacity-60 xl:flex-none"
+              className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-ink px-4 text-[11px] font-semibold text-white transition hover:bg-[#31523f] disabled:opacity-60 xl:flex-none"
             >
               {loading ? <LoaderCircle size={13} className="animate-spin" /> : <Search size={13} />}
               Apply
@@ -342,7 +342,7 @@ export function AuditLogViewer({
                 type="button"
                 onClick={clearFilters}
                 title="Clear filters"
-                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[#e1e8e3] bg-white text-[#708077] hover:bg-[#f3f7f4]"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-line bg-white text-muted hover:bg-mist"
               >
                 <RotateCcw size={14} />
               </button>
@@ -362,7 +362,7 @@ export function AuditLogViewer({
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full min-w-[960px] border-collapse text-left">
                 <thead>
-                  <tr className="border-b border-[#edf1ee] bg-white text-[9px] font-bold uppercase tracking-[.11em] text-[#9aa69f]">
+                  <tr className="border-b border-line bg-white text-[10px] font-bold uppercase tracking-[.11em] text-muted">
                     <th className="w-[205px] px-6 py-3.5">Date &amp; time</th>
                     <th className="w-[225px] px-4 py-3.5">Activity</th>
                     <th className="min-w-[200px] px-4 py-3.5">Performed by</th>
@@ -373,7 +373,7 @@ export function AuditLogViewer({
                     <th className="w-[110px] px-5 py-3.5 text-right">Details</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#eff2f0]">
+                <tbody className="divide-y divide-line">
                   {logs.map((log) => {
                     const Icon = iconFor(log.event);
                     const expanded = expandedLog === log.id;
@@ -392,7 +392,7 @@ export function AuditLogViewer({
               </table>
             </div>
 
-            <div className="divide-y divide-[#edf1ee] md:hidden">
+            <div className="divide-y divide-line md:hidden">
               {logs.map((log) => {
                 const Icon = iconFor(log.event);
                 const expanded = expandedLog === log.id;
@@ -406,17 +406,17 @@ export function AuditLogViewer({
                           <Icon size={15} />
                         </span>
                         <div className="min-w-0">
-                          <div className="text-[11px] font-semibold capitalize text-[#34443b]">
+                          <div className="text-[12px] font-semibold capitalize text-ink">
                             {labelFor(log.event)}
                           </div>
-                          <div className="mt-1 truncate text-[9px] text-[#89968e]">
+                          <div className="mt-1 truncate text-[10px] text-muted">
                             {log.actorEmail || log.actorId || 'Unknown actor'}
                           </div>
                         </div>
                       </div>
                       <OutcomeBadge outcome={log.outcome} />
                     </div>
-                    <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 pl-12 text-[9px] text-[#839087]">
+                    <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 pl-12 text-[10px] text-[#839087]">
                       <span className="inline-flex items-center gap-1">
                         <CalendarDays size={11} />
                         <ClientDateTime value={log.createdAt} />
@@ -429,7 +429,7 @@ export function AuditLogViewer({
                       )}
                     </div>
                     {(log.targetEmail || log.impersonatedTenantId) && (
-                      <div className="mt-2 pl-12 text-[9px] text-[#718077]">
+                      <div className="mt-2 pl-12 text-[10px] text-[#718077]">
                         {log.targetEmail && <span>Target: {log.targetEmail}</span>}
                         {log.targetEmail && log.impersonatedTenantId && <span> · </span>}
                         {log.impersonatedTenantId && <span>Impersonation session</span>}
@@ -447,8 +447,8 @@ export function AuditLogViewer({
               })}
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#edf1ee] bg-[#fafcfb] px-5 py-3.5 sm:px-6">
-              <span className="text-[10px] text-[#849088]">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-mist px-5 py-3.5 sm:px-6">
+              <span className="text-[11px] text-muted">
                 Showing{' '}
                 <strong className="font-semibold text-[#56665c]">
                   {first}–{last}
@@ -459,7 +459,7 @@ export function AuditLogViewer({
                 <button
                   onClick={() => void load(activeFilters, Math.max(0, offset - PAGE_SIZE))}
                   disabled={loading || offset === 0}
-                  className="inline-flex h-9 items-center gap-1 rounded-lg border border-[#e1e8e3] bg-white px-3 text-[9px] font-semibold text-[#58685e] transition hover:bg-[#f5f8f6] disabled:opacity-40"
+                  className="inline-flex h-9 items-center gap-1 rounded-lg border border-[#e1e8e3] bg-white px-3 text-[10px] font-semibold text-muted transition hover:bg-[#f5f8f6] disabled:opacity-40"
                 >
                   <ChevronLeft size={13} />
                   Previous
@@ -467,7 +467,7 @@ export function AuditLogViewer({
                 <button
                   onClick={() => void load(activeFilters, offset + PAGE_SIZE)}
                   disabled={loading || !data?.pagination.hasMore}
-                  className="inline-flex h-9 items-center gap-1 rounded-lg border border-[#e1e8e3] bg-white px-3 text-[9px] font-semibold text-[#58685e] transition hover:bg-[#f5f8f6] disabled:opacity-40"
+                  className="inline-flex h-9 items-center gap-1 rounded-lg border border-[#e1e8e3] bg-white px-3 text-[10px] font-semibold text-muted transition hover:bg-[#f5f8f6] disabled:opacity-40"
                 >
                   Next
                   <ChevronRight size={13} />
@@ -478,7 +478,7 @@ export function AuditLogViewer({
         )}
       </section>
 
-      <p className="text-[9px] leading-5 text-[#929e96]">
+      <p className="text-[10px] leading-5 text-muted">
         Audit events capture completed account and management actions. Passwords and authentication
         tokens are never included in event details.
       </p>
@@ -501,8 +501,8 @@ function AuditRow({
 }) {
   return (
     <>
-      <tr className="group transition-colors hover:bg-[#fbfdfb]">
-        <td className="whitespace-nowrap px-6 py-4 align-top text-[10px] text-[#64736a]">
+      <tr className="group transition-colors hover:bg-mist">
+        <td className="whitespace-nowrap px-6 py-4 align-top text-[11px] text-[#64736a]">
           <ClientDateTime value={log.createdAt} />
         </td>
         <td className="px-4 py-4 align-top">
@@ -513,11 +513,11 @@ function AuditRow({
               <Icon size={14} />
             </span>
             <div className="min-w-0">
-              <div className="text-[10px] font-semibold capitalize leading-4 text-[#34443b]">
+              <div className="text-[11px] font-semibold capitalize leading-4 text-ink">
                 {labelFor(log.event)}
               </div>
               <div
-                className="mt-0.5 max-w-[150px] truncate font-mono text-[8px] text-[#a0aaa4]"
+                className="mt-0.5 max-w-[150px] truncate font-mono text-[9px] text-[#a0aaa4]"
                 title={log.event}
               >
                 {log.event}
@@ -543,7 +543,7 @@ function AuditRow({
               target
             />
           ) : (
-            <span className="text-[9px] text-[#b0b9b3]">—</span>
+            <span className="text-[10px] text-[#b0b9b3]">—</span>
           )}
         </td>
         {scope === 'platform' && (
@@ -554,19 +554,19 @@ function AuditRow({
                   <Building2 size={12} />
                 </span>
                 <div className="min-w-0">
-                  <div className="max-w-[145px] truncate text-[10px] font-semibold text-[#506057]">
+                  <div className="max-w-[145px] truncate text-[11px] font-semibold text-[#506057]">
                     {log.tenantName}
                   </div>
-                  <div className="mt-0.5 truncate text-[9px] text-[#9aa69f]">{log.tenantSlug}</div>
+                  <div className="mt-0.5 truncate text-[10px] text-muted">{log.tenantSlug}</div>
                   {log.impersonatedTenantId && (
-                    <div className="mt-1 inline-flex rounded-full bg-[#fff8e7] px-1.5 py-0.5 text-[8px] font-semibold text-[#92712f]">
+                    <div className="mt-1 inline-flex rounded-full bg-[#fff8e7] px-1.5 py-0.5 text-[9px] font-semibold text-[#92712f]">
                       Impersonated
                     </div>
                   )}
                 </div>
               </div>
             ) : (
-              <span className="rounded-full bg-[#f3f5f3] px-2 py-1 text-[8px] font-semibold text-[#839087]">
+              <span className="rounded-full bg-[#f3f5f3] px-2 py-1 text-[9px] font-semibold text-[#839087]">
                 Platform
               </span>
             )}
@@ -580,7 +580,7 @@ function AuditRow({
         </td>
       </tr>
       {expanded && (
-        <tr className="bg-[#fafcfb]">
+        <tr className="bg-mist">
           <td colSpan={scope === 'platform' ? 6 : 5} className="px-6 pb-4 pt-0">
             <EventDetails log={log} />
           </td>
@@ -606,7 +606,7 @@ function ActorIdentity({
   return (
     <div className="flex min-w-0 items-center gap-2.5">
       <span
-        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[9px] font-bold ${target ? 'bg-[#f0f2f0] text-[#7c8981]' : superAdmin ? 'bg-[#f8f0d9] text-[#8a6c26]' : 'bg-[#e8f3eb] text-[#347653]'}`}
+        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${target ? 'bg-[#f0f2f0] text-[#7c8981]' : superAdmin ? 'bg-[#f8f0d9] text-[#8a6c26]' : 'bg-[#e8f3eb] text-[#347653]'}`}
       >
         <span>
           {superAdmin ? <Shield size={12} /> : target ? <Eye size={12} /> : initials(email, id)}
@@ -614,12 +614,12 @@ function ActorIdentity({
       </span>
       <div className="min-w-0">
         <div
-          className="max-w-[175px] truncate text-[10px] font-semibold text-[#435249]"
+          className="max-w-[175px] truncate text-[11px] font-semibold text-[#435249]"
           title={email || id || 'Unknown actor'}
         >
           {email || id || 'Unknown actor'}
         </div>
-        <div className="mt-0.5 text-[8px] capitalize text-[#9aa69f]">
+        <div className="mt-0.5 text-[9px] capitalize text-muted">
           {target ? 'Affected account' : superAdmin ? 'Super Admin' : role || 'Member'}
         </div>
       </div>
@@ -631,7 +631,7 @@ function OutcomeBadge({ outcome }: { outcome: string }) {
   const failed = outcome === 'failure';
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-[8px] font-bold uppercase tracking-[.06em] ${failed ? 'bg-[#fff0ec] text-[#a75341]' : 'bg-[#eef7f0] text-[#397452]'}`}
+      className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-[9px] font-bold uppercase tracking-[.06em] ${failed ? 'bg-[#fff0ec] text-[#a75341]' : 'bg-[#eef7f0] text-[#397452]'}`}
     >
       {failed ? <ShieldAlert size={10} /> : <Check size={10} />}
       {failed ? 'Failed' : 'Success'}
@@ -644,7 +644,7 @@ function DetailsButton({ expanded, onClick }: { expanded: boolean; onClick: () =
     <button
       type="button"
       onClick={onClick}
-      className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[8px] font-semibold text-[#678171] transition hover:bg-[#edf5ef] hover:text-[#286344]"
+      className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[9px] font-semibold text-[#678171] transition hover:bg-wash hover:text-iris"
       aria-expanded={expanded}
     >
       <span>{expanded ? 'Hide' : 'Details'}</span>
@@ -655,7 +655,7 @@ function DetailsButton({ expanded, onClick }: { expanded: boolean; onClick: () =
 
 function EventDetails({ log }: { log: AuditLog }) {
   return (
-    <div className="mt-3 rounded-xl border border-[#e8eeea] bg-white p-3 sm:p-4">
+    <div className="mt-3 rounded-xl border border-line bg-white p-3 sm:p-4">
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <DetailItem label="IP address" value={log.ipAddress || 'Not recorded'} />
         <DetailItem label="Session" value={log.sessionId || 'Not recorded'} mono />
@@ -663,11 +663,11 @@ function EventDetails({ log }: { log: AuditLog }) {
         <DetailItem label="Tenant ID" value={log.tenantId || 'Platform event'} mono />
       </div>
       {Object.keys(log.metadata || {}).length > 0 && (
-        <div className="mt-4 border-t border-[#edf1ee] pt-3">
-          <div className="mb-2 text-[8px] font-bold uppercase tracking-[.1em] text-[#9aa69f]">
+        <div className="mt-4 border-t border-line pt-3">
+          <div className="mb-2 text-[9px] font-bold uppercase tracking-[.1em] text-muted">
             Event data
           </div>
-          <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-[#f8faf8] p-3 text-[9px] leading-5 text-[#64736a]">
+          <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-mist p-3 text-[10px] leading-5 text-[#64736a]">
             {JSON.stringify(log.metadata, null, 2)}
           </pre>
         </div>
@@ -687,9 +687,9 @@ function DetailItem({
 }) {
   return (
     <div className="min-w-0">
-      <div className="text-[8px] font-bold uppercase tracking-[.09em] text-[#a0aaa4]">{label}</div>
+      <div className="text-[9px] font-bold uppercase tracking-[.09em] text-[#a0aaa4]">{label}</div>
       <div
-        className={`mt-1 truncate text-[9px] text-[#64736a] ${mono ? 'font-mono' : ''}`}
+        className={`mt-1 truncate text-[10px] text-[#64736a] ${mono ? 'font-mono' : ''}`}
         title={value}
       >
         {value}
@@ -701,11 +701,11 @@ function DetailItem({
 function EmptyState({ title, detail }: { title: string; detail: string }) {
   return (
     <div className="px-6 py-16 text-center">
-      <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-[#edf6f0] text-[#438267]">
+      <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-wash text-iris">
         <Activity size={20} />
       </span>
-      <p className="mt-3 text-[11px] font-semibold text-[#4d5c53]">{title}</p>
-      <p className="mt-1 text-[9px] text-[#909c94]">{detail}</p>
+      <p className="mt-3 text-[12px] font-semibold text-[#4d5c53]">{title}</p>
+      <p className="mt-1 text-[10px] text-[#909c94]">{detail}</p>
     </div>
   );
 }

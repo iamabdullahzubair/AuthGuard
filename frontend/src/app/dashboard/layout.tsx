@@ -18,15 +18,14 @@ export default async function DashboardLayout({
   const role = profile.member.isSuperAdmin ? 'Super Admin · impersonating' : profile.member.role;
 
   return (
-    <div className="min-h-screen bg-[#f5f7f4] lg:flex">
+    <div className="console-shell">
       <Navigation
         workspace={workspace}
         owner={!profile.member.isSuperAdmin && profile.member.role === 'owner'}
       />
-      <div className="min-w-0 flex-1">
-        {!profile.member.isSuperAdmin && <PageTours scope="tenant" />}
+      <div className="console-column">
         {profile.member.isSuperAdmin && profile.tenant && (
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#f0dca8] bg-[#fff8e7] px-5 py-2.5 pl-[68px] text-[11px] text-[#775719] lg:px-8">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#f0dca8] bg-[#fff8e7] px-5 py-2.5 pl-[68px] text-[12px] text-[#775719] lg:px-8">
             <span>
               <strong>Impersonation active.</strong> You are viewing {profile.tenant.name} as a
               platform administrator.
@@ -34,25 +33,28 @@ export default async function DashboardLayout({
             <ExitImpersonation />
           </div>
         )}
-        <header className="sticky top-0 z-30 flex h-[68px] items-center justify-between border-b border-[#e6ece7] bg-white/90 px-5 pl-[68px] backdrop-blur-xl sm:px-8 sm:pl-[68px] lg:px-9">
+        <header className="console-bar flex h-16 shrink-0 items-center justify-between border-b border-line bg-white/90 px-5 pl-[68px] sm:px-8 sm:pl-[68px] lg:px-9">
           <div>
-            <div className="text-[10px] font-medium text-[#89968e]">{workspace}</div>
-            <div className="mt-0.5 text-[12px] font-semibold text-[#26372f]">Workspace console</div>
+            <div className="text-[11px] font-medium text-muted">{workspace}</div>
+            <div className="mt-0.5 text-[12px] font-semibold text-ink">Workspace console</div>
           </div>
           <div className="flex items-center gap-3">
+            {!profile.member.isSuperAdmin && <PageTours scope="tenant" />}
             <div className="hidden text-right sm:block">
-              <div className="max-w-[220px] truncate text-[11px] font-semibold text-[#314239]">
+              <div className="max-w-[220px] truncate text-[12px] font-semibold text-ink">
                 {profile.member.email}
               </div>
-              <div className="mt-0.5 text-[9px] capitalize text-[#91a097]">{role}</div>
+              <div className="mt-0.5 text-[10px] capitalize text-muted">{role}</div>
             </div>
-            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#e0f3e6] text-[11px] font-bold text-[#1c654a]">
+            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-wash text-[12px] font-bold text-iris">
               {profile.member.email.slice(0, 1).toUpperCase()}
             </div>
           </div>
         </header>
-        <main className="mx-auto w-full max-w-[1440px] px-5 py-7 sm:px-8 sm:py-9 lg:px-10">
-          {children}
+        <main className="console-scroll" aria-label="Page content" tabIndex={0}>
+          <div className="mx-auto w-full max-w-[1440px] px-5 py-7 sm:px-8 sm:py-9 lg:px-10">
+            {children}
+          </div>
         </main>
       </div>
     </div>

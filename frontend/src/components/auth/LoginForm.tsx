@@ -52,16 +52,16 @@ export function LoginForm() {
   return (
     <div>
       <div className="mb-8">
-        <p className="mb-2 text-[11px] font-bold uppercase tracking-[.16em] text-[#378467]">
+        <p className="mb-2 text-[12px] font-bold uppercase tracking-[.16em] text-iris">
           Welcome back
         </p>
-        <h2 className="text-[30px] font-semibold tracking-[-.05em] text-[#17251f]">
+        <h2 className="text-[30px] font-semibold tracking-[-.05em] text-ink">
           Sign in to your account
         </h2>
-        <p className="mt-2 text-[13px] leading-6 text-[#748078]">
+        <p className="mt-2 text-[13px] leading-6 text-muted">
           {tenantName ? (
             <>
-              Workspace: <span className="font-semibold text-[#52665a]">{tenantName}</span>. Use
+              Workspace: <span className="font-semibold text-muted">{tenantName}</span>. Use
               your member credentials to continue.
             </>
           ) : (
@@ -87,7 +87,7 @@ export function LoginForm() {
           <div className="relative">
             <Mail
               size={16}
-              className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#94a198]"
+              className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted"
             />
             <input
               id="email"
@@ -107,14 +107,14 @@ export function LoginForm() {
             <label className="label mb-0" htmlFor="password">
               Password
             </label>
-            <span className="text-[10px] text-[#9aa69f]">
+            <span className="text-[11px] text-muted">
               Forgot password? Contact your workspace owner.
             </span>
           </div>
           <div className="relative">
             <LockKeyhole
               size={16}
-              className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#94a198]"
+              className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted"
             />
             <input
               id="password"
@@ -129,7 +129,7 @@ export function LoginForm() {
             <button
               type="button"
               onClick={() => setVisible((value) => !value)}
-              className="absolute right-3.5 top-1/2 -translate-y-1/2 rounded p-1 text-[#8c9991] hover:text-[#263a31]"
+              className="absolute right-3.5 top-1/2 -translate-y-1/2 rounded p-1 text-muted hover:text-[#263a31]"
               aria-label={visible ? 'Hide password' : 'Show password'}
             >
               {visible ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -152,22 +152,22 @@ export function LoginForm() {
         </button>
       </form>
 
-      <div className="my-7 flex items-center gap-4 text-[10px] font-semibold uppercase tracking-[.12em] text-[#a0aaa4]">
+      <div className="my-7 flex items-center gap-4 text-[11px] font-semibold uppercase tracking-[.12em] text-muted">
         <span className="h-px flex-1 bg-[#e8ede9]" />
         Secure workspace access
         <span className="h-px flex-1 bg-[#e8ede9]" />
       </div>
-      <p className="text-center text-[12px] text-[#77837b]">
+      <p className="text-center text-[12px] text-muted">
         New to AuthGuard?{' '}
-        <Link href="/register" className="font-semibold text-[#176b52] hover:text-[#104c3a]">
+        <Link href="/register" className="font-semibold text-iris hover:text-ink">
           Create a workspace
         </Link>
       </p>
-      <p className="mt-3 text-center text-[11px] text-[#8a968e]">
+      <p className="mt-3 text-center text-[12px] text-muted">
         <a
           href="/downloads/authguard.apk"
           download="authguard.apk"
-          className="inline-flex items-center gap-1.5 font-medium text-[#52665a] hover:text-[#176b52]"
+          className="inline-flex items-center gap-1.5 font-medium text-muted hover:text-iris"
         >
           <Smartphone size={12} />
           Download AuthGuard Android APK

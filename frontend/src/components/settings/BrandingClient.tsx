@@ -48,13 +48,13 @@ export function BrandingClient({
   return (
     <div className="mx-auto max-w-[780px] space-y-6">
       <header>
-        <div className="mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.14em] text-[#438267]">
+        <div className="mb-2 flex items-center gap-2 text-[11px] font-bold uppercase tracking-[.14em] text-iris">
           <Paintbrush size={14} /> Workspace settings
         </div>
-        <h1 className="text-[27px] font-semibold tracking-[-.05em] text-[#1d3027]">
+        <h1 className="text-[27px] font-semibold tracking-[-.05em] text-ink">
           Branding and sign-in
         </h1>
-        <p className="mt-1.5 text-[12px] text-[#849088]">
+        <p className="mt-1.5 text-[12px] text-muted">
           Set the name and colors shown when users enroll an AuthGuard factor.
         </p>
       </header>
@@ -62,7 +62,7 @@ export function BrandingClient({
       {notice && (
         <div
           role="status"
-          className="rounded-xl border border-[#dce9e0] bg-white px-4 py-3 text-[11px] text-[#426552]"
+          className="rounded-xl border border-[#dce9e0] bg-white px-4 py-3 text-[12px] text-[#426552]"
         >
           {notice}
         </div>
@@ -82,7 +82,7 @@ export function BrandingClient({
             onChange={(event) => setIssuerName(event.target.value)}
             required
           />
-          <p className="mt-1.5 text-[10px] text-[#8b9890]">
+          <p className="mt-1.5 text-[11px] text-muted">
             Shown as the account issuer in authenticator apps.
           </p>
         </div>
@@ -94,7 +94,7 @@ export function BrandingClient({
             <input
               id="primary-color"
               type="color"
-              className="h-10 w-12 rounded-lg border border-[#dce5df] bg-white p-1"
+              className="h-10 w-12 rounded-lg border border-line bg-white p-1"
               value={primaryColor}
               onChange={(event) => setPrimaryColor(event.target.value)}
             />
@@ -126,17 +126,17 @@ export function BrandingClient({
             <ShieldCheck size={15} />
           </span>
           <div>
-            <div className="text-[10px] font-semibold text-[#405247]">
+            <div className="text-[11px] font-semibold text-ink">
               Number matching is enabled
             </div>
-            <p className="mt-1 text-[9px] leading-4 text-[#849188]">
+            <p className="mt-1 text-[10px] leading-4 text-[#849188]">
               Every push approval compares the same three-choice challenge shown on the sign-in
               screen and the mobile app.
             </p>
           </div>
         </div>
-        <div className="flex justify-end border-t border-[#edf1ee] pt-4">
-          <button className="btn-primary h-9 px-4 text-[10px]" disabled={busy || !tenant}>
+        <div className="flex justify-end border-t border-line pt-4">
+          <button className="btn-primary h-9 px-4 text-[11px]" disabled={busy || !tenant}>
             <Check size={13} /> {busy ? 'Saving…' : 'Save settings'}
           </button>
         </div>
