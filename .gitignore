@@ -4,6 +4,7 @@ node_modules/
 /logs/
 /backend/logs/
 .DS_Store
+.vscode/
 dist/
 pgdata/
 nginx/ssl/*.pem
