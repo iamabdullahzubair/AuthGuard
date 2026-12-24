@@ -13,6 +13,7 @@ class PairedAccount {
   final String publicKeyY;
   final DateTime pairedAt;
   final bool pushCapable;
+  final bool pinned;
 
   const PairedAccount({
     required this.id,
@@ -27,7 +28,24 @@ class PairedAccount {
     required this.publicKeyY,
     required this.pairedAt,
     this.pushCapable = true,
+    this.pinned = false,
   });
+
+  PairedAccount copyWith({bool? pinned}) => PairedAccount(
+        id: id,
+        account: account,
+        issuer: issuer,
+        secret: secret,
+        apiBaseUrl: apiBaseUrl,
+        deviceId: deviceId,
+        deviceName: deviceName,
+        privateKeyD: privateKeyD,
+        publicKeyX: publicKeyX,
+        publicKeyY: publicKeyY,
+        pairedAt: pairedAt,
+        pushCapable: pushCapable,
+        pinned: pinned ?? this.pinned,
+      );
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -42,6 +60,7 @@ class PairedAccount {
         'publicKeyY': publicKeyY,
         'pairedAt': pairedAt.toIso8601String(),
         'pushCapable': pushCapable,
+        'pinned': pinned,
       };
 
   factory PairedAccount.fromJson(Map<String, dynamic> json) => PairedAccount(
@@ -58,6 +77,7 @@ class PairedAccount {
         pairedAt: DateTime.tryParse((json['pairedAt'] as String?) ?? '') ??
             DateTime.now(),
         pushCapable: (json['pushCapable'] as bool?) ?? true,
+        pinned: (json['pinned'] as bool?) ?? false,
       );
 
   static String encodeList(List<PairedAccount> items) =>

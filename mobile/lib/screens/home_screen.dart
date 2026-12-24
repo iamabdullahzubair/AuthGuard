@@ -43,6 +43,32 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Timer? _pollTimer;
   StreamSubscription<PendingLoginChallenge>? _fcmSub;
   final Set<String> _handledChallenges = {};
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
+
+  List<PairedAccount> get _visibleAccounts {
+    final query = _searchQuery.trim().toLowerCase();
+    final filtered = query.isEmpty
+        ? _accounts
+        : _accounts.where((a) {
+            return a.issuer.toLowerCase().contains(query) ||
+                a.account.toLowerCase().contains(query);
+          }).toList();
+    final pinned = filtered.where((a) => a.pinned).toList();
+    final unpinned = filtered.where((a) => !a.pinned).toList();
+    return [...pinned, ...unpinned];
+  }
+
+  Future<void> _togglePin(PairedAccount account) async {
+    final next = !account.pinned;
+    final updated = _accounts
+        .map((a) => a.id == account.id ? a.copyWith(pinned: next) : a)
+        .toList();
+    await widget.storage.saveAccounts(updated);
+    if (!mounted) return;
+    setState(() => _accounts = updated);
+    HapticFeedback.selectionClick();
+  }
 
   AppUpdate? _update;
   DateTime? _lastCheck;
@@ -381,6 +407,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _fcmSub?.cancel();
     _tickTimer?.cancel();
     _pollTimer?.cancel();
+    _searchController.dispose();
     super.dispose();
   }
 
@@ -388,6 +415,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final progress = _remainingSeconds / 30.0;
+    final visibleAccounts = _visibleAccounts;
 
     return Scaffold(
       appBar: AppBar(
@@ -457,7 +485,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   constraints: const BoxConstraints(maxWidth: 620),
                   child: ListView.builder(
                     padding: const EdgeInsets.fromLTRB(18, 12, 18, 108),
-                    itemCount: _accounts.length + 1,
+                    itemCount: visibleAccounts.length + 1 + (visibleAccounts.isEmpty && _accounts.isNotEmpty ? 1 : 0),
                     itemBuilder: (context, index) {
                       if (index == 0) {
                         return Column(
@@ -563,18 +591,81 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                   'Only scan codes from a service you trust. Never share a pairing code or screenshot.',
                                 ),
                               )
-                            else
+                            else ...[
+                              if (_accounts.length >= 2) ...[
+                                TextField(
+                                  controller: _searchController,
+                                  onChanged: (value) =>
+                                      setState(() => _searchQuery = value),
+                                  decoration: InputDecoration(
+                                    hintText: 'Search accounts…',
+                                    prefixIcon:
+                                        const Icon(Icons.search_rounded),
+                                    suffixIcon: _searchQuery.isNotEmpty
+                                        ? IconButton(
+                                            tooltip: 'Clear search',
+                                            onPressed: () {
+                                              _searchController.clear();
+                                              setState(() => _searchQuery = '');
+                                            },
+                                            icon: const Icon(
+                                              Icons.close_rounded,
+                                            ),
+                                          )
+                                        : null,
+                                    isDense: true,
+                                    filled: true,
+                                    fillColor:
+                                        theme.colorScheme.surfaceContainer,
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(14),
+                                      borderSide: BorderSide(
+                                        color: theme.colorScheme.outlineVariant,
+                                      ),
+                                    ),
+                                    enabledBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(14),
+                                      borderSide: BorderSide(
+                                        color: theme.colorScheme.outlineVariant,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                              ],
                               Text(
                                 'Tap to copy  ·  Hold to remove',
                                 style: theme.textTheme.labelMedium?.copyWith(
                                   color: theme.colorScheme.onSurfaceVariant,
                                 ),
                               ),
+                            ],
                             const SizedBox(height: 12),
                           ],
                         );
                       }
-                      final item = _accounts[index - 1];
+                      if (visibleAccounts.isEmpty) {
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 32),
+                          child: Column(
+                            children: [
+                              Icon(
+                                Icons.search_off_rounded,
+                                size: 36,
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                'No accounts match "$_searchQuery"',
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }
+                      final item = visibleAccounts[index - 1];
                       final code = CryptoService.generateTotp(item.secret);
                       final accent = _remainingSeconds <= 5
                           ? theme.colorScheme.error
@@ -591,6 +682,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         ),
                         child: InkWell(
                           onTap: () {
+                            HapticFeedback.lightImpact();
                             Clipboard.setData(ClipboardData(text: code));
                             ScaffoldMessenger.of(context)
                               ..hideCurrentSnackBar()
@@ -646,6 +738,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                                 ),
                                           ),
                                         ],
+                                      ),
+                                    ),
+                                    IconButton(
+                                      tooltip: item.pinned
+                                          ? 'Unpin account'
+                                          : 'Pin to top',
+                                      visualDensity: VisualDensity.compact,
+                                      onPressed: () => _togglePin(item),
+                                      icon: Icon(
+                                        item.pinned
+                                            ? Icons.push_pin_rounded
+                                            : Icons.push_pin_outlined,
+                                        size: 19,
+                                        color: item.pinned
+                                            ? theme.colorScheme.primary
+                                            : theme
+                                                .colorScheme
+                                                .onSurfaceVariant,
                                       ),
                                     ),
                                   ],
