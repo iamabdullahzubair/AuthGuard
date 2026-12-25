@@ -1,3 +1,4 @@
+import { deferUntilCommit } from '../../db/requestTransaction.js';
 import crypto from 'node:crypto';
 import QRCode from 'qrcode';
 import { env } from '../../config/env.js';
@@ -394,7 +395,8 @@ async function validateAndActivate({ tenantId, userId, enrollment, code, device,
   }
 
   if (req?.totpRateLimitKey) {
-    await clearRateLimit(req.totpRateLimitKey);
+    const clear = () => clearRateLimit(req.totpRateLimitKey);
+    if (!deferUntilCommit(clear)) await clear();
   }
 
   return {
@@ -510,7 +512,8 @@ export async function verifyTotp({ tenantId, userId, code, req }) {
   }
 
   if (req?.totpRateLimitKey) {
-    await clearRateLimit(req.totpRateLimitKey);
+    const clear = () => clearRateLimit(req.totpRateLimitKey);
+    if (!deferUntilCommit(clear)) await clear();
   }
 
   if (req) {
@@ -646,6 +649,7 @@ export async function createPushLoginChallenge({ tenantId, userId, req }) {
   }
 
   const endUser = await repo.findEndUser(tenantId, userId);
+  let pendingNotifications = 0;
   const deliveries = await Promise.allSettled(
     devices.map(async (device) => {
       if (device.push_subscription?.type === 'mobile_poll') {
@@ -673,13 +677,21 @@ export async function createPushLoginChallenge({ tenantId, userId, req }) {
           ? `Review sign-in from ${contextHint}. Deny if this was not you.`
           : 'Tap to review this sign-in. Deny it if you did not request it.',
       };
-      const result = await sendFcmPush(device.push_subscription.token, pushPayload);
-      if (result.expired) {
-        await repo.usePollingFallback(device.id);
-        return device.id;
-      }
-      if (result.status < 200 || result.status >= 300) {
-        throw new Error(`Push service returned HTTP ${result.status}`);
+      // Paired FCM devices can also retrieve the committed challenge by polling.
+      // Do not notify them before the challenge and replay response are durable.
+      const notify = async () => {
+        if (Date.now() >= expiresAt.getTime()) return;
+        const result = await sendFcmPush(device.push_subscription.token, pushPayload);
+        if (result.expired) {
+          await repo.usePollingFallback(device.id);
+        } else if (result.status < 200 || result.status >= 300) {
+          throw new Error('Push delivery failed');
+        }
+      };
+      if (deferUntilCommit(notify)) {
+        pendingNotifications++;
+      } else {
+        await notify();
       }
       return device.id;
     })
@@ -701,7 +713,7 @@ export async function createPushLoginChallenge({ tenantId, userId, req }) {
     tenantId,
     targetEmail: endUser?.email,
     actorRole: 'api_key',
-    metadata: { challengeId: id, deviceCount: devices.length, delivered, failed, failureCodes },
+    metadata: { challengeId: id, deviceCount: devices.length, delivered: delivered - pendingNotifications, pendingNotifications, failed, failureCodes },
   });
   if (!delivered) {
     await repo.cancelPushChallenge(id);
@@ -719,7 +731,11 @@ export async function createPushLoginChallenge({ tenantId, userId, req }) {
     options: challengeOptions,
     status: 'pending',
     expiresAt: expiresAt.toISOString(),
-    delivery: { delivered, failed },
+    delivery: {
+      delivered: delivered - pendingNotifications,
+      failed,
+      ...(pendingNotifications ? { pendingNotifications } : {}),
+    },
     poll: `/api/v2/integration/push-login-challenges/${id}/poll`,
   };
 }

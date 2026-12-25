@@ -58,6 +58,21 @@ void main() {
     },
   );
 
+  testWidgets('Recovery reminder stays visible on compact screens', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 520);
+    addTearDown(tester.view.reset);
+    final storage = TestStorage()..recoveryNeeded = true;
+    await tester.pumpWidget(MaterialApp(home: HomeScreen(storage: storage)));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 15));
+    expect(find.text('Review account recovery'), findsOneWidget);
+    expect(find.text(account.account), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('Approval is scrollable on a short screen and expires', (
     tester,
   ) async {

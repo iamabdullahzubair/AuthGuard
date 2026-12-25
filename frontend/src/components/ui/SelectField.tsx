@@ -104,11 +104,9 @@ export function SelectField({
   useEffect(() => {
     if (!open) return;
 
-    updatePosition();
-    const currentIdx = filteredOptions.findIndex((option) => option.value === value);
-    setActiveIndex(currentIdx >= 0 ? currentIdx : 0);
-
     const frame = requestAnimationFrame(() => {
+      const currentIdx = filteredOptions.findIndex((option) => option.value === value);
+      setActiveIndex(currentIdx >= 0 ? currentIdx : 0);
       if (searchable) {
         searchInputRef.current?.focus();
       } else {
@@ -322,7 +320,10 @@ export function SelectField({
         aria-expanded={open}
         aria-controls={open ? listboxId : undefined}
         aria-label={ariaLabel}
-        onClick={() => setOpen((prev) => !prev)}
+        onClick={() => {
+          if (!open) updatePosition();
+          setOpen((prev) => !prev);
+        }}
         className={`flex h-10 w-full items-center justify-between gap-2 rounded-[12px] border bg-white px-3 text-left text-[11px] font-normal normal-case tracking-normal text-ink outline-none transition ${
           open
             ? 'border-iris shadow-[0_0_0_4px_rgba(93,74,230,0.12)]'

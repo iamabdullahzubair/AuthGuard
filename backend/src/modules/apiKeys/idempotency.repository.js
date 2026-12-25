@@ -1,4 +1,4 @@
-import { pool } from '../../db/pool.js';
+import { requestDb } from '../../db/requestTransaction.js';
 
 export async function claimIdempotencyRecord({
   id,
@@ -9,7 +9,7 @@ export async function claimIdempotencyRecord({
   path,
   requestHash,
 }) {
-  const result = await pool.query(
+  const result = await requestDb().query(
     `WITH expired AS (
        SELECT id FROM api_idempotency_records
         WHERE expires_at <= NOW()
@@ -29,6 +29,7 @@ export async function claimIdempotencyRecord({
      ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'processing', NOW() + INTERVAL '24 hours')
      ON CONFLICT (api_key_id, idempotency_key, method, request_path)
      DO UPDATE SET
+       id = EXCLUDED.id,
        request_hash = EXCLUDED.request_hash,
        state = 'processing',
        response_status = NULL,
@@ -39,6 +40,7 @@ export async function claimIdempotencyRecord({
        expires_at = EXCLUDED.expires_at
      WHERE api_idempotency_records.expires_at <= NOW()
         OR (api_idempotency_records.state = 'processing'
+            AND api_idempotency_records.request_hash = EXCLUDED.request_hash
             AND api_idempotency_records.created_at <= NOW() - INTERVAL '5 minutes')
      RETURNING id, request_hash, state, response_status,
                response_ciphertext, response_iv, response_tag`,
@@ -46,7 +48,7 @@ export async function claimIdempotencyRecord({
   );
   if (result.rowCount) return { claimed: true, record: result.rows[0] };
 
-  const existing = await pool.query(
+  const existing = await requestDb().query(
     `SELECT id, request_hash, state, response_status,
             response_ciphertext, response_iv, response_tag
        FROM api_idempotency_records
@@ -57,11 +59,12 @@ export async function claimIdempotencyRecord({
 }
 
 export async function completeIdempotencyRecord({ id, status, ciphertext, iv, tag }) {
-  await pool.query(
+  const result = await requestDb().query(
     `UPDATE api_idempotency_records
         SET state = 'completed', response_status = $2,
             response_ciphertext = $3, response_iv = $4, response_tag = $5
-      WHERE id = $1`,
+      WHERE id = $1 AND state = 'processing'`,
     [id, status, ciphertext, iv, tag]
   );
+  if (result.rowCount !== 1) throw new Error('Idempotency claim lost');
 }

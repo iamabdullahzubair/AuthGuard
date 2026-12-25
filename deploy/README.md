@@ -54,3 +54,5 @@ on first install. Database changes remain in place to preserve later writes.
 If rollback fails, stop writes, inspect logs and migration history, and prefer a
 forward repair. For recovery, restore a verified dump into a separate database,
 reconcile subsequent writes and validate before switching traffic.
+
+For direct Docker Compose commands, set both `API_TAG` and `WEB_TAG` to the corresponding release commit SHAs. The deployment script supplies both values.

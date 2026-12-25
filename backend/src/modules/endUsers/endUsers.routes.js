@@ -5,7 +5,7 @@ import {
   requireTenantOwner,
 } from '../auth/auth.middleware.js';
 import { requireApiKeyScope, requireTenantApiKey } from '../apiKeys/apiKeyAuth.middleware.js';
-import { idempotencyMiddleware } from '../apiKeys/idempotency.middleware.js';
+import { runIdempotent } from '../apiKeys/idempotency.middleware.js';
 import {
   limitEndUserTotpAttempts,
   limitPushLoginCreation,
@@ -16,7 +16,7 @@ import {
 import { endUsersController } from './endUsers.controller.js';
 
 const router = Router();
-const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+const wrap = (fn) => (req, res, next) => runIdempotent(req, res, (response) => fn(req, response, next)).catch(next);
 
 router.use((_req, res, next) => {
   res.set('Cache-Control', 'no-store');
@@ -63,7 +63,7 @@ endUserIntegrationRouter.use((_req, res, next) => {
   return next();
 });
 endUserIntegrationRouter.use(requireTenantApiKey);
-endUserIntegrationRouter.use(idempotencyMiddleware);
+
 
 endUserIntegrationRouter.get(
   '/users/status',
@@ -121,7 +121,7 @@ endUserIntegrationRouter.post(
   '/users/:userId/enrollments/verify',
   requireApiKeyScope('mfa:verify'),
   limitEndUserTotpAttempts,
-  wrap(endUsersController.integrationVerifyEnrollment)
+  wrap(endUsersController.verifyEnrollment)
 );
 endUserIntegrationRouter.post(
   '/users/:userId/totp/verify',

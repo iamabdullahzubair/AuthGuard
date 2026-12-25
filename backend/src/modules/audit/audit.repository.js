@@ -1,7 +1,8 @@
+import { requestDb } from '../../db/requestTransaction.js';
 import crypto from 'node:crypto';
 import { pool } from '../../db/pool.js';
 
-export async function insertAuditLog(entry, db = pool) {
+export async function insertAuditLog(entry, db = requestDb()) {
   const id = crypto.randomUUID();
   await db.query(
     `INSERT INTO audit_logs

@@ -1,3 +1,4 @@
+import 'recovery_screen.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:local_auth/local_auth.dart';
@@ -281,20 +282,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
         rawBackup: result.raw,
         passphrase: result.passphrase,
       );
-      final existing = await widget.storage.loadAccounts();
-      final existingIds = existing.map((a) => a.id).toSet();
-      final toAdd = restored.where((a) => !existingIds.contains(a.id)).toList();
-      if (toAdd.isNotEmpty) {
-        await widget.storage.saveAccounts([...existing, ...toAdd]);
-        _changed = true;
-      }
+      final count = await widget.storage.restoreAccounts(restored);
+      if (count > 0) _changed = true;
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            toAdd.isEmpty
+            count == 0
                 ? 'All accounts in this backup are already on this device.'
-                : 'Restored ${toAdd.length} account(s).',
+                : 'Restored $count account(s).',
           ),
         ),
       );
@@ -339,6 +335,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
             : ListView(
                 padding: const EdgeInsets.all(20),
                 children: [
+                  ListTile(
+                    leading: const Icon(Icons.restore),
+                    title: const Text('Account recovery'),
+                    subtitle: Text(
+                      widget.storage.recoveryNeeded
+                          ? 'Review saved copies'
+                          : 'View secure copies on this device',
+                    ),
+                    onTap: () async {
+                      await Navigator.of(context).push(MaterialPageRoute<void>(
+                        builder: (_) => RecoveryScreen(storage: widget.storage),
+                      ));
+                      if (mounted) setState(() => _changed = true);
+                    },
+                  ),
                   SwitchListTile(
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(18),

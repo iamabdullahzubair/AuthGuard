@@ -306,22 +306,22 @@ const platformTours: Record<string, Tour> = {
 
 export function PageTours({ scope }: { scope: 'tenant' | 'platform' }) {
   const pathname = usePathname();
+  return <RouteTour key={scope + pathname} scope={scope} pathname={pathname} />;
+}
+
+function RouteTour({ scope, pathname }: { scope: 'tenant' | 'platform'; pathname: string }) {
   const tour = (scope === 'tenant' ? tenantTours : platformTours)[pathname];
   const tourVersion = tour?.version ?? 1;
   const [progress, setProgress] = useState<Progress | null>(null);
   const [ready, setReady] = useState(false);
   const [open, setOpen] = useState(false);
   const [stepIndex, setStepIndex] = useState(0);
-  const [targetRect, setTargetRect] = useState<DOMRect | null>(null);
+  const [measurement, setMeasurement] = useState<{ key: string; rect: DOMRect } | null>(null);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     let active = true;
-    setReady(false);
-    setOpen(false);
-    setProgress(null);
-    setError('');
     if (!tour) return;
     void apiRequest<{ progress: Progress | null }>(`tours/${tour.key}?version=${tourVersion}`)
       .then(async ({ progress: saved }) => {
@@ -364,11 +364,10 @@ export function PageTours({ scope }: { scope: 'tenant' | 'platform' }) {
     [pathname, selector, stepIndex]
   );
 
+  const targetRect = open && selector && measurement?.key === targetKey ? measurement.rect : null;
+
   useEffect(() => {
-    if (!open || !selector) {
-      setTargetRect(null);
-      return;
-    }
+    if (!open || !selector) return;
     const findTarget = () => {
       const target = [...document.querySelectorAll(selector)].find((element) => {
         const rect = element.getBoundingClientRect();
@@ -379,10 +378,10 @@ export function PageTours({ scope }: { scope: 'tenant' | 'platform' }) {
     const update = () => {
       const target = findTarget();
       if (!target) {
-        setTargetRect(null);
+        setMeasurement(null);
         return;
       }
-      setTargetRect(target.getBoundingClientRect());
+      setMeasurement({ key: targetKey, rect: target.getBoundingClientRect() });
     };
     findTarget()?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
     const timer = window.setTimeout(update, 90);

@@ -67,7 +67,8 @@ jobs:
       - run: |
           bash -n deploy/deploy.sh
           node --check deploy/readiness.mjs
-          docker compose -f deploy/docker-compose.yml config --no-env-resolution -q
+          if API_TAG='' WEB_TAG='' docker compose -f deploy/docker-compose.yml config --no-env-resolution -q 2>/dev/null; then exit 1; fi
+          API_TAG="$GITHUB_SHA" WEB_TAG="$GITHUB_SHA" docker compose -f deploy/docker-compose.yml config --no-env-resolution -q
           bash deploy/test-deploy.sh
 
   backend-ci:
@@ -112,6 +113,26 @@ jobs:
           cache: 'npm'
           cache-dependency-path: backend/package-lock.json
 
+      - name: Select previous release for rollback tests
+        id: previous
+        env:
+          BASE_REVISION: ${{ inputs.baseline || github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [[ ! "$BASE_REVISION" =~ ^[a-f0-9]{40}$ || "$BASE_REVISION" =~ ^0+$ ]]; then
+            git fetch --no-tags --depth=2 origin "$GITHUB_SHA"
+            BASE_REVISION=$(git rev-parse --verify HEAD^ 2>/dev/null || true)
+          fi
+          echo "sha=$BASE_REVISION" >> "$GITHUB_OUTPUT"
+
+      - name: Check out previous backend
+        if: steps.previous.outputs.sha != ''
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.previous.outputs.sha }}
+          path: previous-release
+          persist-credentials: false
+          sparse-checkout: backend
+
       - name: Install backend dependencies
         working-directory: backend
         run: npm ci
@@ -125,8 +146,30 @@ jobs:
           V2_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
           V2_CORS_ORIGINS: http://localhost:3000,http://localhost:3001
         run: |
+          previous=../previous-release/backend
+          if [[ -f "$previous/src/db/migrate.js" ]]; then
+            (cd "$previous" && npm ci --omit=dev && npm run db:migrate)
+          fi
           npm run db:migrate
           npm test
+          if [[ -f "$previous/src/db/migrate.js" ]]; then
+            (cd "$previous" && node --test tests/*.e2e.test.js)
+          fi
+
+      - name: Restore the PostgreSQL backup into a separate test database
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          docker exec "$PG_CONTAINER" sh -ec '
+            pg_dump -Fc -U postgres authguard_v2_test > /tmp/authguard.dump
+            createdb -U postgres authguard_restore_check
+            pg_restore -U postgres --exit-on-error -d authguard_restore_check /tmp/authguard.dump
+            for db in authguard_v2_test authguard_restore_check; do
+              psql -U postgres -d "$db" -At -v ON_ERROR_STOP=1 -c "SELECT name, checksum FROM v2_schema_migrations ORDER BY name" > "/tmp/$db.history"
+            done
+            test -s /tmp/authguard_v2_test.history
+            cmp /tmp/authguard_v2_test.history /tmp/authguard_restore_check.history
+          '
 
   frontend-ci:
     name: Frontend (Lint, Typecheck & Build)
@@ -160,7 +203,10 @@ jobs:
       - name: Lint, typecheck, and build
         working-directory: frontend
         run: |
+          node --test tests/*.test.mjs
           npm run lint
+          npx next typegen
           npx tsc --noEmit
           NEXT_STANDALONE=1 npm run build
           test -s .next/standalone/server.js
+          node tests/dashboard-smoke.mjs

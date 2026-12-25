@@ -99,7 +99,7 @@ function allowedUpstreamPath(method: string, parts: string[]) {
   return null;
 }
 
-async function proxy(request: NextRequest, context: { params: { path: string[] } }) {
+async function proxy(request: NextRequest, context: { params: Promise<{ path: string[] }> }) {
   const method = request.method.toUpperCase();
   const origin = request.headers.get('origin');
   // Nginx preserves the browser Host and sets the scheme before terminating TLS.
@@ -109,7 +109,7 @@ async function proxy(request: NextRequest, context: { params: { path: string[] }
   if (method !== 'GET' && origin && origin !== `${scheme}://${host}`) {
     return error(403, 'Cross-origin request rejected.', 'ORIGIN_MISMATCH');
   }
-  const path = context.params.path || [];
+  const path = (await context.params).path || [];
   const key = request.headers.get('x-api-key') || '';
   const upstreamPath = allowedUpstreamPath(method, path);
   if (!upstreamPath) {

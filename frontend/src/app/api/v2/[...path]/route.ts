@@ -12,8 +12,8 @@ function jsonError(status: number, message: string, code: string) {
   return NextResponse.json({ success: false, message, error: { code } }, { status });
 }
 
-async function proxy(request: NextRequest, context: { params: { path: string[] } }) {
-  const { path } = context.params;
+async function proxy(request: NextRequest, context: { params: Promise<{ path: string[] }> }) {
+  const { path } = await context.params;
   if (!path?.length || path.some((part) => part === '.' || part === '..')) {
     return jsonError(404, 'Endpoint not found', 'ENDPOINT_NOT_FOUND');
   }
@@ -54,6 +54,7 @@ async function proxy(request: NextRequest, context: { params: { path: string[] }
       body: method === 'GET' || method === 'HEAD' ? undefined : await request.arrayBuffer(),
       cache: 'no-store',
       redirect: 'manual',
+      signal: AbortSignal.timeout(15000),
     });
   } catch {
     const failed = jsonError(502, 'Authentication service is unavailable', 'UPSTREAM_UNAVAILABLE');

@@ -1,3 +1,4 @@
+import { optionalWidget } from '@/lib/server-response';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import {
@@ -32,15 +33,27 @@ export default async function DashboardPage() {
   const profile = await getServerProfile();
   if (!profile) redirect('/login');
 
-  const [sessionResult, memberResult, statsResult] = await Promise.all([
-    serverApi<SessionList>('auth/sessions'),
-    !profile.member.isSuperAdmin && profile.member.role === 'owner'
-      ? serverApi<MembersList>('tenant-members')
+  const showMembers = !profile.member.isSuperAdmin && profile.member.role === 'owner';
+  const [sessionResult, memberResult, statsResponse] = await Promise.all([
+    optionalWidget(() => serverApi<SessionList>('auth/sessions')),
+    showMembers
+      ? optionalWidget(() => serverApi<MembersList>('tenant-members'))
       : Promise.resolve(null),
-    profile.tenant ? serverApi<TenantStats>('tenant/stats') : Promise.resolve(null),
+    profile.tenant
+      ? optionalWidget(() => serverApi<TenantStats>('tenant/stats'))
+      : Promise.resolve(null),
   ]);
-  const activeSessions = sessionResult?.data.sessions.length ?? 0;
-  const memberCount = memberResult?.data.members.length;
+  const activeSessions = Array.isArray(sessionResult?.data.sessions)
+    ? sessionResult.data.sessions.length
+    : undefined;
+  const memberCount = Array.isArray(memberResult?.data.members)
+    ? memberResult.data.members.length
+    : undefined;
+  const statsResult =
+    statsResponse?.data.users && statsResponse.data.pushLogin ? statsResponse : null;
+  const missingStats = Boolean(profile.tenant && !statsResult);
+  const incomplete =
+    activeSessions === undefined || (showMembers && memberCount === undefined) || missingStats;
   const username = profile.member.email.split('@')[0].split(/[._-]/)[0];
 
   const firstName = username.charAt(0).toUpperCase() + username.slice(1);
@@ -81,6 +94,18 @@ export default async function DashboardPage() {
         </div>
       </section>
 
+      {incomplete && (
+        <div role="status" className="card flex items-center justify-between gap-3 p-4 text-sm">
+          <span>
+            {missingStats
+              ? 'Tenant activity and usage unavailable.'
+              : 'Some workspace details are unavailable.'}
+          </span>
+          <a href="/dashboard" className="font-semibold underline">
+            Retry
+          </a>
+        </div>
+      )}
       {statsResult && (
         <section aria-label="Tenant security and usage" className="space-y-3">
           <div>
@@ -128,7 +153,13 @@ export default async function DashboardPage() {
         <SummaryCard
           icon={UsersRound}
           label="Workspace members"
-          value={memberCount === undefined ? '—' : String(memberCount)}
+          value={
+            memberCount === undefined
+              ? showMembers
+                ? 'Unavailable'
+                : '\u2014'
+              : String(memberCount)
+          }
           note={
             profile.member.role === 'owner' && !profile.member.isSuperAdmin
               ? 'Accounts in your tenant'
@@ -139,7 +170,7 @@ export default async function DashboardPage() {
         <SummaryCard
           icon={Fingerprint}
           label="Active sessions"
-          value={String(activeSessions)}
+          value={activeSessions === undefined ? 'Unavailable' : String(activeSessions)}
           note="Across your signed-in devices"
           tone="blue"
         />
@@ -181,9 +212,7 @@ export default async function DashboardPage() {
         </div>
 
         <div className="card p-5 sm:p-6">
-          <div className="text-[13px] font-semibold text-ink">
-            A couple of good next steps
-          </div>
+          <div className="text-[13px] font-semibold text-ink">A couple of good next steps</div>
           <div className="mt-4 space-y-2">
             <QuickLink
               href="/dashboard/security"
@@ -248,7 +277,9 @@ function SummaryCard({
           <Icon size={16} />
         </span>
       </div>
-      <div className="mt-2 text-[21px] sm:mt-4 sm:text-[27px] font-semibold tracking-[-.05em] text-ink">{value}</div>
+      <div className="mt-2 text-[21px] sm:mt-4 sm:text-[27px] font-semibold tracking-[-.05em] text-ink">
+        {value}
+      </div>
       <div className="mt-1 text-[11px] text-muted">{note}</div>
     </div>
   );

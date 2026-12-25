@@ -1,3 +1,6 @@
+import { findStaleQueuedDeliveries, repairStaleDelivery } from '../src/modules/webhooks/webhookRepository.js';
+import { runIdempotent } from '../src/modules/apiKeys/idempotency.middleware.js';
+import { deferUntilCommit, requestDb } from '../src/db/requestTransaction.js';
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -196,6 +199,17 @@ test('end-user onboarding, TOTP, mobile push login, API key revocation and tenan
        VALUES($1, $2, $3, $4, 1, 503, false)`,
       [failedDeliveryId, failedOutboxId, webhookCreated.webhook.id, failedJobId]
     );
+    await pool.query(
+      "UPDATE webhook_delivery_jobs SET status='retrying', updated_at=NOW()-INTERVAL '3 minutes' WHERE id=$1",
+      [failedJobId]
+    );
+    const stale = (await findStaleQueuedDeliveries('')).find(row => row.id === failedJobId);
+    assert.ok(stale);
+    await repairStaleDelivery(stale, 'dead', 'Final queue failure');
+    // A second relay using the old snapshot cannot reset a repaired delivery.
+    await repairStaleDelivery(stale, 'pending', 'Late retry');
+    const repaired = await pool.query('SELECT status FROM webhook_delivery_jobs WHERE id=$1', [failedJobId]);
+    assert.equal(repaired.rows[0].status, 'dead');
     const retry = await fetch(`${base}/webhooks/deliveries/${failedDeliveryId}/retry`, {
       method: 'POST',
       headers: ownerHeaders,
@@ -276,16 +290,91 @@ test('end-user onboarding, TOTP, mobile push login, API key revocation and tenan
       'Content-Type': 'application/json',
     };
 
-    const onboardRes = await fetch(`${base}/integration/users`, {
+    // Fail after the domain write, then reuse the same key successfully.
+    const request = {
+      apiKey: { id: keyId },
+      tenant: { id: tenantId },
       method: 'POST',
-      headers: { ...keyHeaders, 'Idempotency-Key': `onboard-${suffix}` },
-      body: JSON.stringify({
-        email: `api-user-${suffix}@example.invalid`,
-        externalId: `ext-${suffix}`,
+      baseUrl: '/api/v2/integration',
+      path: '/users',
+      get: () => 'onboard-' + suffix,
+      body: { email: 'api-user-' + suffix + '@example.invalid', externalId: 'ext-' + suffix },
+    };
+    let notifications = 0;
+    await assert.rejects(
+      runIdempotent(request, {}, async (response) => {
+        assert.equal(
+          deferUntilCommit(async () => {
+            notifications++;
+          }),
+          true
+        );
+        await requestDb().query('INSERT INTO end_users (id,tenant_id,email) VALUES ($1,$2,$3)', [
+          uuid(),
+          tenantId,
+          request.body.email,
+        ]);
+        await requestDb().query(
+          'DELETE FROM api_idempotency_records WHERE api_key_id=$1 AND idempotency_key=$2',
+          [keyId, request.get()]
+        );
+        return response.status(201).json({ success: true });
       }),
-    });
+      /claim lost/
+    );
+    assert.equal(notifications, 0);
+    assert.equal(
+      (
+        await pool.query('SELECT id FROM end_users WHERE tenant_id=$1 AND email=$2', [
+          tenantId,
+          request.body.email,
+        ])
+      ).rowCount,
+      0
+    );
+    // A retryable service failure must leave no cached response.
+    await assert.rejects(
+      runIdempotent(request, {}, async (response) =>
+        response.status(503).json({ success: false, message: 'Temporary outage' })
+      ),
+      /Temporary outage/
+    );
+    const effectsRequest = { ...request, get: () => 'effect-' + suffix };
+    const reply = {
+      status() {
+        return this;
+      },
+      type() {
+        return this;
+      },
+      send(body) {
+        return body;
+      },
+    };
+    for (let replay = 0; replay < 2; replay++) {
+      await runIdempotent(effectsRequest, reply, async (response) => {
+        deferUntilCommit(async () => {
+          notifications++;
+        });
+        assert.equal(notifications, 0);
+        return response.status(201).json({ success: true });
+      });
+    }
+    assert.equal(notifications, 1);
+    const onboardRequest = () =>
+      fetch(`${base}/integration/users`, {
+        method: 'POST',
+        headers: { ...keyHeaders, 'Idempotency-Key': `onboard-${suffix}` },
+        body: JSON.stringify({
+          email: `api-user-${suffix}@example.invalid`,
+          externalId: `ext-${suffix}`,
+        }),
+      });
+    const [onboardRes, concurrent] = await Promise.all([onboardRequest(), onboardRequest()]);
+    assert.equal(concurrent.status, 201);
     assert.equal(onboardRes.status, 201);
     const onboard = await onboardRes.json();
+    assert.deepEqual(await concurrent.json(), onboard);
     assert.equal(onboard.success, true);
     assert.match(onboard.data.enrollment.provisioningUri, /^otpauth:\/\/totp\//);
     assert.match(onboard.data.enrollment.provisioningQr, /^data:image\/png;base64,/);
@@ -357,9 +446,27 @@ test('end-user onboarding, TOTP, mobile push login, API key revocation and tenan
     });
     assert.equal(crossTenant.status, 404);
 
+    const validCodes = [-30000, 0, 30000].map((offset) => code(secret, Date.now() + offset));
+    const wrong = ['000000', '000001', '000002', '000003'].find(
+      (value) => !validCodes.includes(value)
+    );
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const rejection = await fetch(`${base}/integration/users/${userId}/enrollments/verify`, {
+        method: 'POST',
+        headers: { ...keyHeaders, 'Idempotency-Key': 'reject-' + suffix },
+        body: JSON.stringify({ enrollmentId, code: wrong }),
+      });
+      assert.equal(rejection.status, 400);
+      assert.equal((await rejection.json()).error.code, 'INVALID_TOTP');
+    }
+    assert.equal(
+      (await pool.query('SELECT attempts FROM end_user_enrollments WHERE id=$1', [enrollmentId]))
+        .rows[0].attempts,
+      1
+    );
     const activateRes = await fetch(`${base}/integration/users/${userId}/enrollments/verify`, {
       method: 'POST',
-      headers: keyHeaders,
+      headers: { ...keyHeaders, 'Idempotency-Key': 'activate-' + suffix },
       body: JSON.stringify({ enrollmentId, code: currentCode }),
     });
     assert.equal(activateRes.status, 200);
@@ -528,7 +635,7 @@ test('end-user onboarding, TOTP, mobile push login, API key revocation and tenan
       `${base}/integration/users/${mobileUser.id}/push-login-challenges`,
       {
         method: 'POST',
-        headers: keyHeaders,
+        headers: { ...keyHeaders, 'Idempotency-Key': 'push-' + suffix },
         body: JSON.stringify({}),
       }
     );

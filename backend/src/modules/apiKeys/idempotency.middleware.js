@@ -1,3 +1,4 @@
+import { inRequestTransaction } from '../../db/requestTransaction.js';
 import crypto from 'node:crypto';
 import { env } from '../../config/env.js';
 import { APIResponse } from '../../common/APIResponse.js';
@@ -42,10 +43,10 @@ function decryptResponse(record) {
   ]).toString('utf8');
 }
 
-export async function idempotencyMiddleware(req, res, next) {
-  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) || !req.apiKey?.id) return next();
+export async function runIdempotent(req, res, next) {
+  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) || !req.apiKey?.id) return next(res);
   const key = req.get('idempotency-key');
-  if (!key) return next();
+  if (!key) return next(res);
   if (Buffer.from(env.V2_ENCRYPTION_KEY || '', 'hex').length !== 32) {
     return APIResponse.error(res, {
       statusCode: 503,
@@ -68,7 +69,7 @@ export async function idempotencyMiddleware(req, res, next) {
     .update(JSON.stringify({ query: stableValue(req.query), body: stableValue(req.body) }))
     .digest('hex');
 
-  try {
+  const reply = await inRequestTransaction(async () => {
     const result = await claimIdempotencyRecord({
       id: crypto.randomUUID(),
       apiKeyId: req.apiKey.id,
@@ -78,49 +79,60 @@ export async function idempotencyMiddleware(req, res, next) {
       path,
       requestHash,
     });
-    if (!result.claimed) {
-      if (!result.record || result.record.request_hash !== requestHash) {
-        return APIResponse.error(res, {
-          statusCode: 409,
-          code: 'IDEMPOTENCY_KEY_REUSED',
-          message: 'This Idempotency-Key was already used with a different request.',
-        });
-      }
-      if (result.record.state !== 'completed') {
-        res.set('Retry-After', '2');
-        return APIResponse.error(res, {
-          statusCode: 409,
-          code: 'IDEMPOTENCY_REQUEST_IN_PROGRESS',
-          message: 'A matching request is still processing. Retry with the same Idempotency-Key.',
-        });
-      }
-      return res
-        .status(result.record.response_status)
-        .type('application/json')
-        .send(decryptResponse(result.record));
-    }
 
-    res.locals.idempotencyRecordId = result.record.id;
-    const sendJson = res.json.bind(res);
-    let responseStarted = false;
-    res.json = (payload) => {
-      if (responseStarted) return res;
-      responseStarted = true;
-      const encrypted = encryptResponse(JSON.stringify(payload));
-      completeIdempotencyRecord({
-        id: result.record.id,
-        status: res.statusCode,
-        ...encrypted,
-      })
-        .then(() => sendJson(payload))
-        .catch((error) => {
-          console.error('[v2 idempotency] response could not be persisted', error.message);
-          sendJson(payload);
-        });
-      return res;
+    if (!result.claimed) return { existing: result.record };
+    // Integration controllers return APIResponse JSON. Buffer it until COMMIT succeeds.
+    const buffered = {
+      statusCode: 200,
+      status(code) {
+        this.statusCode = code;
+        return this;
+      },
+      json(payload) {
+        return {
+          status: this.statusCode,
+          code: payload.error?.code,
+          body: JSON.stringify(payload),
+        };
+      },
     };
-    return next();
-  } catch (error) {
-    return next(error);
+    const response = await next(buffered);
+    if (!response?.body) throw new Error('Missing integration response');
+    if (
+      response.status >= 500 ||
+      (response.status === 429 && response.code !== 'ENROLLMENT_ATTEMPTS_EXCEEDED')
+    ) {
+      const { error, message } = JSON.parse(response.body);
+      throw Object.assign(new Error(message), { status: response.status, code: error?.code });
+    }
+    await completeIdempotencyRecord({
+      id: result.record.id,
+      status: response.status,
+      ...encryptResponse(response.body),
+    });
+    return response;
+  });
+  if ('existing' in reply) {
+    const record = reply.existing;
+    if (!record || record.request_hash !== requestHash) {
+      return APIResponse.error(res, {
+        statusCode: 409,
+        code: 'IDEMPOTENCY_KEY_REUSED',
+        message: 'This Idempotency-Key was already used with a different request.',
+      });
+    }
+    if (record.state !== 'completed') {
+      res.set('Retry-After', '2');
+      return APIResponse.error(res, {
+        statusCode: 409,
+        code: 'IDEMPOTENCY_REQUEST_IN_PROGRESS',
+        message: 'A matching request is still processing. Retry with the same Idempotency-Key.',
+      });
+    }
+    return res
+      .status(record.response_status)
+      .type('application/json')
+      .send(decryptResponse(record));
   }
+  return res.status(reply.status).type('application/json').send(reply.body);
 }

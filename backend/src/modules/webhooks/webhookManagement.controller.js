@@ -151,7 +151,7 @@ export const webhookManagementController = {
 
   async test(req, res) {
     const input = parse(
-      z.object({ data: z.record(z.unknown()).optional() }).strict(),
+      z.object({ data: z.record(z.string(), z.unknown()).optional() }).strict(),
       req.body || {}
     );
     return APIResponse.success(

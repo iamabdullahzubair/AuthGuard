@@ -1,3 +1,4 @@
+import 'recovery_screen.dart';
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -61,11 +62,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _togglePin(PairedAccount account) async {
-    final next = !account.pinned;
-    final updated = _accounts
-        .map((a) => a.id == account.id ? a.copyWith(pinned: next) : a)
-        .toList();
-    await widget.storage.saveAccounts(updated);
+    final updated = await _mutate((items) => items
+        .map((a) => a.id == account.id ? a.copyWith(pinned: !a.pinned) : a)
+        .toList());
+    if (updated == null) return;
     if (!mounted) return;
     setState(() => _accounts = updated);
     HapticFeedback.selectionClick();
@@ -169,13 +169,36 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
+  Future<List<PairedAccount>?> _mutate(List<PairedAccount> Function(List<PairedAccount>) change) async {
+    try {
+      return await widget.storage.updateAccounts(change);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not save accounts. Check device storage and retry.')),
+        );
+      }
+      return null;
+    }
+  }
+
+  bool _storageFailed = false;
   Future<void> _loadState() async {
+    try {
+      await _readState();
+    } catch (_) {
+      if (mounted) setState(() => _storageFailed = true);
+    }
+  }
+
+  Future<void> _readState() async {
     final accounts = await widget.storage.loadAccounts();
     final bio = await widget.storage.getBiometricEnabled();
     final name = await widget.storage.getDeviceName();
     final override = await widget.storage.getApiOverride();
     if (!mounted) return;
     setState(() {
+      _storageFailed = false;
       _accounts = accounts;
       _biometricEnabled = bio;
       _deviceName = name;
@@ -342,8 +365,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ),
     );
     if (added == null) return;
-    final updated = [added, ..._accounts.where((a) => a.id != added.id)];
-    await widget.storage.saveAccounts(updated);
+    final updated = await _mutate((items) => [added, ...items.where((a) => a.id != added.id)]);
+    if (updated == null) return;
     if (!mounted) return;
     setState(() => _accounts = updated);
     _scheduleNextPoll(resetBackoff: true);
@@ -396,8 +419,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Future<void> _forgetAccount(PairedAccount account) async {
     if (!mounted) return;
-    final updated = _accounts.where((a) => a.id != account.id).toList();
-    await widget.storage.saveAccounts(updated);
+    final updated = await _mutate((items) => items.where((a) => a.id != account.id).toList());
+    if (updated == null) return;
     if (!mounted) return;
     setState(() => _accounts = updated);
     _scheduleNextPoll(resetBackoff: true);
@@ -422,6 +445,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final progress = _remainingSeconds / 30.0;
+    if (_storageFailed) {
+      return Scaffold(
+        body: Center(child: ElevatedButton(
+          onPressed: _loadState, child: const Text('Storage unavailable. Retry'),
+        )),
+      );
+    }
     final visibleAccounts = _visibleAccounts;
 
     return Scaffold(
@@ -433,6 +463,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             Flexible(child: FittedBox(child: Text('AuthGuard'))),
           ],
         ),
+        bottom: widget.storage.recoveryNeeded
+            ? PreferredSize(
+                preferredSize: const Size.fromHeight(48),
+                child: TextButton.icon(
+                  icon: const Icon(Icons.restore),
+                  label: const Text('Review account recovery'),
+                  onPressed: () async {
+                    await Navigator.of(context).push(MaterialPageRoute<void>(
+                      builder: (_) => RecoveryScreen(storage: widget.storage),
+                    ));
+                    if (mounted) await _loadState();
+                  },
+                ),
+              )
+            : null,
         actions: [
           IconButton(
             tooltip: 'Check for updates',

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
 
 type ClientDateTimeProps = {
   value: string | Date;
@@ -27,15 +27,14 @@ function formatDateTime(value: string | Date, timeZone: string) {
   }).format(date);
 }
 
+const subscribe = () => () => {};
+const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || UTC_TIME_ZONE;
+const serverZone = () => UTC_TIME_ZONE;
+
 export function ClientDateTime({ value, className, title }: ClientDateTimeProps) {
-  const [timeZone, setTimeZone] = useState(UTC_TIME_ZONE);
+  const timeZone = useSyncExternalStore(subscribe, browserZone, serverZone);
   const date = value instanceof Date ? value : new Date(value);
   const isoValue = Number.isNaN(date.getTime()) ? undefined : date.toISOString();
-
-  useEffect(() => {
-    const browserTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    if (browserTimeZone) setTimeZone(browserTimeZone);
-  }, []);
 
   return (
     <time dateTime={isoValue} className={className} title={title || timeZone}>

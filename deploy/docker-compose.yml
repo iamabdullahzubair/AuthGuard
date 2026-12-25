@@ -35,7 +35,7 @@ services:
       - auth_net_v2
 
   api:
-    image: ghcr.io/iamabdullahzubair/authguard-v2-api:${API_TAG:-${IMAGE_TAG:-latest}}
+    image: ghcr.io/iamabdullahzubair/authguard-v2-api:${API_TAG:?Set API_TAG to the API release SHA}
     restart: always
     env_file:
       - .env
@@ -54,7 +54,7 @@ services:
       - auth_net_v2
 
   webhook-relay:
-    image: ghcr.io/iamabdullahzubair/authguard-v2-api:${API_TAG:-${IMAGE_TAG:-latest}}
+    image: ghcr.io/iamabdullahzubair/authguard-v2-api:${API_TAG:?Set API_TAG to the API release SHA}
     restart: always
     command: ["npm", "run", "relay:webhooks"]
     env_file:
@@ -72,7 +72,7 @@ services:
       - auth_net_v2
 
   webhook-worker:
-    image: ghcr.io/iamabdullahzubair/authguard-v2-api:${API_TAG:-${IMAGE_TAG:-latest}}
+    image: ghcr.io/iamabdullahzubair/authguard-v2-api:${API_TAG:?Set API_TAG to the API release SHA}
     restart: always
     command: ["npm", "run", "worker:webhooks"]
     env_file:
@@ -90,7 +90,7 @@ services:
       - auth_net_v2
 
   frontend:
-    image: ghcr.io/iamabdullahzubair/authguard-v2-web:${WEB_TAG:-${IMAGE_TAG:-latest}}
+    image: ghcr.io/iamabdullahzubair/authguard-v2-web:${WEB_TAG:?Set WEB_TAG to the frontend release SHA}
     restart: always
     environment:
       NODE_ENV: production

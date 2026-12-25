@@ -183,16 +183,24 @@ export const endUsersController = {
       }),
       req.body
     );
-    return APIResponse.success(
-      res,
-      await service.verifyEnrollment({
+    try {
+      const data = await service.verifyEnrollment({
         tenantId: req.tenant.id,
         userId: req.params.userId,
         enrollmentId,
         code,
         req,
-      })
-    );
+      });
+      return APIResponse.success(res, data);
+    } catch (error) {
+      // A rejected code is a completed attempt. Commit its counter and audit record.
+      if (!['INVALID_TOTP', 'ENROLLMENT_ATTEMPTS_EXCEEDED'].includes(error.code)) throw error;
+      return APIResponse.error(res, {
+        statusCode: error.status,
+        code: error.code,
+        message: error.message,
+      });
+    }
   },
 
   async devices(req, res) {
@@ -294,26 +302,6 @@ export const endUsersController = {
       req,
     });
     return APIResponse.success(res, data, { statusCode: 201 });
-  },
-
-  async integrationVerifyEnrollment(req, res) {
-    const { enrollmentId, code } = parse(
-      z.object({
-        enrollmentId: z.string().uuid(),
-        code: z.string().regex(/^\d{6}$/),
-      }),
-      req.body
-    );
-    return APIResponse.success(
-      res,
-      await service.verifyEnrollment({
-        tenantId: req.tenant.id,
-        userId: req.params.userId,
-        enrollmentId,
-        code,
-        req,
-      })
-    );
   },
 
   async integrationVerify(req, res) {

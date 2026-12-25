@@ -1,3 +1,4 @@
+import { reconcileDeliveries } from '../modules/webhooks/reconcile.js';
 import { Queue } from 'bullmq';
 import { pool } from '../db/pool.js';
 import { startHeartbeat } from '../infra/health/heartbeat.js';
@@ -11,10 +12,8 @@ import {
   claimOutboxEvent,
   failOutboxEvent,
   fanOutOutboxEvent,
-  findStaleQueuedDeliveries,
   markDeliveryQueued,
   releaseDeliveryForRepublish,
-  returnMissingQueueJobToPending,
 } from '../modules/webhooks/webhookRepository.js';
 
 const redis = createRedisConnection();
@@ -47,14 +46,6 @@ async function publishDelivery() {
   return true;
 }
 
-async function reconcileMissingJobs() {
-  const stale = await findStaleQueuedDeliveries();
-  for (const { id } of stale) {
-    const job = await queue.getJob(id);
-    if (!job) await returnMissingQueueJobToPending(id);
-  }
-}
-
 async function shutdown(signal) {
   if (stopping) return;
   stopping = true;
@@ -77,7 +68,7 @@ try {
     const fannedOut = await relayOutbox();
     const published = await publishDelivery();
     if (Date.now() - lastReconcile > 30_000) {
-      await reconcileMissingJobs();
+      await reconcileDeliveries(queue);
       lastReconcile = Date.now();
     }
     if (!fannedOut && !published) await new Promise((resolve) => setTimeout(resolve, 750));

@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { pool } from '../../db/pool.js';
+import { requestDb, beginOperation } from '../../db/requestTransaction.js';
 import { recordWebhookEvent } from '../webhooks/webhookEventService.js';
 
 export async function listEndUsers(tenantId, { search, limit, offset }) {
@@ -13,7 +13,7 @@ export async function listEndUsers(tenantId, { search, limit, offset }) {
 
   const listParams = [...params, limit, offset];
   const [rows, count] = await Promise.all([
-    pool.query(
+    requestDb().query(
       `SELECT u.id, u.external_id, u.email, u.status, u.two_factor_enabled, u.created_at, u.updated_at,
         (SELECT COUNT(*)::int FROM end_user_devices d WHERE d.end_user_id = u.id AND d.status = 'active' AND d.revoked_at IS NULL AND d.device_type = 'mobile') AS active_devices
        FROM end_users u
@@ -22,14 +22,14 @@ export async function listEndUsers(tenantId, { search, limit, offset }) {
        LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
       listParams
     ),
-    pool.query(`SELECT COUNT(*)::int AS total FROM end_users WHERE ${where}`, params),
+    requestDb().query(`SELECT COUNT(*)::int AS total FROM end_users WHERE ${where}`, params),
   ]);
 
   return { users: rows.rows, total: count.rows[0].total };
 }
 
 export async function findEndUser(tenantId, userId) {
-  const result = await pool.query(
+  const result = await requestDb().query(
     `SELECT u.id, u.tenant_id, u.external_id, u.email, u.status, u.two_factor_enabled, u.created_at, u.updated_at, t.name AS tenant_name, t.auth_policy, t.push_enabled
      FROM end_users u
      JOIN tenants t ON t.id = u.tenant_id
@@ -40,7 +40,7 @@ export async function findEndUser(tenantId, userId) {
 }
 
 export async function getEndUserStatus(tenantId, identifier) {
-  const result = await pool.query(
+  const result = await requestDb().query(
     `SELECT u.id, u.email, u.external_id, u.status, u.two_factor_enabled,
             EXISTS(SELECT 1 FROM allowed_totp_factors f WHERE f.end_user_id = u.id) AS has_totp,
             COUNT(d.id) FILTER (
@@ -60,7 +60,7 @@ export async function getEndUserStatus(tenantId, identifier) {
 
 export async function createEndUser({ tenantId, email, externalId }) {
   const id = crypto.randomUUID();
-  const result = await pool.query(
+  const result = await requestDb().query(
     `INSERT INTO end_users (id, tenant_id, email, external_id)
      VALUES ($1, $2, $3, $4)
      RETURNING id, tenant_id, external_id, email, status, two_factor_enabled, created_at, updated_at`,
@@ -71,7 +71,7 @@ export async function createEndUser({ tenantId, email, externalId }) {
 
 export async function findOrCreateExternalUser({ tenantId, email, externalId }) {
   const id = crypto.randomUUID();
-  const result = await pool.query(
+  const result = await requestDb().query(
     `INSERT INTO end_users (id, tenant_id, email, external_id)
      VALUES ($1, $2, $3, $4)
      ON CONFLICT DO NOTHING
@@ -81,7 +81,7 @@ export async function findOrCreateExternalUser({ tenantId, email, externalId }) 
 
   if (result.rowCount) return { ...result.rows[0], inserted: true };
 
-  const existing = await pool.query(
+  const existing = await requestDb().query(
     `SELECT id, tenant_id, external_id, email, status, two_factor_enabled, created_at, updated_at
      FROM end_users
      WHERE tenant_id = $1 AND (lower(email) = lower($2) OR ($3::text IS NOT NULL AND external_id = $3))
@@ -93,9 +93,9 @@ export async function findOrCreateExternalUser({ tenantId, email, externalId }) 
 }
 
 export async function setUserStatus(tenantId, userId, status) {
-  const client = await pool.connect();
+  const op = await beginOperation();
+  const { client } = op;
   try {
-    await client.query('BEGIN');
 
     const result = await client.query(
       `UPDATE end_users
@@ -106,7 +106,7 @@ export async function setUserStatus(tenantId, userId, status) {
     );
 
     if (!result.rowCount) {
-      await client.query('ROLLBACK');
+      await op.rollback();
       return null;
     }
 
@@ -132,18 +132,18 @@ export async function setUserStatus(tenantId, userId, status) {
 
     await client.query('SELECT refresh_auth_factors($1,$2)', [tenantId,userId]);
     const updated=await client.query('SELECT * FROM end_users WHERE tenant_id=$1 AND id=$2',[tenantId,userId]);
-    await client.query('COMMIT');
+    await op.commit();
     return updated.rows[0];
   } catch (error) {
-    await client.query('ROLLBACK');
+    await op.rollback();
     throw error;
   } finally {
-    client.release();
+    op.release();
   }
 }
 
 export async function deleteEndUser(tenantId, userId) {
-  const result = await pool.query(
+  const result = await requestDb().query(
     `DELETE FROM end_users WHERE tenant_id = $1 AND id = $2 RETURNING id, email`,
     [tenantId, userId]
   );
@@ -162,16 +162,16 @@ export async function createEnrollment({
   reusesActiveSecret = false,
   lastVerifiedCounter = null,
 }) {
-  const client = await pool.connect();
+  const op = await beginOperation();
+  const { client } = op;
   try {
-    await client.query('BEGIN');
 
     const user = await client.query(
       `SELECT id FROM end_users WHERE tenant_id = $1 AND id = $2 FOR UPDATE`,
       [tenantId, userId]
     );
     if (!user.rowCount) {
-      await client.query('ROLLBACK');
+      await op.rollback();
       return null;
     }
 
@@ -203,18 +203,18 @@ export async function createEnrollment({
       ]
     );
 
-    await client.query('COMMIT');
+    await op.commit();
     return true;
   } catch (error) {
-    await client.query('ROLLBACK');
+    await op.rollback();
     throw error;
   } finally {
-    client.release();
+    op.release();
   }
 }
 
 export async function getEnrollment(tenantId, userId, enrollmentId) {
-  const result = await pool.query(
+  const result = await requestDb().query(
     `SELECT e.*, u.email, u.status AS user_status
      FROM end_user_enrollments e
      JOIN end_users u ON u.id = e.end_user_id
@@ -231,9 +231,9 @@ export async function getEnrollment(tenantId, userId, enrollmentId) {
 }
 
 export async function completeAuthenticatorEnrollment({ enrollment, counter, device }) {
-  const client = await pool.connect();
+  const op = await beginOperation();
+  const { client } = op;
   try {
-    await client.query('BEGIN');
 
     const scope = await client.query(
       `SELECT u.status AS user_status, t.status AS tenant_status, t.auth_policy
@@ -249,13 +249,13 @@ export async function completeAuthenticatorEnrollment({ enrollment, counter, dev
       scope.rows[0].user_status !== 'active' ||
       scope.rows[0].tenant_status !== 'active'
     ) {
-      await client.query('ROLLBACK');
+      await op.rollback();
       return 'inactive';
     }
 
     const policy = scope.rows[0].auth_policy;
     if (policy !== 'both' && policy !== (device ? 'mobile' : 'external')) {
-      await client.query('ROLLBACK');
+      await op.rollback();
       return 'disallowed';
     }
     const locked = await client.query(
@@ -266,7 +266,7 @@ export async function completeAuthenticatorEnrollment({ enrollment, counter, dev
     );
 
     if (!locked.rowCount) {
-      await client.query('ROLLBACK');
+      await op.rollback();
       return false;
     }
 
@@ -297,13 +297,13 @@ export async function completeAuthenticatorEnrollment({ enrollment, counter, dev
       data: { userId: enrollment.end_user_id, email: enrollment.email, method: enrollment.mode },
     });
 
-    await client.query('COMMIT');
+    await op.commit();
     return { deviceId, factorId };
   } catch (error) {
-    await client.query('ROLLBACK');
+    await op.rollback();
     throw error;
   } finally {
-    client.release();
+    op.release();
   }
 }
 
@@ -325,7 +325,7 @@ async function insertDevice(client, enrollment, device) {
 }
 
 export async function findEnrollmentByToken(tokenHash) {
-  const result = await pool.query(
+  const result = await requestDb().query(
     `SELECT e.*, u.email, u.status AS user_status
      FROM end_user_enrollments e
      JOIN end_users u ON u.id = e.end_user_id
@@ -343,7 +343,7 @@ export async function findEnrollmentByToken(tokenHash) {
 }
 
 export async function incrementEnrollmentAttempt(enrollmentId) {
-  const result = await pool.query(
+  const result = await requestDb().query(
     `UPDATE end_user_enrollments
      SET attempts = attempts + 1,
          completed_at = CASE WHEN attempts >= 9 THEN NOW() ELSE completed_at END
@@ -355,7 +355,7 @@ export async function incrementEnrollmentAttempt(enrollmentId) {
 }
 
 export async function findActiveTotp(tenantId, userId) {
-  const result = await pool.query(
+  const result = await requestDb().query(
     `SELECT f.* FROM allowed_totp_factors f WHERE tenant_id=$1 AND end_user_id=$2`,
     [tenantId,userId]
   );
@@ -363,7 +363,7 @@ export async function findActiveTotp(tenantId, userId) {
 }
 
 export async function acceptTotpCounter(tenantId,userId,factorId,counter) {
-  const result = await pool.query(
+  const result = await requestDb().query(
     `UPDATE end_user_totp f SET last_verified_counter=$4
        FROM end_users u JOIN tenants t ON t.id=u.tenant_id
       WHERE u.id=$2 AND u.tenant_id=$1 AND f.end_user_id=u.id AND f.id=$3
@@ -376,7 +376,7 @@ export async function acceptTotpCounter(tenantId,userId,factorId,counter) {
 }
 
 export async function listAuthenticators(tenantId,userId) {
-  const {rows} = await pool.query(
+  const {rows} = await requestDb().query(
     `SELECT f.id, f.created_at, f.legacy_shared, (a.id IS NOT NULL) AS allowed
      FROM end_user_totp f LEFT JOIN allowed_totp_factors a ON a.id=f.id
      WHERE f.tenant_id=$1 AND f.end_user_id=$2 AND f.device_id IS NULL
@@ -385,7 +385,7 @@ export async function listAuthenticators(tenantId,userId) {
 }
 
 export async function listDevices(tenantId, userId) {
-  const result = await pool.query(
+  const result = await requestDb().query(
     `SELECT id, device_name, device_type, status, last_used_at, created_at, legacy_pairing
      FROM end_user_devices
      WHERE tenant_id = $1 AND end_user_id = $2 AND revoked_at IS NULL AND device_type = 'mobile'
@@ -396,9 +396,9 @@ export async function listDevices(tenantId, userId) {
 }
 
 export async function revokeDevice(tenantId,userId,deviceId) {
-  const client=await pool.connect();
+  const op = await beginOperation();
+  const { client } = op;
   try {
-    await client.query('BEGIN');
     await client.query('SELECT id FROM end_users WHERE tenant_id=$1 AND id=$2 FOR UPDATE',[tenantId,userId]);
     const args=[tenantId,userId,deviceId];
     const device=await client.query(
@@ -407,24 +407,24 @@ export async function revokeDevice(tenantId,userId,deviceId) {
     const removed = device.rowCount || (await client.query(
       `DELETE FROM end_user_totp WHERE tenant_id=$1 AND end_user_id=$2 AND id=$3 AND device_id IS NULL`,args)).rowCount;
     if(removed) await client.query('SELECT refresh_auth_factors($1,$2)',[tenantId,userId]);
-    await client.query('COMMIT');
+    await op.commit();
     return Boolean(removed);
   } catch(error) {
-    await client.query('ROLLBACK');
+    await op.rollback();
     throw error;
-  } finally {client.release();}
+  } finally {op.release();}
 }
 
 export async function resetEndUserFactor(tenantId, userId) {
-  const client = await pool.connect();
+  const op = await beginOperation();
+  const { client } = op;
   try {
-    await client.query('BEGIN');
     const user = await client.query(
       `SELECT id, email FROM end_users WHERE tenant_id = $1 AND id = $2 FOR UPDATE`,
       [tenantId, userId]
     );
     if (!user.rowCount) {
-      await client.query('ROLLBACK');
+      await op.rollback();
       return null;
     }
     await client.query(`DELETE FROM end_user_totp WHERE tenant_id = $1 AND end_user_id = $2`, [
@@ -451,7 +451,7 @@ export async function resetEndUserFactor(tenantId, userId) {
         WHERE tenant_id = $1 AND id = $2`,
       [tenantId, userId]
     );
-    await client.query('COMMIT');
+    await op.commit();
     return {
       ...user.rows[0],
       revokedDeviceCount: revoked.rowCount,
@@ -459,10 +459,10 @@ export async function resetEndUserFactor(tenantId, userId) {
       cancelledChallengeCount: cancelledChallenges.rowCount,
     };
   } catch (error) {
-    await client.query('ROLLBACK');
+    await op.rollback();
     throw error;
   } finally {
-    client.release();
+    op.release();
   }
 }
 
@@ -479,7 +479,7 @@ export async function createPushLoginChallenge({
   requestUserAgent = null,
   requestLocation = null,
 }) {
-  const result = await pool.query(
+  const result = await requestDb().query(
     `INSERT INTO end_user_login_challenges (
        id, tenant_id, end_user_id, token_hash, nonce, challenge_number, challenge_options, expires_at,
        request_ip, request_user_agent, request_location
@@ -506,7 +506,7 @@ export async function createPushLoginChallenge({
   );
   if (!result.rowCount) return null;
 
-  const devices = await pool.query(
+  const devices = await requestDb().query(
     `SELECT id, device_name, push_subscription
        FROM end_user_devices
       WHERE tenant_id = $1 AND end_user_id = $2
@@ -518,9 +518,9 @@ export async function createPushLoginChallenge({
 }
 
 export async function getPushChallengeForPoll({ challengeId, tokenHash, tenantId }) {
-  const client = await pool.connect();
+  const op = await beginOperation();
+  const { client } = op;
   try {
-    await client.query('BEGIN');
     const result = await client.query(
       `SELECT c.status, c.expires_at, u.id AS user_id, u.email
          FROM end_user_login_challenges c
@@ -533,7 +533,7 @@ export async function getPushChallengeForPoll({ challengeId, tokenHash, tenantId
     );
     const challenge = result.rows[0];
     if (!challenge) {
-      await client.query('COMMIT');
+      await op.commit();
       return null;
     }
     if (challenge.status === 'pending' && new Date(challenge.expires_at) <= new Date()) {
@@ -549,18 +549,18 @@ export async function getPushChallengeForPoll({ challengeId, tokenHash, tenantId
       ]);
       challenge.status = 'approved';
     }
-    await client.query('COMMIT');
+    await op.commit();
     return challenge;
   } catch (error) {
-    await client.query('ROLLBACK');
+    await op.rollback();
     throw error;
   } finally {
-    client.release();
+    op.release();
   }
 }
 
 export async function getPushChallengeForResponse(challengeId, deviceId) {
-  const result = await pool.query(
+  const result = await requestDb().query(
     `SELECT c.id, c.tenant_id, c.end_user_id, c.nonce, c.challenge_number,
             c.challenge_options, c.status, c.expires_at,
             u.email, d.public_key, d.device_name
@@ -578,7 +578,7 @@ export async function getPushChallengeForResponse(challengeId, deviceId) {
 }
 
 export async function getDeviceForProof(deviceId) {
-  const result = await pool.query(
+  const result = await requestDb().query(
     `SELECT d.id, d.tenant_id, d.end_user_id, d.public_key, u.email, d.revoked_at,
             (u.status='active' AND u.two_factor_enabled AND t.status='active'
              AND t.push_enabled AND d.status='active') AS can_poll
@@ -592,7 +592,7 @@ export async function getDeviceForProof(deviceId) {
 }
 
 export async function listPendingPushChallengesForUser(tenantId, userId) {
-  const result = await pool.query(
+  const result = await requestDb().query(
     `SELECT id, nonce, challenge_options, expires_at,
             request_ip, request_user_agent, request_location
        FROM end_user_login_challenges
@@ -606,9 +606,9 @@ export async function listPendingPushChallengesForUser(tenantId, userId) {
 }
 
 export async function decidePushChallenge({ challengeId, deviceId, decision }) {
-  const client = await pool.connect();
+  const op = await beginOperation();
+  const { client } = op;
   try {
-    await client.query('BEGIN');
     const result = await client.query(
       `UPDATE end_user_login_challenges
         SET status = $3, responded_by_device_id = $2, responded_at = NOW()
@@ -629,7 +629,7 @@ export async function decidePushChallenge({ challengeId, deviceId, decision }) {
       [challengeId, deviceId, decision]
     );
     if (!result.rowCount) {
-      await client.query('ROLLBACK');
+      await op.rollback();
       return null;
     }
     const challenge = await client.query(`SELECT u.email FROM end_users u WHERE u.id = $1`, [
@@ -648,18 +648,18 @@ export async function decidePushChallenge({ challengeId, deviceId, decision }) {
         reason: decision === 'denied' ? 'user_denied_or_number_mismatch' : undefined,
       },
     });
-    await client.query('COMMIT');
+    await op.commit();
     return result.rows[0];
   } catch (error) {
-    await client.query('ROLLBACK');
+    await op.rollback();
     throw error;
   } finally {
-    client.release();
+    op.release();
   }
 }
 
 export async function cancelPushChallenge(challengeId) {
-  await pool.query(
+  await requestDb().query(
     `UPDATE end_user_login_challenges SET status = 'cancelled'
       WHERE id = $1 AND status = 'pending'`,
     [challengeId]
@@ -667,7 +667,7 @@ export async function cancelPushChallenge(challengeId) {
 }
 
 export async function usePollingFallback(deviceId) {
-  await pool.query(
+  await requestDb().query(
     `UPDATE end_user_devices SET push_subscription = jsonb_build_object('type','mobile_poll')
       WHERE id=$1 AND revoked_at IS NULL AND push_subscription->>'type'='fcm'`,[deviceId]);
 }

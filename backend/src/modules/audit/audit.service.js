@@ -1,3 +1,5 @@
+import { requestDb } from '../../db/requestTransaction.js';
+import { pool } from '../../db/pool.js';
 import { getClientContext } from '../../common/clientContext.js';
 import { insertAuditLog, queryAuditLogs } from './audit.repository.js';
 
@@ -25,7 +27,7 @@ export async function recordAuditEvent(entry, db) {
     );
   } catch (error) {
     // Audit persistence must not make an already-completed user operation look unsuccessful.
-    if (db) throw error;
+    if (db || requestDb() !== pool) throw error;
     console.error('[v2 audit] event could not be persisted', {
       event: entry.event,
       message: error.message,

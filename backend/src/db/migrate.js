@@ -1,3 +1,4 @@
+import { schemaSnapshot, checkCompatibility } from './schemaCompatibility.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -77,6 +78,8 @@ async function run(direction) {
       return;
     }
 
+    const upgrading = applied.size > 0 && applied.size < migrations.length;
+    const before = upgrading ? await schemaSnapshot(client) : null;
     for (const migration of migrations) {
       if (applied.has(migration.name)) continue;
       console.log(`Applying ${migration.name}`);
@@ -86,6 +89,7 @@ async function run(direction) {
         migration.checksum,
       ]);
     }
+    if (before) checkCompatibility(before, await schemaSnapshot(client));
     await client.query('COMMIT');
     console.log('V2 database migrations are up to date.');
   } catch (error) {

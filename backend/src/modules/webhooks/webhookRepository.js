@@ -117,22 +117,24 @@ export async function releaseDeliveryForRepublish(id, error) {
   );
 }
 
-export async function findStaleQueuedDeliveries() {
+export async function findStaleQueuedDeliveries(afterId) {
   const result = await pool.query(
-    `SELECT id FROM webhook_delivery_jobs
+    `SELECT id, updated_at::text AS version FROM webhook_delivery_jobs
       WHERE status IN ('queued', 'processing', 'retrying')
         AND updated_at < NOW() - INTERVAL '2 minutes'
-      ORDER BY updated_at LIMIT 100`
+        AND id > $1
+      ORDER BY id LIMIT 100`,
+    [afterId]
   );
   return result.rows;
 }
 
-export async function returnMissingQueueJobToPending(id) {
+export async function repairStaleDelivery({ id, version }, status, message) {
   await pool.query(
-    `UPDATE webhook_delivery_jobs SET status = 'pending', updated_at = NOW(),
-       last_error = 'Queue job was missing; scheduled for republish'
-      WHERE id = $1 AND status IN ('queued', 'processing', 'retrying')`,
-    [id]
+    `UPDATE webhook_delivery_jobs SET status = $3, updated_at = NOW(),
+       locked_until = NULL, last_error = $4
+      WHERE id = $1 AND updated_at = $2 AND status IN ('queued', 'processing', 'retrying')`,
+    [id, version, status, message]
   );
 }
 
