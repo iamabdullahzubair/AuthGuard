@@ -95,7 +95,10 @@ class AuthGuardApi {
     final response = await http
         .post(
           uri,
-          headers: {'Content-Type': 'application/json'},
+          headers: {
+            'Content-Type': 'application/json',
+            'X-AuthGuard-Number-Entry': '1',
+          },
           body: jsonEncode({
             'enroll_token': enrollToken,
             'push_subscription': pushSubscription,
@@ -187,7 +190,10 @@ class AuthGuardApi {
     final response = await http
         .post(
           uri,
-          headers: {'Content-Type': 'application/json'},
+          headers: {
+            'Content-Type': 'application/json',
+            'X-AuthGuard-Number-Entry': '1',
+          },
           body: jsonEncode({
             'device_id': account.deviceId,
             'ts': ts,
@@ -227,7 +233,10 @@ class AuthGuardApi {
     final response = await http
         .post(
           uri,
-          headers: {'Content-Type': 'application/json'},
+          headers: {
+            'Content-Type': 'application/json',
+            'X-AuthGuard-Number-Entry': '1',
+          },
           body: jsonEncode({
             'challenge_id': challenge.challengeId,
             'device_id': account.deviceId,
@@ -247,7 +256,17 @@ class AuthGuardApi {
     }
 
     final data = body['data'] as Map<String, dynamic>? ?? {};
-    return data['status']?.toString() ?? decision;
+    return parseDecision(data);
+  }
+
+  static String parseDecision(Map<String, dynamic> data) {
+    if (data['numberMatched'] == false && data['status'] == 'denied') {
+      return 'number_mismatch';
+    }
+    if (data['status'] == 'approved' || data['status'] == 'denied') {
+      return data['status'] as String;
+    }
+    throw AuthGuardApiException('Could not confirm the sign-in decision.');
   }
 
   static Map<String, dynamic> _decodeJson(String raw) {

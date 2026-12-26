@@ -9,8 +9,12 @@ export class TenantSettingsError extends Error {
   }
 }
 
-export async function updatePolicy(req,input) {
-  const policy = input.allowAuthGuardMobile ? (input.allowExternalAuthenticator ? 'both' : 'mobile') : 'external';
+export async function updatePolicy(req, input) {
+  const policy = input.allowAuthGuardMobile
+    ? input.allowExternalAuthenticator
+      ? 'both'
+      : 'mobile'
+    : 'external';
   await repo.setPolicy(req, policy, input.allowPushLogin);
   return getSettings(req.tenant.id);
 }
@@ -26,7 +30,9 @@ export async function getSettings(tenantId) {
       status: tenant.status,
       tier: tenant.tier,
       branding: tenant.branding,
+      pushPolicyVersion: tenant.push_policy_version,
       verificationMode: tenant.verification_mode,
+      allowPushModeDowngrade: Boolean(tenant.allow_push_mode_downgrade),
       authenticationPolicy: {
         allowExternalAuthenticator: tenant.auth_policy !== 'mobile',
         allowAuthGuardMobile: tenant.auth_policy !== 'external',
@@ -37,13 +43,25 @@ export async function getSettings(tenantId) {
   };
 }
 
+export async function updateVerification(req, input) {
+  const result = await repo.updateVerification(req, input);
+  if (result === 'disabled')
+    throw new TenantSettingsError(409, 'Enable push login first.', 'PUSH_DISABLED');
+  if (!result)
+    throw new TenantSettingsError(
+      409,
+      'Verification settings changed. Reload before saving.',
+      'POLICY_CONFLICT'
+    );
+  return result;
+}
+
 export async function updateBranding({ tenantId, input, req }) {
   const branding = {};
   for (const key of ['issuerName', 'primaryColor', 'logoUrl']) {
     if (input[key] !== undefined) branding[key] = input[key];
   }
   const changes = { branding };
-  if (input.verificationMode !== undefined) changes.verificationMode = input.verificationMode;
   const client = getClientContext(req);
   const tenant = await repo.updateTenantBranding({
     tenantId,
@@ -56,6 +74,7 @@ export async function updateBranding({ tenantId, input, req }) {
   return {
     branding: tenant.branding,
     verificationMode: tenant.verification_mode,
+    allowPushModeDowngrade: Boolean(tenant.allow_push_mode_downgrade),
   };
 }
 

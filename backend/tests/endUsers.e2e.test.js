@@ -1,4 +1,8 @@
-import { findStaleQueuedDeliveries, repairStaleDelivery } from '../src/modules/webhooks/webhookRepository.js';
+import { createPushLoginChallenge } from '../src/modules/endUsers/endUsers.service.js';
+import {
+  findStaleQueuedDeliveries,
+  repairStaleDelivery,
+} from '../src/modules/webhooks/webhookRepository.js';
 import { runIdempotent } from '../src/modules/apiKeys/idempotency.middleware.js';
 import { deferUntilCommit, requestDb } from '../src/db/requestTransaction.js';
 import test, { after } from 'node:test';
@@ -203,12 +207,14 @@ test('end-user onboarding, TOTP, mobile push login, API key revocation and tenan
       "UPDATE webhook_delivery_jobs SET status='retrying', updated_at=NOW()-INTERVAL '3 minutes' WHERE id=$1",
       [failedJobId]
     );
-    const stale = (await findStaleQueuedDeliveries('')).find(row => row.id === failedJobId);
+    const stale = (await findStaleQueuedDeliveries('')).find((row) => row.id === failedJobId);
     assert.ok(stale);
     await repairStaleDelivery(stale, 'dead', 'Final queue failure');
     // A second relay using the old snapshot cannot reset a repaired delivery.
     await repairStaleDelivery(stale, 'pending', 'Late retry');
-    const repaired = await pool.query('SELECT status FROM webhook_delivery_jobs WHERE id=$1', [failedJobId]);
+    const repaired = await pool.query('SELECT status FROM webhook_delivery_jobs WHERE id=$1', [
+      failedJobId,
+    ]);
     assert.equal(repaired.rows[0].status, 'dead');
     const retry = await fetch(`${base}/webhooks/deliveries/${failedDeliveryId}/retry`, {
       method: 'POST',
@@ -740,51 +746,199 @@ test('end-user onboarding, TOTP, mobile push login, API key revocation and tenan
     });
     assert.equal(integrationDevices.status, 200);
     assert.equal((await integrationDevices.json()).data.devices.length, 1);
-    const setPolicy = (allowAuthGuardMobile,allowExternalAuthenticator,allowPushLogin)=>fetch(base+'/tenant/authentication-policy',{
-      headers:ownerHeaders,method:'PATCH',body:JSON.stringify({allowAuthGuardMobile,allowExternalAuthenticator,allowPushLogin})
+    const setPolicy = (allowAuthGuardMobile, allowExternalAuthenticator, allowPushLogin) =>
+      fetch(base + '/tenant/authentication-policy', {
+        headers: ownerHeaders,
+        method: 'PATCH',
+        body: JSON.stringify({ allowAuthGuardMobile, allowExternalAuthenticator, allowPushLogin }),
+      });
+    const factorRequest = (path, body) =>
+      fetch(base + '/integration/users/' + mobileUser.id + '/' + path, {
+        headers: keyHeaders,
+        method: 'POST',
+        body: JSON.stringify(body),
+      });
+    await assert.rejects(
+      pool.query("UPDATE tenants SET verification_mode='unsupported' WHERE id=$1", [tenantId]),
+      { code: '23514' }
+    );
+    await assert.rejects(
+      pool.query(
+        "UPDATE end_user_login_challenges SET verification_mode='unsupported' WHERE id=$1",
+        [loginChallenge.challengeId]
+      ),
+      { code: '23514' }
+    );
+    const saveVerification = (version, allowPushModeDowngrade = false) =>
+      fetch(base + '/tenant/push-verification', {
+        method: 'PATCH',
+        headers: ownerHeaders,
+        body: JSON.stringify({ verificationMode: 'number_entry', allowPushModeDowngrade, version }),
+      });
+    const concurrentSaves = await Promise.all([saveVerification(0), saveVerification(0)]);
+    assert.deepEqual(concurrentSaves.map((r) => r.status).sort(), [200, 409]);
+    const legacyBranding = await fetch(base + '/tenant/branding', {
+      method: 'PATCH',
+      headers: ownerHeaders,
+      body: JSON.stringify({ issuerName: 'Legacy', verificationMode: 'number_choice' }),
     });
-    const factorRequest = (path,body)=>fetch(base+'/integration/users/'+mobileUser.id+'/'+path,{
-      headers:keyHeaders,method:'POST',body:JSON.stringify(body)
+    assert.equal(legacyBranding.status, 400);
+    const brandOnly = await fetch(base + '/tenant/branding', {
+      method: 'PATCH',
+      headers: ownerHeaders,
+      body: JSON.stringify({ issuerName: 'Updated' }),
     });
-    assert.equal((await setPolicy(false,false,false)).status,400);
-    assert.equal((await setPolicy(false,true,true)).status,400);
-    assert.equal((await setPolicy(false,true,false)).status,200);
-    assert.equal((await factorRequest('enrollments',{mode:'authguard_mobile'})).status,403);
-    assert.equal((await factorRequest('totp/verify',{code:code(payload.secret,Date.now()+30000)})).status,404);
-    assert.equal((await factorRequest('push-login-challenges',{})).status,403);
-    const newFactor=await factorRequest('enrollments',{mode:'authenticator'});
-    const external=(await newFactor.json()).data;
-    assert.notEqual(external.secret,payload.secret);
-    const activated=await factorRequest('enrollments/verify',{enrollmentId:external.enrollmentId,code:code(external.secret)});
-    const {factorId}=(await activated.json()).data;
+    assert.equal((await brandOnly.json()).data.verificationMode, 'number_entry');
+    const sendPush = (body) => factorRequest('push-login-challenges', body);
+    const blocked = await sendPush({ verificationMode: 'number_choice' });
+    assert.equal(blocked.status, 403);
+    assert.equal((await blocked.json()).error.code, 'PUSH_VERIFICATION_DOWNGRADE_DENIED');
+    const createDirect = () =>
+      createPushLoginChallenge({
+        userId: mobileUser.id,
+        tenantId,
+        req: { headers: {}, get: () => undefined, apiKey: { id: keyId } },
+      });
+    await assert.rejects(createDirect(), { code: 'PUSH_APP_UPDATE_REQUIRED' });
+    const pollDevice = async (modern) => {
+      const time = Date.now();
+      const proof = crypto.sign(
+        'sha256',
+        Buffer.from(['AuthGuard-Pending-Poll', 'v1', paired.deviceId, time].join('\n')),
+        { key: mobileSigningKeys.privateKey, dsaEncoding: 'ieee-p1363' }
+      );
+      const response = await fetch(base + '/end-users/push-login/pending', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(modern ? { 'X-AuthGuard-Number-Entry': '1' } : {}),
+        },
+        body: JSON.stringify({
+          device_id: paired.deviceId,
+          ts: time,
+          signature: proof.toString('base64url'),
+        }),
+      });
+      assert.equal(response.status, 200);
+      return (await response.json()).data.challenges;
+    };
+    assert.deepEqual(await pollDevice(true), []);
+    const typedResponse = await sendPush({});
+    assert.equal(typedResponse.status, 201);
+    const typed = (await typedResponse.json()).data;
+    assert.equal(typed.verificationMode, 'number_entry');
+    assert.deepEqual(typed.options, []);
+    assert.deepEqual(await pollDevice(false), []);
+    const [entry] = await pollDevice(true);
+    assert.equal(entry.mode, 'number_entry');
+    assert.deepEqual(entry.options, []);
+    assert.equal(entry.challengeNumber, undefined);
+    const answer = async (challenge, number) => {
+      const message = [
+        'AuthGuard-Push-Login',
+        'v1',
+        challenge.challengeId,
+        challenge.nonce,
+        'approved',
+        number,
+        paired.deviceId,
+      ].join('\n');
+      const proof = crypto.sign('sha256', Buffer.from(message), {
+        key: mobileSigningKeys.privateKey,
+        dsaEncoding: 'ieee-p1363',
+      });
+      const reply = await fetch(base + '/end-users/push-login/respond', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          challenge_id: challenge.challengeId,
+          device_id: paired.deviceId,
+          decision: 'approved',
+          chosen_number: number,
+          signature: proof.toString('base64url'),
+        }),
+      });
+      assert.equal(reply.status, 200);
+      return (await reply.json()).data;
+    };
+    const mismatch = await answer(typed, typed.challengeNumber === 10 ? 11 : 10);
+    assert.equal(mismatch.status, 'denied');
+    assert.equal(mismatch.numberMatched, false);
+    const validTyped = await createDirect();
+    assert.equal((await answer(validTyped, validTyped.challengeNumber)).status, 'approved');
+    assert.equal((await saveVerification(1, true)).status, 200);
+    const lessStrict = await sendPush({ verificationMode: 'number_choice' });
+    assert.equal(lessStrict.status, 201);
+    const choice = (await lessStrict.json()).data;
+    assert.equal(choice.overridden, true);
+    assert.equal(choice.options.length, 3);
+    assert.equal((await setPolicy(false, false, false)).status, 400);
+    assert.equal((await setPolicy(false, true, true)).status, 400);
+    assert.equal((await setPolicy(false, true, false)).status, 200);
+    assert.equal((await saveVerification(2)).status, 409);
+    assert.equal((await factorRequest('enrollments', { mode: 'authguard_mobile' })).status, 403);
+    assert.equal(
+      (await factorRequest('totp/verify', { code: code(payload.secret, Date.now() + 30000) }))
+        .status,
+      404
+    );
+    assert.equal((await factorRequest('push-login-challenges', {})).status, 403);
+    const newFactor = await factorRequest('enrollments', { mode: 'authenticator' });
+    const external = (await newFactor.json()).data;
+    assert.notEqual(external.secret, payload.secret);
+    const activated = await factorRequest('enrollments/verify', {
+      enrollmentId: external.enrollmentId,
+      code: code(external.secret),
+    });
+    const { factorId } = (await activated.json()).data;
     assert.ok(factorId);
-    assert.equal((await setPolicy(true,false,false)).status,200);
-    assert.equal((await factorRequest('enrollments',{mode:'authenticator'})).status,403);
-    const check=async secret=>(await (await factorRequest('totp/verify',{code:code(secret,Date.now()+30000)})).json()).data.valid;
-    assert.equal(await check(external.secret),false);
-    assert.equal((await setPolicy(true,true,true)).status,200);
-    assert.equal(await check(payload.secret),true);
-    const signedRequest = (action,proof)=>fetch(base+'/end-users/push-login/'+action,{
-      method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({device_id:paired.deviceId,ts,signature:proof.toString('base64url')})
-    });
-    assert.equal((await signedRequest('revoke',pollProof)).status,401);
+    assert.equal((await setPolicy(true, false, false)).status, 200);
+    assert.equal((await factorRequest('enrollments', { mode: 'authenticator' })).status, 403);
+    const check = async (secret) =>
+      (
+        await (
+          await factorRequest('totp/verify', { code: code(secret, Date.now() + 30000) })
+        ).json()
+      ).data.valid;
+    assert.equal(await check(external.secret), false);
+    assert.equal((await setPolicy(true, true, true)).status, 200);
+    assert.equal(await check(payload.secret), true);
+    const signedRequest = (action, proof) =>
+      fetch(base + '/end-users/push-login/' + action, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          device_id: paired.deviceId,
+          ts,
+          signature: proof.toString('base64url'),
+        }),
+      });
+    assert.equal((await signedRequest('revoke', pollProof)).status, 401);
     const integrationDeviceRevoke = await fetch(
       `${base}/integration/users/${mobileUser.id}/devices/${paired.deviceId}`,
       { method: 'DELETE', headers: keyHeaders }
     );
     assert.equal(integrationDeviceRevoke.status, 200);
-    assert.equal((await (await signedRequest('pending',pollProof)).json()).data.revoked,true);
-    const revokeProof=crypto.sign('sha256',Buffer.from(['AuthGuard-Revoke-Device','v1',paired.deviceId,ts].join('\n')),{key:mobileSigningKeys.privateKey,dsaEncoding:'ieee-p1363'});
-    assert.equal((await signedRequest('revoke',revokeProof)).status,200);
+    assert.equal((await (await signedRequest('pending', pollProof)).json()).data.revoked, true);
+    const revokeProof = crypto.sign(
+      'sha256',
+      Buffer.from(['AuthGuard-Revoke-Device', 'v1', paired.deviceId, ts].join('\n')),
+      { key: mobileSigningKeys.privateKey, dsaEncoding: 'ieee-p1363' }
+    );
+    assert.equal((await signedRequest('revoke', revokeProof)).status, 200);
 
-    assert.equal(await check(external.secret),true);
-    const revokeExternal=await fetch(base+'/integration/users/'+mobileUser.id+'/devices/'+factorId,{method:'DELETE',headers:keyHeaders});
-    assert.equal(revokeExternal.status,200);
-    const remaining=await fetch(base+'/end-users/'+mobileUser.id+'/devices',{headers:ownerHeaders});
-    const state=(await remaining.json()).data;
-    assert.equal(state.authenticators.length,0);
-    assert.equal(state.twoFactorEnabled,false);
+    assert.equal(await check(external.secret), true);
+    const revokeExternal = await fetch(
+      base + '/integration/users/' + mobileUser.id + '/devices/' + factorId,
+      { method: 'DELETE', headers: keyHeaders }
+    );
+    assert.equal(revokeExternal.status, 200);
+    const remaining = await fetch(base + '/end-users/' + mobileUser.id + '/devices', {
+      headers: ownerHeaders,
+    });
+    const state = (await remaining.json()).data;
+    assert.equal(state.authenticators.length, 0);
+    assert.equal(state.twoFactorEnabled, false);
 
     const disable = await fetch(`${base}/end-users/${mobileUser.id}/status`, {
       method: 'PATCH',

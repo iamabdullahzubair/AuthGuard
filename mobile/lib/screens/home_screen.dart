@@ -228,6 +228,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       challengeId: challenge.challengeId,
       nonce: challenge.nonce,
       options: challenge.options,
+      mode: challenge.mode,
       expiresAt: challenge.expiresAt,
       userId: challenge.userId,
       account: challenge.account,
@@ -274,7 +275,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             content: Text(
               result == 'approved'
                   ? 'Sign-in approved for ${account.account}'
-                  : 'Sign-in denied',
+                  : result == 'number_mismatch'
+                      ? 'The number did not match. Sign-in denied. Start a new sign-in to try again.'
+                      : 'Sign-in denied',
             ),
           ),
         );

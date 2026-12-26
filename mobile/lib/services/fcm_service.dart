@@ -87,17 +87,23 @@ class FcmService {
 
     final expiry = DateTime.tryParse(expiresRaw);
     if (expiry == null || !expiry.isAfter(DateTime.now())) return null;
+    final mode = data['mode']?.toString() ?? 'number_choice';
+    if (mode != 'number_choice' && mode != 'number_entry') return null;
     final List<int> options;
-    try {
-      final decoded = jsonDecode(data['options']?.toString() ?? '[]');
-      if (decoded is! List || decoded.length != 3) return null;
-      options = decoded.cast<int>().toList();
-      if (options.toSet().length != 3 ||
-          options.any((value) => value < 10 || value > 99)) {
+    if (mode == 'number_entry') {
+      options = const [];
+    } else {
+      try {
+        final decoded = jsonDecode(data['options']?.toString() ?? '[]');
+        if (decoded is! List || decoded.length != 3) return null;
+        options = decoded.cast<int>().toList();
+        if (options.toSet().length != 3 ||
+            options.any((value) => value < 10 || value > 99)) {
+          return null;
+        }
+      } catch (_) {
         return null;
       }
-    } catch (_) {
-      return null;
     }
 
     String? optionalField(String key) {
@@ -109,6 +115,7 @@ class FcmService {
       challengeId: challengeId,
       nonce: nonce,
       options: options,
+      mode: mode,
       expiresAt: expiry,
       userId: data['user_id']?.toString() ?? '',
       account: data['account']?.toString() ?? '',

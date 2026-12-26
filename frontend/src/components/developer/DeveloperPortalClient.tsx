@@ -130,7 +130,7 @@ const operations: Operation[] = [
     title: 'Create mobile push challenge',
     method: 'POST',
     path: '/users/:userId/push-login-challenges',
-    summary: 'Sends a number-matching request to paired mobile devices. Expires after one minute.',
+    summary: 'Use {} for the workspace default or set verificationMode to number_entry or number_choice. Display challengeNumber at sign-in. Downgrades require permission (403). Typed entry requires an updated device (409). Expires in one minute.',
     auth: 'key',
     fields: ['userId'],
     body: '{}',

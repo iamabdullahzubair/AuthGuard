@@ -28,12 +28,13 @@ export async function listEndUsers(tenantId, { search, limit, offset }) {
   return { users: rows.rows, total: count.rows[0].total };
 }
 
-export async function findEndUser(tenantId, userId) {
+export async function findEndUser(tenantId, userId, lockPolicy = false) {
   const result = await requestDb().query(
-    `SELECT u.id, u.tenant_id, u.external_id, u.email, u.status, u.two_factor_enabled, u.created_at, u.updated_at, t.name AS tenant_name, t.auth_policy, t.push_enabled
+    `SELECT u.id, u.tenant_id, u.external_id, u.email, u.status, u.two_factor_enabled, u.created_at, u.updated_at,
+            t.name AS tenant_name, t.auth_policy, t.push_enabled, t.verification_mode, t.allow_push_mode_downgrade
      FROM end_users u
      JOIN tenants t ON t.id = u.tenant_id
-     WHERE u.tenant_id = $1 AND u.id = $2`,
+     WHERE u.tenant_id = $1 AND u.id = $2 ${lockPolicy ? 'FOR SHARE OF t' : ''}`,
     [tenantId, userId]
   );
   return result.rows[0] || null;
@@ -474,6 +475,7 @@ export async function createPushLoginChallenge({
   nonce,
   challengeNumber,
   challengeOptions,
+  verificationMode = 'number_choice',
   expiresAt,
   requestIp = null,
   requestUserAgent = null,
@@ -481,10 +483,10 @@ export async function createPushLoginChallenge({
 }) {
   const result = await requestDb().query(
     `INSERT INTO end_user_login_challenges (
-       id, tenant_id, end_user_id, token_hash, nonce, challenge_number, challenge_options, expires_at,
-       request_ip, request_user_agent, request_location
+       id, tenant_id, end_user_id, token_hash, nonce, challenge_number, challenge_options,
+       verification_mode, expires_at, request_ip, request_user_agent, request_location
      )
-     SELECT $1, u.tenant_id, u.id, $4, $5, $6, $7::jsonb, $8, $9, $10, $11
+     SELECT $1, u.tenant_id, u.id, $4, $5, $6, $7::jsonb, $8, $9, $10, $11, $12
        FROM end_users u
        JOIN tenants t ON t.id = u.tenant_id
       WHERE u.tenant_id = $2 AND u.id = $3
@@ -498,6 +500,7 @@ export async function createPushLoginChallenge({
       nonce,
       challengeNumber,
       JSON.stringify(challengeOptions),
+      verificationMode,
       expiresAt,
       requestIp,
       requestUserAgent,
@@ -562,7 +565,7 @@ export async function getPushChallengeForPoll({ challengeId, tokenHash, tenantId
 export async function getPushChallengeForResponse(challengeId, deviceId) {
   const result = await requestDb().query(
     `SELECT c.id, c.tenant_id, c.end_user_id, c.nonce, c.challenge_number,
-            c.challenge_options, c.status, c.expires_at,
+            c.challenge_options, c.verification_mode, c.status, c.expires_at,
             u.email, d.public_key, d.device_name
        FROM end_user_login_challenges c
        JOIN end_users u ON u.id = c.end_user_id
@@ -579,7 +582,7 @@ export async function getPushChallengeForResponse(challengeId, deviceId) {
 
 export async function getDeviceForProof(deviceId) {
   const result = await requestDb().query(
-    `SELECT d.id, d.tenant_id, d.end_user_id, d.public_key, u.email, d.revoked_at,
+    `SELECT d.id, d.tenant_id, d.end_user_id, d.public_key, u.email, d.revoked_at, d.push_subscription->>'numberEntry' AS number_entry,
             (u.status='active' AND u.two_factor_enabled AND t.status='active'
              AND t.push_enabled AND d.status='active') AS can_poll
        FROM end_user_devices d
@@ -591,16 +594,25 @@ export async function getDeviceForProof(deviceId) {
   return result.rows[0] || null;
 }
 
-export async function listPendingPushChallengesForUser(tenantId, userId) {
+export async function setEntryCapability(deviceId, supported) {
+  await requestDb().query(
+    `UPDATE end_user_devices SET push_subscription=jsonb_set(push_subscription,'{numberEntry}',to_jsonb($2::boolean))
+       WHERE id=$1 AND revoked_at IS NULL AND push_subscription IS NOT NULL`,
+    [deviceId,supported]
+  );
+}
+
+export async function listPendingPushChallengesForUser(tenantId, userId, supportsEntry) {
   const result = await requestDb().query(
-    `SELECT id, nonce, challenge_options, expires_at,
+    `SELECT id, nonce, challenge_options, verification_mode, expires_at,
             request_ip, request_user_agent, request_location
        FROM end_user_login_challenges
       WHERE tenant_id = $1 AND end_user_id = $2
         AND status = 'pending' AND expires_at > NOW()
+        AND (verification_mode='number_choice' OR $3::boolean)
       ORDER BY created_at DESC
       LIMIT 5`,
-    [tenantId, userId]
+    [tenantId, userId, supportsEntry]
   );
   return result.rows;
 }
@@ -668,6 +680,6 @@ export async function cancelPushChallenge(challengeId) {
 
 export async function usePollingFallback(deviceId) {
   await requestDb().query(
-    `UPDATE end_user_devices SET push_subscription = jsonb_build_object('type','mobile_poll')
+    `UPDATE end_user_devices SET push_subscription = jsonb_build_object('type','mobile_poll','numberEntry',push_subscription->'numberEntry')
       WHERE id=$1 AND revoked_at IS NULL AND push_subscription->>'type'='fcm'`,[deviceId]);
 }

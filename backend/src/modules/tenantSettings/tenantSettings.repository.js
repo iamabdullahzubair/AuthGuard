@@ -4,7 +4,8 @@ import { recordAuditEvent } from '../audit/audit.service.js';
 
 export async function getTenantSettings(tenantId) {
   const result = await pool.query(
-    `SELECT id, name, slug, status, tier, branding, verification_mode, auth_policy, push_enabled, created_at
+    `SELECT id, name, slug, status, tier, branding, verification_mode, allow_push_mode_downgrade, push_policy_version,
+            auth_policy, push_enabled, created_at
        FROM tenants WHERE id = $1`,
     [tenantId]
   );
@@ -16,7 +17,7 @@ export async function updateTenantBranding({ tenantId, changes, actor, ipAddress
   try {
     await client.query('BEGIN');
     const currentResult = await client.query(
-      `SELECT branding, verification_mode FROM tenants WHERE id = $1 FOR UPDATE`,
+      `SELECT branding FROM tenants WHERE id = $1 FOR UPDATE`,
       [tenantId]
     );
     if (!currentResult.rowCount) {
@@ -25,12 +26,12 @@ export async function updateTenantBranding({ tenantId, changes, actor, ipAddress
     }
     const current = currentResult.rows[0];
     const branding = { ...(current.branding || {}), ...(changes.branding || {}) };
-    const verificationMode = changes.verificationMode || current.verification_mode;
     const updated = await client.query(
-      `UPDATE tenants SET branding = $2::jsonb, verification_mode = $3, updated_at = NOW()
+      `UPDATE tenants
+          SET branding = $2::jsonb, updated_at = NOW()
         WHERE id = $1
-        RETURNING id, name, slug, status, tier, branding, verification_mode, created_at`,
-      [tenantId, JSON.stringify(branding), verificationMode]
+        RETURNING id, name, slug, status, tier, branding, verification_mode, allow_push_mode_downgrade, created_at`,
+      [tenantId, JSON.stringify(branding)]
     );
     await recordAuditEvent(
       {
@@ -43,14 +44,59 @@ export async function updateTenantBranding({ tenantId, changes, actor, ipAddress
         ipAddress,
         userAgent,
         metadata: {
-          before: { branding: current.branding, verificationMode: current.verification_mode },
-          after: { branding, verificationMode },
+          before: { branding: current.branding },
+          after: { branding },
         },
       },
       client
     );
     await client.query('COMMIT');
     return updated.rows[0];
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function updateVerification(req, input) {
+  const client = await pool.connect();
+  const tenantId = req.tenant.id;
+  try {
+    await client.query('BEGIN');
+    const {
+      rows: [current],
+    } = await client.query(
+      'SELECT verification_mode, allow_push_mode_downgrade, push_policy_version, push_enabled FROM tenants WHERE id=$1 FOR UPDATE',
+      [tenantId]
+    );
+    if (!current || !current.push_enabled || current.push_policy_version !== input.version) {
+      await client.query('ROLLBACK');
+      return current && !current.push_enabled ? 'disabled' : null;
+    }
+    await client.query(
+      `UPDATE tenants SET verification_mode=$2, allow_push_mode_downgrade=$3,
+       push_policy_version=push_policy_version+1, updated_at=NOW() WHERE id=$1`,
+      [tenantId, input.verificationMode, input.allowPushModeDowngrade]
+    );
+    const context = getClientContext(req);
+    const after = { ...input, version: input.version + 1 };
+    await recordAuditEvent(
+      {
+        tenantId,
+        actorId: req.member.id,
+        actorEmail: req.member.email,
+        actorRole: req.member.role,
+        event: 'TENANT_PUSH_VERIFICATION_UPDATED',
+        ipAddress: context.ipAddress,
+        userAgent: context.userAgent,
+        metadata: { before: current, after },
+      },
+      client
+    );
+    await client.query('COMMIT');
+    return after;
   } catch (error) {
     await client.query('ROLLBACK');
     throw error;
@@ -125,28 +171,55 @@ export async function getTenantStats(tenantId) {
 }
 
 export async function setPolicy(req, policy, push) {
-  const tenantId=req.tenant.id;
-  const client=await pool.connect();
+  const tenantId = req.tenant.id;
+  const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const {rows:[before]}=await client.query(
-      'SELECT auth_policy,push_enabled FROM tenants WHERE id=$1 FOR UPDATE',[tenantId]);
-    await client.query('UPDATE tenants SET auth_policy=$2, push_enabled=$3, updated_at=NOW() WHERE id=$1',[tenantId,policy,push]);
-    await client.query(`UPDATE end_user_enrollments SET completed_at=NOW()
+    const {
+      rows: [before],
+    } = await client.query('SELECT auth_policy,push_enabled FROM tenants WHERE id=$1 FOR UPDATE', [
+      tenantId,
+    ]);
+    await client.query(
+      'UPDATE tenants SET auth_policy=$2, push_enabled=$3, updated_at=NOW() WHERE id=$1',
+      [tenantId, policy, push]
+    );
+    await client.query(
+      `UPDATE end_user_enrollments SET completed_at=NOW()
       WHERE tenant_id=$1 AND completed_at IS NULL AND
-      (($2='mobile' AND mode='authenticator') OR ($2='external' AND mode='authguard_mobile'))`,[tenantId,policy]);
-    if (!push) await client.query(`UPDATE end_user_login_challenges SET status='cancelled'
-      WHERE tenant_id=$1 AND status IN ('pending','approved')`,[tenantId]);
-    await client.query('SELECT refresh_auth_factors($1,NULL)',[tenantId]);
+      (($2='mobile' AND mode='authenticator') OR ($2='external' AND mode='authguard_mobile'))`,
+      [tenantId, policy]
+    );
+    if (!push)
+      await client.query(
+        `UPDATE end_user_login_challenges SET status='cancelled'
+      WHERE tenant_id=$1 AND status IN ('pending','approved')`,
+        [tenantId]
+      );
+    await client.query('SELECT refresh_auth_factors($1,NULL)', [tenantId]);
     const clientMeta = getClientContext(req);
-    await recordAuditEvent({
-      tenantId,actorId:req.member.id,actorEmail:req.member.email,actorRole:req.member.role,
-      event:'TENANT_AUTH_POLICY_UPDATED',ipAddress:clientMeta.ipAddress,userAgent:clientMeta.userAgent,
-      metadata:{before,after:{auth_policy:policy,push_enabled:push},...(clientMeta.location?{location:clientMeta.location}:{})},
-    },client);
+    await recordAuditEvent(
+      {
+        tenantId,
+        actorId: req.member.id,
+        actorEmail: req.member.email,
+        actorRole: req.member.role,
+        event: 'TENANT_AUTH_POLICY_UPDATED',
+        ipAddress: clientMeta.ipAddress,
+        userAgent: clientMeta.userAgent,
+        metadata: {
+          before,
+          after: { auth_policy: policy, push_enabled: push },
+          ...(clientMeta.location ? { location: clientMeta.location } : {}),
+        },
+      },
+      client
+    );
     await client.query('COMMIT');
-  } catch(error) {
+  } catch (error) {
     await client.query('ROLLBACK');
     throw error;
-  } finally { client.release(); }
+  } finally {
+    client.release();
+  }
 }

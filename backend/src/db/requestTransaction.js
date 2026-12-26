@@ -13,6 +13,8 @@ export function deferUntilCommit(callback) {
 }
 
 export async function inRequestTransaction(work) {
+  const active = requests.getStore();
+  if (active) return work(active.client);
   const client = await pool.connect();
   const callbacks = [];
   let result;

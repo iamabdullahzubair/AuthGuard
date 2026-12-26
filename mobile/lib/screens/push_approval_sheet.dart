@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:local_auth/local_auth.dart';
 
@@ -24,6 +25,8 @@ class PushApprovalSheet extends StatefulWidget {
 
 class _PushApprovalSheetState extends State<PushApprovalSheet> {
   final LocalAuthentication _localAuth = LocalAuthentication();
+  final TextEditingController _numberController = TextEditingController();
+  final _entryFocus = FocusNode();
   bool _submitting = false;
   String? _error;
   late Timer _timer;
@@ -49,6 +52,8 @@ class _PushApprovalSheetState extends State<PushApprovalSheet> {
   @override
   void dispose() {
     _timer.cancel();
+    _entryFocus.dispose();
+    _numberController.dispose();
     super.dispose();
   }
 
@@ -118,6 +123,10 @@ class _PushApprovalSheetState extends State<PushApprovalSheet> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final expired = _secondsLeft == 0;
+    final digits = _numberController.text;
+    final number = int.tryParse(digits);
+    final valid =
+        digits.length == 2 && number != null && number >= 10 && number <= 99;
 
     return SingleChildScrollView(
       padding: EdgeInsets.only(
@@ -197,39 +206,138 @@ class _PushApprovalSheetState extends State<PushApprovalSheet> {
             const SizedBox(height: 16),
           ],
           Text(
-            expired ? 'Request expired. Start a new sign-in to try again.' : 'Choose the matching number only if you started this sign-in.',
+            expired
+                ? 'Request expired. Start a new sign-in to try again.'
+                : widget.challenge.isNumberEntry
+                ? 'Type the 2-digit number shown on the sign-in screen to approve.'
+                : 'Choose the matching number only if you started this sign-in.',
             style: theme.textTheme.bodyMedium,
           ),
           const SizedBox(height: 14),
-          Row(
-            children: widget.challenge.options.map((numOption) {
-              return Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: FilledButton.tonal(
-                    onPressed: (_submitting || expired)
-                        ? null
-                        : () => _submit(
-                            decision: 'approved',
-                            chosenNumber: numOption,
+          if (widget.challenge.isNumberEntry) ...[
+            if (!expired)
+              const Text(
+                'Only approve if you started this sign-in. A wrong number denies the request.',
+              ),
+            const SizedBox(height: 12),
+            Center(
+              child: SizedBox(
+                width: 136,
+                height: 64,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    TextField(
+                      controller: _numberController,
+                      focusNode: _entryFocus,
+                      enabled: !_submitting && !expired,
+                      keyboardType: TextInputType.number,
+                      textInputAction: TextInputAction.done,
+                      textAlign: TextAlign.center,
+                      maxLength: 2,
+                      showCursor: false,
+                      enableInteractiveSelection: false,
+                      style: const TextStyle(color: Colors.transparent),
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      decoration: const InputDecoration(
+                        border: InputBorder.none,
+                        counterText: '',
+                        semanticCounterText: 'Two-digit sign-in number',
+                      ),
+                      onChanged: (_) => setState(() => _error = null),
+                      onTap: () => _numberController.selection =
+                          TextSelection.collapsed(offset: digits.length),
+                    ),
+                    IgnorePointer(
+                      child: ExcludeSemantics(
+                        child: ListenableBuilder(
+                          listenable: _entryFocus,
+                          builder: (context, _) => Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                            children: [
+                              for (int i = 0; i < 2; i++)
+                                Container(
+                                  width: 54,
+                                  height: 60,
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(
+                                      width: 2,
+                                      color:
+                                          _entryFocus.hasFocus &&
+                                              i == digits.length.clamp(0, 1)
+                                          ? theme.colorScheme.primary
+                                          : theme.colorScheme.outline,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    i < digits.length ? digits[i] : '',
+                                    style: theme.textTheme.headlineSmall,
+                                  ),
+                                ),
+                            ],
                           ),
-                    style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 18),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
+                        ),
                       ),
                     ),
-                    child: Text(
-                      numOption.toString().padLeft(2, '0'),
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
+                  ],
+                ),
+              ),
+            ),
+            if (!expired && digits.length == 2 && !valid)
+              Text(
+                'Enter a number from 10 to 99.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: theme.colorScheme.error),
+              ),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: _submitting || expired || !valid
+                  ? null
+                  : () {
+                      _entryFocus.unfocus();
+                      _submit(decision: 'approved', chosenNumber: number);
+                    },
+              icon: const Icon(Icons.check_rounded),
+              label: const Text('Approve Sign-In'),
+              style: FilledButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+          ] else
+            Row(
+              children: widget.challenge.options.map((numOption) {
+                return Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: FilledButton.tonal(
+                      onPressed: (_submitting || expired)
+                          ? null
+                          : () => _submit(
+                              decision: 'approved',
+                              chosenNumber: numOption,
+                            ),
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 18),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      child: Text(
+                        numOption.toString().padLeft(2, '0'),
+                        style: theme.textTheme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                     ),
                   ),
-                ),
-              );
-            }).toList(),
-          ),
+                );
+              }).toList(),
+            ),
           if (_error != null) ...[
             const SizedBox(height: 12),
             Text(
@@ -302,7 +410,9 @@ class _SignInContextCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.55),
+        color: theme.colorScheme.surfaceContainerHighest.withValues(
+          alpha: 0.55,
+        ),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
           color: theme.colorScheme.outlineVariant.withValues(alpha: 0.6),

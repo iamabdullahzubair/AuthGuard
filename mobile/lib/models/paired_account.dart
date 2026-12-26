@@ -32,53 +32,54 @@ class PairedAccount {
   });
 
   PairedAccount copyWith({bool? pinned}) => PairedAccount(
-        id: id,
-        account: account,
-        issuer: issuer,
-        secret: secret,
-        apiBaseUrl: apiBaseUrl,
-        deviceId: deviceId,
-        deviceName: deviceName,
-        privateKeyD: privateKeyD,
-        publicKeyX: publicKeyX,
-        publicKeyY: publicKeyY,
-        pairedAt: pairedAt,
-        pushCapable: pushCapable,
-        pinned: pinned ?? this.pinned,
-      );
+    id: id,
+    account: account,
+    issuer: issuer,
+    secret: secret,
+    apiBaseUrl: apiBaseUrl,
+    deviceId: deviceId,
+    deviceName: deviceName,
+    privateKeyD: privateKeyD,
+    publicKeyX: publicKeyX,
+    publicKeyY: publicKeyY,
+    pairedAt: pairedAt,
+    pushCapable: pushCapable,
+    pinned: pinned ?? this.pinned,
+  );
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'account': account,
-        'issuer': issuer,
-        'secret': secret,
-        'apiBaseUrl': apiBaseUrl,
-        'deviceId': deviceId,
-        'deviceName': deviceName,
-        'privateKeyD': privateKeyD,
-        'publicKeyX': publicKeyX,
-        'publicKeyY': publicKeyY,
-        'pairedAt': pairedAt.toIso8601String(),
-        'pushCapable': pushCapable,
-        'pinned': pinned,
-      };
+    'id': id,
+    'account': account,
+    'issuer': issuer,
+    'secret': secret,
+    'apiBaseUrl': apiBaseUrl,
+    'deviceId': deviceId,
+    'deviceName': deviceName,
+    'privateKeyD': privateKeyD,
+    'publicKeyX': publicKeyX,
+    'publicKeyY': publicKeyY,
+    'pairedAt': pairedAt.toIso8601String(),
+    'pushCapable': pushCapable,
+    'pinned': pinned,
+  };
 
   factory PairedAccount.fromJson(Map<String, dynamic> json) => PairedAccount(
-        id: json['id'] as String,
-        account: json['account'] as String,
-        issuer: (json['issuer'] as String?) ?? 'AuthGuard',
-        secret: json['secret'] as String,
-        apiBaseUrl: (json['apiBaseUrl'] as String?) ?? '',
-        deviceId: (json['deviceId'] as String?) ?? '',
-        deviceName: (json['deviceName'] as String?) ?? 'Android Device',
-        privateKeyD: (json['privateKeyD'] as String?) ?? '',
-        publicKeyX: (json['publicKeyX'] as String?) ?? '',
-        publicKeyY: (json['publicKeyY'] as String?) ?? '',
-        pairedAt: DateTime.tryParse((json['pairedAt'] as String?) ?? '') ??
-            DateTime.now(),
-        pushCapable: (json['pushCapable'] as bool?) ?? true,
-        pinned: (json['pinned'] as bool?) ?? false,
-      );
+    id: json['id'] as String,
+    account: json['account'] as String,
+    issuer: (json['issuer'] as String?) ?? 'AuthGuard',
+    secret: json['secret'] as String,
+    apiBaseUrl: (json['apiBaseUrl'] as String?) ?? '',
+    deviceId: (json['deviceId'] as String?) ?? '',
+    deviceName: (json['deviceName'] as String?) ?? 'Android Device',
+    privateKeyD: (json['privateKeyD'] as String?) ?? '',
+    publicKeyX: (json['publicKeyX'] as String?) ?? '',
+    publicKeyY: (json['publicKeyY'] as String?) ?? '',
+    pairedAt:
+        DateTime.tryParse((json['pairedAt'] as String?) ?? '') ??
+        DateTime.now(),
+    pushCapable: (json['pushCapable'] as bool?) ?? true,
+    pinned: (json['pinned'] as bool?) ?? false,
+  );
 
   static String encodeList(List<PairedAccount> items) =>
       jsonEncode(items.map((e) => e.toJson()).toList());
@@ -95,6 +96,7 @@ class PendingLoginChallenge {
   final String challengeId;
   final String nonce;
   final List<int> options;
+  final String mode;
   final DateTime expiresAt;
   final String userId;
   final String account;
@@ -108,6 +110,7 @@ class PendingLoginChallenge {
     required this.challengeId,
     required this.nonce,
     required this.options,
+    this.mode = 'number_choice',
     required this.expiresAt,
     required this.userId,
     required this.account,
@@ -117,6 +120,8 @@ class PendingLoginChallenge {
     this.userAgent,
     this.location,
   });
+
+  bool get isNumberEntry => mode == 'number_entry';
 
   bool get hasContext =>
       (ipAddress != null && ipAddress!.trim().isNotEmpty) ||
@@ -175,13 +180,24 @@ class PendingLoginChallenge {
     required String apiBaseUrl,
     required String deviceId,
   }) {
-    final rawOptions = (json['options'] as List<dynamic>? ?? [])
-        .map((e) => (e as num).toInt())
-        .toList();
+    final mode = json['mode']?.toString() ?? 'number_choice';
+    if (mode != 'number_entry' && mode != 'number_choice') {
+      throw const FormatException('Unsupported verification mode');
+    }
+    final rawOptions = mode == 'number_entry'
+        ? <int>[]
+        : (json['options'] as List<dynamic>? ?? []).cast<int>().toList();
+    if (mode == 'number_choice' &&
+        (rawOptions.length != 3 ||
+            rawOptions.toSet().length != 3 ||
+            rawOptions.any((n) => n < 10 || n > 99))) {
+      throw const FormatException('Invalid verification choices');
+    }
     return PendingLoginChallenge(
       challengeId: json['challengeId'] as String,
       nonce: json['nonce'] as String,
       options: rawOptions,
+      mode: mode,
       expiresAt: DateTime.parse(json['expiresAt'] as String),
       userId: json['userId'] as String,
       account: (json['account'] as String?) ?? '',

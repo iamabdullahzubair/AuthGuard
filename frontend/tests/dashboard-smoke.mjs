@@ -3,7 +3,16 @@ import http from 'node:http';
 import { once } from 'node:events';
 import next from 'next';
 
+const settings = {
+  name: 'Fixture Workspace',
+  branding: {},
+  authenticationPolicy: { allowExternalAuthenticator: true, allowAuthGuardMobile: true, allowPushLogin: true },
+  verificationMode: 'number_entry',
+  allowPushModeDowngrade: true,
+  pushPolicyVersion: 3,
+};
 const fixture = {
+  '/api/v2/tenant/settings': { tenant: settings },
   '/api/v2/auth/me': {
     member: { id: 'member', email: 'fixture@example.invalid', role: 'owner', isSuperAdmin: false },
     tenant: { id: 'test', name: 'Fixture Workspace', slug: 'test' },
@@ -52,6 +61,22 @@ try {
     assert.match(html, /Retry/);
     if (!path.endsWith('/stats')) assert.match(html, /Tenant activity and usage/);
   }
+  failure = undefined;
+  const branding = async () => {
+    const response = await fetch(base + '/dashboard/branding', {
+      headers: { cookie: 'authguard_session=fixture' },
+    });
+    assert.equal(response.status, 200);
+    return response.text();
+  };
+  const typed = await branding();
+  assert.match(typed, /Save verification/);
+  assert.match(typed, /Save branding/);
+  assert.match(typed, /less restrictive approval/);
+  settings.verificationMode = 'number_choice';
+  assert.doesNotMatch(await branding(), /less restrictive approval/);
+  settings.authenticationPolicy.allowPushLogin = false;
+  assert.match(await branding(), /Enable push login and save/);
   for (const [status, target] of [
     [401, '/login'],
     [403, '/access-denied'],

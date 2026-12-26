@@ -33,6 +33,13 @@ export async function schemaSnapshot(client) {
   return new Map(rows.map((row) => [row.kind + ' ' + row.name, row]));
 }
 
+// Both previous writers already restrict these fields to this set or use the
+// default. Retain the normal guard for all other constraints and definitions.
+const compatibleChecks = new Map([
+  ['constraint tenants.tenants_push_mode_valid', "CHECK ((verification_mode = ANY (ARRAY['number_choice'::text, 'number_entry'::text])))"],
+  ['constraint end_user_login_challenges.challenges_push_mode_valid', "CHECK (((verification_mode)::text = ANY ((ARRAY['number_choice'::character varying, 'number_entry'::character varying])::text[])))"],
+]);
+
 export function checkCompatibility(before, after) {
   for (const [key, old] of before) {
     if (after.get(key)?.definition !== old.definition) {
@@ -41,6 +48,7 @@ export function checkCompatibility(before, after) {
   }
   for (const [key, row] of after) {
     if (row.blocks_insert && !before.has(key) && before.has('relation ' + row.name.split('.')[0])) {
+      if (compatibleChecks.has(key) && compatibleChecks.get(key) === row.definition) continue;
       throw new Error('New restriction on existing writes: ' + key);
     }
   }

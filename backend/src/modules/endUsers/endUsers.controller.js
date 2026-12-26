@@ -75,7 +75,8 @@ const pushDecisionSchema = z.object({
     .min(80)
     .max(100)
     .regex(/^[A-Za-z0-9_-]+$/),
-});
+}).refine(input => input.decision !== 'approved' || input.chosen_number >= 10,
+  {message:'Approval requires a two-digit number',path:['chosen_number']});
 
 export const endUsersController = {
   async integrationUserStatus(req, res) {
@@ -318,11 +319,20 @@ export const endUsersController = {
   },
 
   async createPushLoginChallenge(req, res) {
+    const input = parse(
+      z
+        .object({
+          verificationMode: z.enum(['number_choice', 'number_entry']).optional(),
+        })
+        .strict(),
+      req.body ?? {}
+    );
     return APIResponse.success(
       res,
       await service.createPushLoginChallenge({
         tenantId: req.tenant.id,
         userId: req.params.userId,
+        verificationMode: input.verificationMode,
         req,
       }),
       { statusCode: 201, message: 'Push login request sent' }
@@ -371,6 +381,7 @@ export const endUsersController = {
         deviceId: input.device_id,
         ts: input.ts,
         signature: input.signature,
+        supportsEntry: req.get('X-AuthGuard-Number-Entry') === '1',
       })
     );
   },
@@ -381,7 +392,7 @@ export const endUsersController = {
       res,
       await service.completeMobileEnrollment({
         token: input.enroll_token,
-        subscription: input.push_subscription,
+        subscription: {...input.push_subscription, numberEntry: req.get('X-AuthGuard-Number-Entry') === '1'},
         publicKey: input.public_key,
         deviceName: input.device_name,
         code: input.totp_code,

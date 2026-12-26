@@ -461,8 +461,7 @@ export function ApiKeysClient({
           {`curl -X POST "$AUTHGUARD_API/api/v2/integration/users/$USER_ID/push-login-challenges" \\\n  -H "X-API-Key: $AUTHGUARD_API_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '{}'`}
         </pre>
         <p className="mt-3 text-[11px] leading-5 text-muted">
-          The response includes the challenge number shown to the user; the AuthGuard mobile app receives
-          three choices (one matches) in its push notification. It sends a signed-device response at{' '}
+          Display <code>challengeNumber</code> on the sign-in screen. The response includes the effective <code>verificationMode</code> and <code>overridden</code> flag. Pass <code>{'{"verificationMode":"number_entry"}'}</code> to require typed entry, or send an empty object for the workspace default. In <code>number_choice</code> the app gets three choices. In <code>number_entry</code> it gets no choices. A blocked downgrade returns 403 (PUSH_VERIFICATION_DOWNGRADE_DENIED). If no compatible device is available, 409 (PUSH_APP_UPDATE_REQUIRED) means the user must update and open the app. A wrong number denies the request. The app sends a signed-device response at{' '}
           <code>POST /api/v2/end-users/push-login/respond</code>. It signs the exact UTF-8 string{' '}
           <code>
             AuthGuard-Push-Login\nv1\n&lt;challenge_id&gt;\n&lt;nonce&gt;\n&lt;approved|denied&gt;\n&lt;chosen_number&gt;\n&lt;device_id&gt;
