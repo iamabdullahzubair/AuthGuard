@@ -795,7 +795,7 @@ export async function createPushLoginChallenge({
     event: 'END_USER_PUSH_LOGIN_REQUESTED',
     tenantId,
     targetEmail: endUser?.email,
-    actorRole: 'api_key',
+    actorRole: req.apiKey ? 'api_key' : req.member?.role || 'tenant_owner',
     metadata: {
       challengeId: id,
       deviceCount: devices.length,

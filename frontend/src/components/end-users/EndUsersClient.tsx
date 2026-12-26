@@ -14,6 +14,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Send,
   ShieldCheck,
   Smartphone,
   Trash2,
@@ -63,6 +64,15 @@ type Enrollment = {
   existingDeviceIds?: string[];
 };
 
+type TestPushState = {
+  challengeId: string;
+  challengeToken: string;
+  challengeNumber: number;
+  verificationMode: 'number_choice' | 'number_entry';
+  expiresAt: string;
+  status: 'pending' | 'approved' | 'consumed' | 'denied' | 'expired' | 'cancelled';
+};
+
 type UserPage = {
   users: EndUser[];
   pagination: {
@@ -105,6 +115,8 @@ export function EndUsersClient({
   const [removeTarget, setRemoveTarget] = useState<EndUser | null>(null);
   const [deviceTarget, setDeviceTarget] = useState<Device | null>(null);
   const [resetTarget, setResetTarget] = useState<EndUser | null>(null);
+  const [testPush, setTestPush] = useState<TestPushState | null>(null);
+  const [testPushBusy, setTestPushBusy] = useState(false);
 
   const refreshDevices = async (userId: string) => {
     const result = await apiRequest<Factors>(
@@ -152,6 +164,85 @@ export function EndUsersClient({
       window.clearInterval(timer);
     };
   }, [selected, enrollment, mode]);
+
+  useEffect(() => {
+    if (!testPush || testPush.status !== 'pending') return;
+    let stopped = false;
+    let pending = false;
+    const poll = async () => {
+      if (pending || stopped) return;
+      if (Date.now() >= Date.parse(testPush.expiresAt)) {
+        setTestPush((current) =>
+          current && current.challengeId === testPush.challengeId
+            ? { ...current, status: 'expired' }
+            : current
+        );
+        return;
+      }
+      pending = true;
+      try {
+        const result = await apiRequest<{ status: TestPushState['status'] }>(
+          `end-users/push-login-challenges/${encodeURIComponent(testPush.challengeId)}/poll`,
+          {
+            method: 'POST',
+            body: JSON.stringify({ challenge_token: testPush.challengeToken }),
+          }
+        );
+        if (stopped) return;
+        if (result.status !== 'pending') {
+          setTestPush((current) =>
+            current && current.challengeId === testPush.challengeId
+              ? { ...current, status: result.status }
+              : current
+          );
+        }
+      } catch {
+        // Retry transient poll failures until the challenge expires.
+      } finally {
+        pending = false;
+      }
+    };
+
+    const timer = window.setInterval(poll, 2000);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+    };
+  }, [testPush]);
+
+  async function sendTestPush(user: EndUser) {
+    setTestPushBusy(true);
+    setTestPush(null);
+    setNotice(null);
+    try {
+      const result = await apiRequest<{
+        challengeId: string;
+        challengeToken: string;
+        challengeNumber: number;
+        verificationMode?: 'number_choice' | 'number_entry';
+        expiresAt: string;
+      }>(`end-users/${encodeURIComponent(user.id)}/push-login-challenges`, {
+        method: 'POST',
+        body: JSON.stringify({}),
+      });
+      setTestPush({
+        challengeId: result.challengeId,
+        challengeToken: result.challengeToken,
+        challengeNumber: result.challengeNumber,
+        verificationMode:
+          result.verificationMode === 'number_entry' ? 'number_entry' : 'number_choice',
+        expiresAt: result.expiresAt,
+        status: 'pending',
+      });
+    } catch (error) {
+      setNotice({
+        kind: 'error',
+        text: error instanceof Error ? error.message : 'Could not send test push.',
+      });
+    } finally {
+      setTestPushBusy(false);
+    }
+  }
 
   async function loadPage(nextOffset: number, search = appliedQuery) {
     setBusy(true);
@@ -212,6 +303,7 @@ export function EndUsersClient({
   async function openUser(user: EndUser) {
     setSelected(user);
     setEnrollment(null);
+    setTestPush(null);
     setCode('');
     setDevices([]);
     setNotice(null);
@@ -649,6 +741,7 @@ export function EndUsersClient({
             if (event.target === event.currentTarget) {
               setSelected(null);
               setEnrollment(null);
+              setTestPush(null);
             }
           }}
         >
@@ -673,6 +766,7 @@ export function EndUsersClient({
                 onClick={() => {
                   setSelected(null);
                   setEnrollment(null);
+                  setTestPush(null);
                 }}
                 aria-label="Close"
                 className="rounded-lg p-2 text-[#8d9991] hover:bg-[#f1f4f2]"
@@ -700,16 +794,73 @@ export function EndUsersClient({
                 </span>
               </div>
               {selected.twoFactorEnabled && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNotice(null);
-                    setResetTarget(selected);
-                  }}
-                  className="mt-3 inline-flex h-8 items-center gap-2 rounded-lg border border-[#f0d8d2] px-3 text-[10px] font-semibold text-[#a35446] hover:bg-[#fff6f3]"
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNotice(null);
+                      setResetTarget(selected);
+                    }}
+                    className="inline-flex h-8 items-center gap-2 rounded-lg border border-[#f0d8d2] px-3 text-[10px] font-semibold text-[#a35446] hover:bg-[#fff6f3]"
+                  >
+                    <RefreshCw size={12} /> Reset authenticator and devices
+                  </button>
+                  {policy?.allowPushLogin && selected.status === 'active' && (
+                    <button
+                      type="button"
+                      disabled={testPushBusy}
+                      onClick={() => void sendTestPush(selected)}
+                      className="inline-flex h-8 items-center gap-2 rounded-lg border border-[#cde2d5] bg-wash px-3 text-[10px] font-semibold text-iris hover:bg-[#dff0e5] disabled:opacity-50"
+                    >
+                      <Send size={12} /> {testPushBusy ? 'Sending…' : 'Send test push'}
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {testPush && (
+                <div
+                  role="status"
+                  className={`mt-3 rounded-xl border p-3.5 text-[11px] ${
+                    testPush.status === 'approved' || testPush.status === 'consumed'
+                      ? 'border-[#b9e0c6] bg-[#eef9f1] text-[#21633a]'
+                      : testPush.status === 'denied'
+                        ? 'border-[#f0c7be] bg-[#fff4f2] text-[#9b3d2b]'
+                        : testPush.status === 'pending'
+                          ? 'border-line bg-mist text-ink'
+                          : 'border-[#eddcb3] bg-[#fff9ea] text-[#836019]'
+                  }`}
                 >
-                  <RefreshCw size={12} /> Reset authenticator and devices
-                </button>
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <div className="font-semibold">
+                        {testPush.status === 'pending' && 'Waiting for user response…'}
+                        {(testPush.status === 'approved' || testPush.status === 'consumed') &&
+                          'User approved the push request'}
+                        {testPush.status === 'denied' && 'User denied the push request'}
+                        {testPush.status === 'expired' && 'Test push expired'}
+                        {testPush.status === 'cancelled' && 'Test push cancelled'}
+                      </div>
+                      <div className="mt-1 text-[10px] opacity-80">
+                        {testPush.verificationMode === 'number_entry'
+                          ? 'User must type this 2-digit number in AuthGuard Mobile:'
+                          : 'User must choose this matching number in AuthGuard Mobile:'}
+                      </div>
+                    </div>
+                    <span className="rounded-lg bg-white px-3 py-1.5 font-mono text-[20px] font-bold tracking-[0.12em] text-ink shadow-sm">
+                      {String(testPush.challengeNumber).padStart(2, '0')}
+                    </span>
+                  </div>
+                  <div className="mt-2.5 flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => setTestPush(null)}
+                      className="text-[10px] font-semibold underline opacity-80 hover:opacity-100"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                </div>
               )}
 
               {!policy && <p role="alert">Could not load authentication policy. Reload to enroll.</p>}

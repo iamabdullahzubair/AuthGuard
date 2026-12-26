@@ -55,6 +55,16 @@ router.post(
 );
 router.get('/:userId/devices', wrap(endUsersController.devices));
 router.delete('/:userId/devices/:deviceId', wrap(endUsersController.revokeDevice));
+router.post(
+  '/:userId/push-login-challenges',
+  limitPushLoginCreation,
+  wrap(endUsersController.createPushLoginChallenge)
+);
+router.post(
+  '/push-login-challenges/:challengeId/poll',
+  limitPushLoginPolls,
+  wrap(endUsersController.pollPushLoginChallenge)
+);
 
 export const endUserIntegrationRouter = Router();
 
