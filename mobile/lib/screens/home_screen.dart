@@ -768,7 +768,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(22),
                           side: BorderSide(
-                            color: theme.colorScheme.outlineVariant,
+                            color: item.pushCapable
+                                ? theme.colorScheme.primary.withValues(alpha: 0.45)
+                                : theme.colorScheme.outlineVariant,
                           ),
                         ),
                         child: InkWell(
@@ -794,14 +796,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                   children: [
                                     CircleAvatar(
                                       radius: 20,
-                                      backgroundColor:
-                                          theme.colorScheme.primaryContainer,
+                                      backgroundColor: item.pushCapable
+                                          ? theme.colorScheme.primaryContainer
+                                          : theme.colorScheme.surfaceContainerHighest,
                                       child: Icon(
                                         item.pushCapable
-                                            ? Icons.verified_user_outlined
+                                            ? Icons.verified_user_rounded
                                             : Icons.key_rounded,
                                         size: 20,
-                                        color: theme.colorScheme.secondary,
+                                        color: item.pushCapable
+                                            ? theme.colorScheme.primary
+                                            : theme.colorScheme.onSurfaceVariant,
                                       ),
                                     ),
                                     const SizedBox(width: 12),
@@ -827,6 +832,54 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                                       .colorScheme
                                                       .onSurfaceVariant,
                                                 ),
+                                          ),
+                                          const SizedBox(height: 6),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                              vertical: 3,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: item.pushCapable
+                                                  ? theme.colorScheme.primaryContainer
+                                                      .withValues(alpha: 0.7)
+                                                  : theme.colorScheme
+                                                      .surfaceContainerHighest,
+                                              borderRadius: BorderRadius.circular(20),
+                                            ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(
+                                                  item.pushCapable
+                                                      ? Icons.verified_user_rounded
+                                                      : Icons.key_rounded,
+                                                  size: 12,
+                                                  color: item.pushCapable
+                                                      ? theme.colorScheme.primary
+                                                      : theme.colorScheme
+                                                          .onSurfaceVariant,
+                                                ),
+                                                const SizedBox(width: 4),
+                                                Flexible(
+                                                  child: Text(
+                                                    item.pushCapable
+                                                        ? 'AuthGuard · Push'
+                                                        : 'External · TOTP',
+                                                    maxLines: 1,
+                                                    overflow: TextOverflow.ellipsis,
+                                                    style: theme.textTheme.labelSmall
+                                                        ?.copyWith(
+                                                          fontWeight: FontWeight.w600,
+                                                          color: item.pushCapable
+                                                              ? theme.colorScheme.primary
+                                                              : theme.colorScheme
+                                                                  .onSurfaceVariant,
+                                                        ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
                                           ),
                                         ],
                                       ),
