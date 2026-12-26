@@ -7,6 +7,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Modal } from '@/components/ui/Modal';
 import { SelectField } from '@/components/ui/SelectField';
 import {
+  Check,
   CircleAlert,
   Code2,
   Copy,
@@ -56,6 +57,7 @@ export function ApiKeysClient({
   const [scopes, setScopes] = useState<string[]>(recommendedScopes);
   const [expiresInDays, setExpiresInDays] = useState('365');
   const [newKey, setNewKey] = useState<(ApiKey & { secret: string }) | null>(null);
+  const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<null | {
     kind: 'success' | 'error';
@@ -475,22 +477,30 @@ export function ApiKeysClient({
       </section>
 
       {creating && (
-        <Modal open title="Create tenant API key" size="sm" onClose={() => setCreating(false)}>
-            <form onSubmit={create} className="space-y-4">
-              <div>
-                <label htmlFor="key-name" className="label">
-                  Key name
-                </label>
-                <input
-                  id="key-name"
-                  name="name"
-                  className="field text-[12px]"
-                  placeholder="Production onboarding"
-                  minLength={2}
-                  maxLength={80}
-                  required
-                />
-              </div>
+        <Modal
+          open
+          size="lg"
+          icon={<KeyRound size={18} />}
+          title="Create tenant API key"
+          subtitle="Issue a scoped credential for your backend integration."
+          onClose={() => setCreating(false)}
+        >
+          <form onSubmit={create} className="space-y-5">
+            <div>
+              <label htmlFor="key-name" className="label">
+                Key name
+              </label>
+              <input
+                id="key-name"
+                name="name"
+                className="field text-[12px]"
+                placeholder="Production onboarding"
+                minLength={2}
+                maxLength={80}
+                required
+              />
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <span className="label">Environment</span>
                 <SelectField
@@ -506,40 +516,12 @@ export function ApiKeysClient({
                 />
               </div>
               <div>
-                <span className="label">Permissions</span>
-                <div className="mt-2 space-y-2 rounded-xl border border-line bg-mist p-3">
-                  {apiScopes.map(([scope, description]) => (
-                    <label
-                      key={scope}
-                      className="flex items-start gap-2 text-[11px] text-[#607268]"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={scopes.includes(scope)}
-                        onChange={(event) =>
-                          setScopes((current) =>
-                            event.target.checked
-                              ? [...current, scope]
-                              : current.filter((value) => value !== scope)
-                          )
-                        }
-                        className="mt-0.5"
-                      />
-                      <span>
-                        <code className="font-mono font-semibold text-ink">{scope}</code>
-                        <span className="ml-2 text-muted">{description}</span>
-                      </span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-              <div>
                 <span className="label">Key expiry</span>
                 <SelectField
                   ariaLabel="Key expiry"
                   value={expiresInDays}
                   onChange={setExpiresInDays}
-                  className="mt-1.5 h-10 text-[12px]"
+                  className="h-10 text-[12px]"
                   options={[
                     { value: '30', label: '30 days' },
                     { value: '90', label: '90 days' },
@@ -548,22 +530,51 @@ export function ApiKeysClient({
                   ]}
                 />
               </div>
-              <div className="flex justify-end gap-2 border-t border-line pt-4">
-                <button
-                  type="button"
-                  className="btn-secondary h-9 px-4 text-[12px]"
-                  onClick={() => setCreating(false)}
-                >
-                  Cancel
-                </button>
-                <button
-                  className="btn-primary h-9 px-4 text-[12px]"
-                  disabled={busy || !scopes.length}
-                >
-                  {busy ? 'Creating…' : 'Create key'}
-                </button>
+            </div>
+            <div>
+              <span className="label">Permissions</span>
+              <div className="mt-2 space-y-2 rounded-xl border border-line bg-mist p-3.5">
+                {apiScopes.map(([scope, description]) => (
+                  <label
+                    key={scope}
+                    className="flex cursor-pointer items-start gap-2.5 rounded-lg px-2 py-1.5 text-[11px] text-[#607268] transition hover:bg-white/70"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={scopes.includes(scope)}
+                      onChange={(event) =>
+                        setScopes((current) =>
+                          event.target.checked
+                            ? [...current, scope]
+                            : current.filter((value) => value !== scope)
+                        )
+                      }
+                      className="mt-0.5"
+                    />
+                    <span className="min-w-0">
+                      <code className="font-mono font-semibold text-ink">{scope}</code>
+                      <span className="ml-2 text-muted">{description}</span>
+                    </span>
+                  </label>
+                ))}
               </div>
-            </form>
+            </div>
+            <div className="flex justify-end gap-2 border-t border-line pt-4">
+              <button
+                type="button"
+                className="btn-secondary h-9 px-4 text-[12px]"
+                onClick={() => setCreating(false)}
+              >
+                Cancel
+              </button>
+              <button
+                className="btn-primary h-9 px-4 text-[12px]"
+                disabled={busy || !scopes.length}
+              >
+                {busy ? 'Creating…' : 'Create key'}
+              </button>
+            </div>
+          </form>
         </Modal>
       )}
 
@@ -643,26 +654,47 @@ export function ApiKeysClient({
           subtitle="This is the only time the full key will be shown. Store it in a secure environment variable before closing."
           closeOnBackdrop={false}
           showCloseButton={false}
-          onClose={() => setNewKey(null)}
+          onClose={() => {
+            setCopied(false);
+            setNewKey(null);
+          }}
         >
-            <div className="flex items-center gap-2 rounded-xl border border-[#e3eae5] bg-mist p-3">
-              <code className="min-w-0 flex-1 break-all text-[11px] text-ink">
-                {newKey.secret}
-              </code>
-              <button
-                onClick={() => navigator.clipboard.writeText(newKey.secret)}
-                aria-label="Copy API key"
-                className="rounded-lg p-2 text-[#668273] hover:bg-white"
-              >
-                <Copy size={14} />
-              </button>
-            </div>
+          <div className="flex items-center gap-2 rounded-xl border border-[#e3eae5] bg-mist p-3">
+            <code className="min-w-0 flex-1 break-all font-mono text-[11px] text-ink">
+              {newKey.secret}
+            </code>
             <button
-              onClick={() => setNewKey(null)}
-              className="btn-primary mt-5 h-10 w-full justify-center text-[12px]"
+              type="button"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(newKey.secret);
+                  setCopied(true);
+                  window.setTimeout(() => setCopied(false), 2000);
+                } catch {
+                  setCopied(false);
+                }
+              }}
+              aria-label={copied ? 'API key copied' : 'Copy API key'}
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition ${
+                copied
+                  ? 'border-[#b9e0c6] bg-[#eef9f1] text-[#21633a]'
+                  : 'border-line bg-white text-[#53685d] hover:border-[#cfdcd3] hover:text-ink'
+              }`}
             >
-              I have saved the key
+              {copied ? <Check size={13} /> : <Copy size={13} />}
+              {copied ? 'Copied' : 'Copy'}
             </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setCopied(false);
+              setNewKey(null);
+            }}
+            className="btn-primary mt-5 h-10 w-full justify-center text-[12px]"
+          >
+            I have saved the key
+          </button>
         </Modal>
       )}
 
