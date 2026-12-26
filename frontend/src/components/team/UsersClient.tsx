@@ -4,6 +4,7 @@ import { FormEvent, useMemo, useState } from 'react';
 import { apiRequest } from '@/lib/api';
 import { ClientDateTime } from '@/components/ClientDateTime';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { Modal } from '@/components/ui/Modal';
 import {
   Check,
   CircleAlert,
@@ -341,43 +342,15 @@ export function UsersClient({
       </section>
 
       {creating && (
-        <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-midnight/45 p-4 backdrop-blur-[3px]"
-          role="presentation"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setCreating(false);
-          }}
+        <Modal
+          open
+          size="md"
+          icon={<UserRound size={18} />}
+          title="Add a team member"
+          subtitle="Create a sign-in for someone in your workspace."
+          onClose={() => setCreating(false)}
         >
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="create-member-title"
-            className="surface-shadow w-full max-w-[470px] rounded-[22px] border border-white/70 bg-white p-6 sm:p-7"
-          >
-            <div className="flex items-start justify-between">
-              <div>
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-wash text-iris">
-                  <UserRound size={18} />
-                </span>
-                <h2
-                  id="create-member-title"
-                  className="mt-4 text-[19px] font-semibold tracking-[-.04em] text-ink"
-                >
-                  Add a team member
-                </h2>
-                <p className="mt-1 text-[12px] leading-5 text-muted">
-                  Create a sign-in for someone in your workspace.
-                </p>
-              </div>
-              <button
-                onClick={() => setCreating(false)}
-                className="rounded-lg p-2 text-[#8d9991] hover:bg-[#f1f4f2]"
-                aria-label="Close dialog"
-              >
-                <X size={16} />
-              </button>
-            </div>
-            <form onSubmit={addMember} className="mt-6 space-y-4">
+            <form onSubmit={addMember} className="space-y-4">
               <div>
                 <label className="label" htmlFor="member-email">
                   Member email
@@ -448,8 +421,7 @@ export function UsersClient({
                 </button>
               </div>
             </form>
-          </section>
-        </div>
+        </Modal>
       )}
 
       <ConfirmDialog

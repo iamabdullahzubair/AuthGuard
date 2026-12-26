@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useState } from 'react';
 import { apiRequest } from '@/lib/api';
 import { ClientDateTime } from '@/components/ClientDateTime';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { Modal } from '@/components/ui/Modal';
 import { SelectField } from '@/components/ui/SelectField';
 import {
   CircleAlert,
@@ -474,19 +475,8 @@ export function ApiKeysClient({
       </section>
 
       {creating && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-midnight/45 p-4 backdrop-blur-[3px]">
-          <section
-            role="dialog"
-            aria-modal="true"
-            className="surface-shadow w-full max-w-[430px] rounded-[22px] bg-white p-6"
-          >
-            <div className="flex items-center justify-between">
-              <h2 className="text-[18px] font-semibold text-ink">Create tenant API key</h2>
-              <button onClick={() => setCreating(false)} aria-label="Close">
-                <X size={16} />
-              </button>
-            </div>
-            <form onSubmit={create} className="mt-5 space-y-4">
+        <Modal open title="Create tenant API key" size="sm" onClose={() => setCreating(false)}>
+            <form onSubmit={create} className="space-y-4">
               <div>
                 <label htmlFor="key-name" className="label">
                   Key name
@@ -574,29 +564,19 @@ export function ApiKeysClient({
                 </button>
               </div>
             </form>
-          </section>
-        </div>
+        </Modal>
       )}
 
       {rotateTarget && (
-        <div className="fixed inset-0 z-[65] flex items-center justify-center bg-midnight/45 p-4 backdrop-blur-[3px]">
-          <section
-            role="dialog"
-            aria-modal="true"
-            className="surface-shadow w-full max-w-[440px] rounded-[22px] bg-white p-6"
-          >
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-[18px] font-semibold text-ink">Rotate API key</h2>
-                <p className="mt-1 text-[11px] text-muted">
-                  {rotateTarget.name} · replacement keeps the same permissions
-                </p>
-              </div>
-              <button onClick={() => setRotateTarget(null)} aria-label="Close">
-                <X size={16} />
-              </button>
-            </div>
-            <div className="mt-5 space-y-4">
+        <Modal
+          open
+          title="Rotate API key"
+          subtitle={`${rotateTarget.name} · replacement keeps the same permissions`}
+          size="sm"
+          zIndexClass="z-[65]"
+          onClose={() => setRotateTarget(null)}
+        >
+            <div className="space-y-4">
               <div>
                 <span className="label">Previous key grace period</span>
                 <SelectField
@@ -648,26 +628,24 @@ export function ApiKeysClient({
                 </button>
               </div>
             </div>
-          </section>
-        </div>
+        </Modal>
       )}
 
       {newKey && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-midnight/50 p-4 backdrop-blur-[3px]">
-          <section
-            role="alertdialog"
-            aria-modal="true"
-            className="surface-shadow w-full max-w-[500px] rounded-[22px] bg-white p-6"
-          >
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#fff5dd] text-[#94722a]">
-              <KeyRound size={18} />
-            </div>
-            <h2 className="mt-4 text-[18px] font-semibold text-[#24352c]">Copy your API key</h2>
-            <p className="mt-2 text-[12px] leading-5 text-[#79867e]">
-              This is the only time the full key will be shown. Store it in a secure environment
-              variable before closing.
-            </p>
-            <div className="mt-4 flex items-center gap-2 rounded-xl border border-[#e3eae5] bg-mist p-3">
+        <Modal
+          open
+          role="alertdialog"
+          size="md"
+          zIndexClass="z-[70]"
+          icon={<KeyRound size={18} />}
+          iconTone="bg-[#fff5dd] text-[#94722a]"
+          title="Copy your API key"
+          subtitle="This is the only time the full key will be shown. Store it in a secure environment variable before closing."
+          closeOnBackdrop={false}
+          showCloseButton={false}
+          onClose={() => setNewKey(null)}
+        >
+            <div className="flex items-center gap-2 rounded-xl border border-[#e3eae5] bg-mist p-3">
               <code className="min-w-0 flex-1 break-all text-[11px] text-ink">
                 {newKey.secret}
               </code>
@@ -685,8 +663,7 @@ export function ApiKeysClient({
             >
               I have saved the key
             </button>
-          </section>
-        </div>
+        </Modal>
       )}
 
       <ConfirmDialog

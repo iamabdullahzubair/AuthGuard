@@ -19,6 +19,7 @@ import { useRouter } from 'next/navigation';
 import { apiRequest } from '@/lib/api';
 import { ClientDateTime } from '@/components/ClientDateTime';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { Modal } from '@/components/ui/Modal';
 import { SelectField } from '@/components/ui/SelectField';
 import type { TenantSummary } from '@/app/admin/tenants/page';
 
@@ -480,36 +481,22 @@ export function AdminConsole({
       </section>
 
       {showCreate && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-midnight/45 p-4">
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="tenant-dialog-title"
-            className="my-auto w-full max-w-lg rounded-2xl border border-line bg-white p-6 shadow-2xl"
-          >
-            <div className="flex items-start justify-between">
-              <div>
-                <h2 id="tenant-dialog-title" className="text-[17px] font-semibold text-ink">
-                  {created ? 'Tenant credentials' : 'Onboard tenant'}
-                </h2>
-                <p className="mt-1 text-[12px] text-muted">
-                  {created
-                    ? 'Share these one time with the tenant owner.'
-                    : 'Create a workspace and owner account.'}
-                </p>
-              </div>
-              <button
-                onClick={() => {
-                  setShowCreate(false);
-                  setCreated(null);
-                }}
-                className="rounded-lg px-2 py-1 text-sm text-muted hover:bg-[#f5f8f6]"
-              >
-                Close
-              </button>
-            </div>
+        <Modal
+          open
+          size="lg"
+          title={created ? 'Tenant credentials' : 'Onboard tenant'}
+          subtitle={
+            created
+              ? 'Share these one time with the tenant owner.'
+              : 'Create a workspace and owner account.'
+          }
+          onClose={() => {
+            setShowCreate(false);
+            setCreated(null);
+          }}
+        >
             {created ? (
-              <div className="mt-5 space-y-3">
+              <div className="space-y-3">
                 <div className="rounded-xl border border-[#dce7df] bg-[#f6faf7] p-4 text-[12px] leading-6 text-ink">
                   <div>
                     <b>Workspace:</b> {created.name} ({created.tier})
@@ -649,26 +636,18 @@ export function AdminConsole({
                 </div>
               </form>
             )}
-          </section>
-        </div>
+        </Modal>
       )}
 
       {resetTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-midnight/45 p-4">
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="reset-dialog-title"
-            className="w-full max-w-md rounded-2xl border border-line bg-white p-6 shadow-2xl"
-          >
-            <h2 id="reset-dialog-title" className="text-[17px] font-semibold text-ink">
-              Reset owner password
-            </h2>
-            <p className="mt-1 text-[12px] leading-5 text-muted">
-              Set a temporary password for {resetTarget.ownerEmail}. Their current sessions will
-              end, and the owner must change the password at next sign in.
-            </p>
-            <form onSubmit={resetOwnerPassword} className="mt-5 space-y-3">
+        <Modal
+          open
+          size="md"
+          title="Reset owner password"
+          subtitle={`Set a temporary password for ${resetTarget.ownerEmail}. Their current sessions will end, and the owner must change the password at next sign in.`}
+          onClose={() => setResetTarget(null)}
+        >
+            <form onSubmit={resetOwnerPassword} className="space-y-3">
               {formError && (
                 <div
                   role="alert"
@@ -711,8 +690,7 @@ export function AdminConsole({
                 </button>
               </div>
             </form>
-          </section>
-        </div>
+        </Modal>
       )}
       {statusChangeTarget && (
         <ConfirmDialog

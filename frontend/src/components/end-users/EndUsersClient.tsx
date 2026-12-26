@@ -5,6 +5,7 @@ import Image from 'next/image';
 import { apiRequest } from '@/lib/api';
 import { ClientDateTime } from '@/components/ClientDateTime';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { Modal } from '@/components/ui/Modal';
 import { SelectField } from '@/components/ui/SelectField';
 import {
   CircleAlert,
@@ -690,7 +691,7 @@ export function EndUsersClient({
       </section>
 
       {creating && (
-        <Modal title="Add end user" close={() => setCreating(false)}>
+        <Modal open title="Add end user" size="sm" onClose={() => setCreating(false)}>
           <form onSubmit={create} className="space-y-4">
             <div>
               <label className="label" htmlFor="end-user-email">
@@ -735,47 +736,19 @@ export function EndUsersClient({
       )}
 
       {selected && (
-        <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-midnight/45 p-4 backdrop-blur-[3px]"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) {
-              setSelected(null);
-              setEnrollment(null);
-              setTestPush(null);
-            }
+        <Modal
+          open
+          size="lg"
+          icon={<KeyRound size={18} />}
+          title={selected.email}
+          subtitle={`Authenticator status: ${selected.twoFactorEnabled ? 'enabled' : 'not enrolled'} · ${devices.length} factor${devices.length === 1 ? '' : 's'}`}
+          onClose={() => {
+            setSelected(null);
+            setEnrollment(null);
+            setTestPush(null);
           }}
         >
-          <section
-            role="dialog"
-            aria-modal="true"
-            className="surface-shadow max-h-[92vh] w-full max-w-[560px] overflow-y-auto rounded-[22px] border border-white/70 bg-white p-6 sm:p-7"
-          >
-            <div className="flex items-start justify-between">
-              <div>
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-wash text-iris">
-                  <KeyRound size={18} />
-                </span>
-                <h2 className="mt-4 text-[18px] font-semibold text-ink">{selected.email}</h2>
-                <p className="mt-1 text-[12px] text-muted">
-                  Authenticator status: {selected.twoFactorEnabled ? 'enabled' : 'not enrolled'} ·{' '}
-                  {devices.length} factor
-                  {devices.length === 1 ? '' : 's'}
-                </p>
-              </div>
-              <button
-                onClick={() => {
-                  setSelected(null);
-                  setEnrollment(null);
-                  setTestPush(null);
-                }}
-                aria-label="Close"
-                className="rounded-lg p-2 text-[#8d9991] hover:bg-[#f1f4f2]"
-              >
-                <X size={16} />
-              </button>
-            </div>
-
-            <div className="mt-5 rounded-xl border border-line p-4">
+          <div className="rounded-xl border border-line p-4">
               <div className="flex items-center justify-between">
                 <div>
                   <div className="text-[11px] font-semibold text-[#42544a]">TOTP factor</div>
@@ -1041,8 +1014,7 @@ export function EndUsersClient({
                 </div>
               )}
             </div>
-          </section>
-        </div>
+        </Modal>
       )}
 
       <ConfirmDialog
@@ -1099,38 +1071,6 @@ function Metric({ title, value }: { title: string; value: number }) {
     <div className="card flex flex-col justify-between p-2.5 sm:p-4">
       <div className="text-[10px] font-bold uppercase tracking-[.12em] text-muted">{title}</div>
       <div className="mt-1 text-[20px] font-semibold tracking-[-.04em] text-ink">{value}</div>
-    </div>
-  );
-}
-
-function Modal({
-  title,
-  close,
-  children,
-}: {
-  title: string;
-  close: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-midnight/45 p-4 backdrop-blur-[3px]">
-      <section
-        role="dialog"
-        aria-modal="true"
-        className="surface-shadow w-full max-w-[450px] rounded-[22px] border border-white/70 bg-white p-6 sm:p-7"
-      >
-        <div className="mb-5 flex items-center justify-between">
-          <h2 className="text-[18px] font-semibold text-ink">{title}</h2>
-          <button
-            onClick={close}
-            aria-label="Close"
-            className="rounded-lg p-2 text-[#8d9991] hover:bg-[#f1f4f2]"
-          >
-            <X size={16} />
-          </button>
-        </div>
-        {children}
-      </section>
     </div>
   );
 }
