@@ -6,7 +6,7 @@ import { Check, Code2, Copy } from 'lucide-react';
 type SdkLanguage = 'node' | 'python';
 
 const NODE_SNIPPETS = {
-  quickstart: `import { AuthGuardClient, AuthGuardError } from './sdks/node/src/index.js';
+  quickstart: `import { AuthGuardClient, AuthGuardError } from '@zunoo/authguard';
 
 const authguard = new AuthGuardClient({
   apiKey: process.env.AUTHGUARD_API_KEY,
@@ -69,7 +69,7 @@ await authguard.verifyPasskeyAuthentication(userId, {
   challengeId: authOptions.challengeId,
   response: browserAssertionResponse,
 });`,
-  webhooks: `import { verifyWebhookSignature } from './sdks/node/src/index.js';
+  webhooks: `import { verifyWebhookSignature } from '@zunoo/authguard';
 
 // Pass the RAW request body (Buffer or UTF-8 string), not parsed JSON
 const isValid = verifyWebhookSignature({
@@ -264,9 +264,16 @@ export function SdkDocsSection() {
       </div>
 
       <p className="mt-3 text-[11px] text-muted">
-        Source files live in{' '}
-        <code>{lang === 'node' ? 'sdks/node/' : 'sdks/python/'}</code> (no external runtime
-        packages required). Keep API keys strictly on your backend server.
+        {lang === 'node' ? (
+          <>
+            Install via <code>npm install @zunoo/authguard</code> (zero runtime dependencies).
+          </>
+        ) : (
+          <>
+            Source files live in <code>sdks/python/</code> (no external runtime packages required).
+          </>
+        )}{' '}
+        Keep API keys strictly on your backend server.
       </p>
 
       <div className="mt-4 space-y-4">

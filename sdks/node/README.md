@@ -1,17 +1,17 @@
-# `@authguard/node`
+# `@zunoo/authguard`
 
 Zero-dependency Node.js (>= 20) SDK for the AuthGuard MFA integration API and webhook signature verification.
 
 ## Install
 
 ```bash
-npm install ./sdks/node
+npm install @zunoo/authguard
 ```
 
 ## Quickstart
 
 ```js
-import { AuthGuardClient, AuthGuardError, verifyWebhookSignature } from '@authguard/node';
+import { AuthGuardClient, AuthGuardError, verifyWebhookSignature } from '@zunoo/authguard';
 
 const client = new AuthGuardClient({
   apiKey: process.env.AUTHGUARD_API_KEY,

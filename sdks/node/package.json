@@ -1,7 +1,10 @@
 {
-  "name": "@authguard/node",
+  "name": "@zunoo/authguard",
   "version": "1.0.0",
   "description": "Zero-dependency Node.js SDK for the AuthGuard MFA integration API and webhooks.",
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "main": "./src/index.js",
   "types": "./src/index.d.ts",
