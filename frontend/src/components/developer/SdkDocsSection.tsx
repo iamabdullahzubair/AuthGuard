@@ -270,7 +270,7 @@ export function SdkDocsSection() {
           </>
         ) : (
           <>
-            Source files live in <code>sdks/python/</code> (no external runtime packages required).
+            Install via <code>pip install zunoo-authguard</code> (zero runtime dependencies).
           </>
         )}{' '}
         Keep API keys strictly on your backend server.

@@ -1,11 +1,11 @@
-# `authguard` (Python SDK)
+# `zunoo-authguard` (Python SDK)
 
 Zero-dependency Python (>= 3.10) SDK for the AuthGuard MFA integration API and webhook signature verification.
 
 ## Install
 
 ```bash
-pip install ./sdks/python
+pip install zunoo-authguard
 ```
 
 ## Quickstart

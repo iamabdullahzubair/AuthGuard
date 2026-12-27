@@ -6,6 +6,7 @@ node_modules/
 .DS_Store
 .vscode/
 dist/
+*.egg-info/
 pgdata/
 nginx/ssl/*.pem
 firebase-service-account.json

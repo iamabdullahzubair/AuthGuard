@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "authguard"
+name = "zunoo-authguard"
 version = "1.0.0"
 description = "Zero-dependency Python SDK for the AuthGuard MFA integration API and webhooks."
 readme = "README.md"
