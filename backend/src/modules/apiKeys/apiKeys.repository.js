@@ -1,5 +1,12 @@
 import crypto from 'node:crypto';
 import { pool } from '../../db/pool.js';
+import { recordWebhookEvent } from '../webhooks/webhookEventService.js';
+import { getApiKeyExpiryStatus } from './ipAllowlist.js';
+
+const KEY_COLUMNS = `id, name, key_prefix, environment, is_active, scopes, expires_at,
+  ip_allowlist, expiry_warning_sent_at,
+  COALESCE(expires_at <= NOW(), false) AS is_expired,
+  last_used_at, created_at, revoked_at`;
 
 export async function insertApiKey({
   tenantId,
@@ -9,15 +16,14 @@ export async function insertApiKey({
   environment,
   scopes,
   expiresAt,
+  ipAllowlist = [],
 }) {
   const result = await pool.query(
     `INSERT INTO api_keys (
-       id, tenant_id, name, key_prefix, key_hash, environment, is_active, scopes, expires_at
-     ) VALUES ($1, $2, $3, $4, $5, $6, true, $7::text[], $8)
-     RETURNING id, name, key_prefix, environment, is_active, scopes, expires_at,
-               COALESCE(expires_at <= NOW(), false) AS is_expired,
-               last_used_at, created_at, revoked_at`,
-    [crypto.randomUUID(), tenantId, name, prefix, hash, environment, scopes, expiresAt]
+       id, tenant_id, name, key_prefix, key_hash, environment, is_active, scopes, expires_at, ip_allowlist
+     ) VALUES ($1, $2, $3, $4, $5, $6, true, $7::text[], $8, $9::text[])
+     RETURNING ${KEY_COLUMNS}`,
+    [crypto.randomUUID(), tenantId, name, prefix, hash, environment, scopes, expiresAt, ipAllowlist]
   );
   return result.rows[0];
 }
@@ -43,9 +49,7 @@ export async function listApiKeys(tenantId, { search, status, environment }) {
     where.push('is_active = true AND revoked_at IS NULL AND expires_at <= NOW()');
 
   const result = await pool.query(
-    `SELECT id, name, key_prefix, environment, is_active, scopes, expires_at,
-            COALESCE(expires_at <= NOW(), false) AS is_expired,
-            last_used_at, created_at, revoked_at,
+    `SELECT ${KEY_COLUMNS},
             COUNT(*) OVER()::int AS total_count
        FROM api_keys
       WHERE ${where.join(' AND ')}
@@ -61,7 +65,7 @@ export async function rotateApiKey({ tenantId, keyId, replacement, gracePeriodHo
   try {
     await client.query('BEGIN');
     const current = await client.query(
-      `SELECT id, name, environment, scopes, expires_at
+      `SELECT id, name, environment, scopes, expires_at, ip_allowlist
          FROM api_keys
         WHERE tenant_id = $1 AND id = $2 AND is_active = true AND revoked_at IS NULL
           AND (expires_at IS NULL OR expires_at > NOW())
@@ -75,11 +79,9 @@ export async function rotateApiKey({ tenantId, keyId, replacement, gracePeriodHo
     const oldKey = current.rows[0];
     const inserted = await client.query(
       `INSERT INTO api_keys (
-         id, tenant_id, name, key_prefix, key_hash, environment, is_active, scopes, expires_at
-       ) VALUES ($1, $2, $3, $4, $5, $6, true, $7::text[], $8)
-       RETURNING id, name, key_prefix, environment, is_active, scopes, expires_at,
-                 COALESCE(expires_at <= NOW(), false) AS is_expired,
-                 last_used_at, created_at, revoked_at`,
+         id, tenant_id, name, key_prefix, key_hash, environment, is_active, scopes, expires_at, ip_allowlist
+       ) VALUES ($1, $2, $3, $4, $5, $6, true, $7::text[], $8, $9::text[])
+       RETURNING ${KEY_COLUMNS}`,
       [
         replacement.id,
         tenantId,
@@ -89,6 +91,7 @@ export async function rotateApiKey({ tenantId, keyId, replacement, gracePeriodHo
         oldKey.environment,
         oldKey.scopes,
         replacement.expiresAt,
+        oldKey.ip_allowlist || [],
       ]
     );
     const updated = await client.query(
@@ -98,9 +101,7 @@ export async function rotateApiKey({ tenantId, keyId, replacement, gracePeriodHo
               expires_at = CASE WHEN $3 = 0 THEN expires_at
                                 ELSE LEAST(COALESCE(expires_at, $4), $4) END
         WHERE tenant_id = $1 AND id = $2
-        RETURNING id, name, key_prefix, environment, is_active, scopes, expires_at,
-                  COALESCE(expires_at <= NOW(), false) AS is_expired,
-                  last_used_at, created_at, revoked_at`,
+        RETURNING ${KEY_COLUMNS}`,
       [tenantId, keyId, gracePeriodHours, new Date(Date.now() + gracePeriodHours * 60 * 60 * 1000)]
     );
     await client.query('COMMIT');
@@ -124,14 +125,100 @@ export async function findApiKeyForRotation(tenantId, keyId) {
   return result.rows[0] || null;
 }
 
+export async function updateApiKey({ tenantId, keyId, ipAllowlist, expiresAt }) {
+  const sets = [];
+  const values = [tenantId, keyId];
+  const add = (value) => {
+    values.push(value);
+    return `$${values.length}`;
+  };
+
+  if (ipAllowlist !== undefined) {
+    sets.push(`ip_allowlist = ${add(ipAllowlist)}::text[]`);
+  }
+  if (expiresAt !== undefined) {
+    const param = add(expiresAt);
+    sets.push(
+      `expiry_warning_sent_at = CASE
+         WHEN ${param}::timestamptz IS NULL OR expires_at IS NULL OR ${param}::timestamptz > expires_at
+           THEN NULL
+         ELSE expiry_warning_sent_at
+       END`
+    );
+    sets.push(`expires_at = ${param}`);
+  }
+
+  if (!sets.length) {
+    const existing = await pool.query(
+      `SELECT ${KEY_COLUMNS}
+         FROM api_keys
+        WHERE tenant_id = $1 AND id = $2`,
+      [tenantId, keyId]
+    );
+    return existing.rows[0] || null;
+  }
+
+  const result = await pool.query(
+    `UPDATE api_keys
+        SET ${sets.join(', ')}
+      WHERE tenant_id = $1 AND id = $2 AND is_active = true AND revoked_at IS NULL
+      RETURNING ${KEY_COLUMNS}`,
+    values
+  );
+  return result.rows[0] || null;
+}
+
+export async function claimExpiringApiKeys({ tenantId, warningDays = 7 }) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await client.query(
+      `UPDATE api_keys
+          SET expiry_warning_sent_at = NOW()
+        WHERE tenant_id = $1
+          AND is_active = true
+          AND revoked_at IS NULL
+          AND expires_at IS NOT NULL
+          AND expires_at > NOW()
+          AND expires_at <= NOW() + ($2 * INTERVAL '1 day')
+          AND expiry_warning_sent_at IS NULL
+        RETURNING ${KEY_COLUMNS}`,
+      [tenantId, warningDays]
+    );
+
+    const now = new Date();
+    for (const key of result.rows) {
+      const { daysRemaining } = getApiKeyExpiryStatus(key.expires_at, now, warningDays);
+      await recordWebhookEvent(client, {
+        tenantId,
+        event: 'api_key.expiring_soon',
+        data: {
+          apiKeyId: key.id,
+          name: key.name,
+          keyPrefix: key.key_prefix,
+          environment: key.environment,
+          expiresAt: key.expires_at,
+          daysUntilExpiry: daysRemaining,
+        },
+      });
+    }
+
+    await client.query('COMMIT');
+    return result.rows;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 export async function revokeApiKey(tenantId, keyId) {
   const result = await pool.query(
     `UPDATE api_keys
      SET is_active = false, revoked_at = NOW()
      WHERE tenant_id = $1 AND id = $2 AND revoked_at IS NULL
-     RETURNING id, name, key_prefix, environment, is_active, scopes, expires_at,
-               COALESCE(expires_at <= NOW(), false) AS is_expired,
-               revoked_at, last_used_at, created_at`,
+     RETURNING ${KEY_COLUMNS}`,
     [tenantId, keyId]
   );
   return result.rows[0] || null;
@@ -150,7 +237,7 @@ export async function deleteRevokedApiKey(tenantId, keyId) {
 
 export async function findActiveApiKey(hash) {
   const result = await pool.query(
-    `SELECT k.id, k.tenant_id, k.name, k.environment, k.scopes, k.expires_at, k.last_used_at
+    `SELECT k.id, k.tenant_id, k.name, k.environment, k.scopes, k.expires_at, k.ip_allowlist, k.last_used_at
      FROM api_keys k
      JOIN tenants t ON t.id = k.tenant_id
      WHERE k.key_hash = $1 AND k.is_active = true AND k.revoked_at IS NULL

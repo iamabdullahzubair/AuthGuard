@@ -18,6 +18,20 @@ class AuthGuardApiException implements Exception {
 
 class PairingRevoked implements Exception {}
 
+class EnrollmentCompletionResult {
+  final String deviceId;
+  final String? issuerName;
+  final String? tenantSlug;
+  final String? primaryColor;
+
+  const EnrollmentCompletionResult({
+    required this.deviceId,
+    this.issuerName,
+    this.tenantSlug,
+    this.primaryColor,
+  });
+}
+
 class AuthGuardApi {
   /// Default backend URL configured at build time via `--dart-define=API_BASE_URL=...`.
   /// In debug builds, Settings -> API Base URL Override can also override this.
@@ -79,7 +93,7 @@ class AuthGuardApi {
     return uri.toString().replaceAll(RegExp(r'/+$'), '');
   }
 
-  static Future<String> completeEnrollment({
+  static Future<EnrollmentCompletionResult> completeEnrollment({
     required String apiBaseUrl,
     required String enrollToken,
     required DeviceKeyPairData keyPair,
@@ -123,7 +137,14 @@ class AuthGuardApi {
     if (deviceId.isEmpty) {
       throw AuthGuardApiException('Server did not return a deviceId');
     }
-    return deviceId;
+    final rawIssuer = data['issuerName']?.toString().trim();
+    final rawSlug = data['tenantSlug']?.toString().trim();
+    return EnrollmentCompletionResult(
+      deviceId: deviceId,
+      issuerName: (rawIssuer != null && rawIssuer.isNotEmpty) ? rawIssuer : null,
+      tenantSlug: (rawSlug != null && rawSlug.isNotEmpty) ? rawSlug : null,
+      primaryColor: PairedAccount.sanitizeHexColor(data['primaryColor']),
+    );
   }
 
   static Future<List<PendingLoginChallenge>> fetchPendingChallenges({

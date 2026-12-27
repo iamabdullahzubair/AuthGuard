@@ -48,12 +48,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
 
+  Color? _parseBrandColor(String? hex) {
+    final safe = PairedAccount.sanitizeHexColor(hex);
+    if (safe == null) return null;
+    final value = int.tryParse(safe.substring(1), radix: 16);
+    if (value == null) return null;
+    return Color(0xFF000000 | value);
+  }
+
   List<PairedAccount> get _visibleAccounts {
     final query = _searchQuery.trim().toLowerCase();
     final filtered = query.isEmpty
         ? _accounts
         : _accounts.where((a) {
-            return a.issuer.toLowerCase().contains(query) ||
+            return a.displayIssuer.toLowerCase().contains(query) ||
+                a.issuer.toLowerCase().contains(query) ||
+                (a.displaySlug?.toLowerCase().contains(query) ?? false) ||
                 a.account.toLowerCase().contains(query);
           }).toList();
     final pinned = filtered.where((a) => a.pinned).toList();
@@ -758,9 +768,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       }
                       final item = visibleAccounts[index - 1];
                       final code = CryptoService.generateTotp(item.secret);
+                      final brandColor = _parseBrandColor(item.primaryColor);
+                      final accentColor = brandColor ?? theme.colorScheme.primary;
                       final accent = _remainingSeconds <= 5
                           ? theme.colorScheme.error
-                          : theme.colorScheme.primary;
+                          : accentColor;
                       return Card(
                         color: theme.colorScheme.surfaceContainer,
                         margin: const EdgeInsets.only(bottom: 14),
@@ -768,9 +780,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(22),
                           side: BorderSide(
-                            color: item.pushCapable
-                                ? theme.colorScheme.primary.withValues(alpha: 0.45)
-                                : theme.colorScheme.outlineVariant,
+                            color: brandColor != null
+                                ? brandColor.withValues(alpha: 0.65)
+                                : item.pushCapable
+                                    ? theme.colorScheme.primary.withValues(alpha: 0.45)
+                                    : theme.colorScheme.outlineVariant,
                           ),
                         ),
                         child: InkWell(
@@ -796,17 +810,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                   children: [
                                     CircleAvatar(
                                       radius: 20,
-                                      backgroundColor: item.pushCapable
-                                          ? theme.colorScheme.primaryContainer
-                                          : theme.colorScheme.surfaceContainerHighest,
+                                      backgroundColor: brandColor != null
+                                          ? brandColor.withValues(alpha: 0.2)
+                                          : item.pushCapable
+                                              ? theme.colorScheme.primaryContainer
+                                              : theme.colorScheme.surfaceContainerHighest,
                                       child: Icon(
                                         item.pushCapable
                                             ? Icons.verified_user_rounded
                                             : Icons.key_rounded,
                                         size: 20,
-                                        color: item.pushCapable
-                                            ? theme.colorScheme.primary
-                                            : theme.colorScheme.onSurfaceVariant,
+                                        color: brandColor ??
+                                            (item.pushCapable
+                                                ? theme.colorScheme.primary
+                                                : theme.colorScheme.onSurfaceVariant),
                                       ),
                                     ),
                                     const SizedBox(width: 12),
@@ -816,7 +833,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                             CrossAxisAlignment.start,
                                         children: [
                                           Text(
-                                            item.issuer,
+                                            item.displayIssuer,
                                             maxLines: 2,
                                             overflow: TextOverflow.ellipsis,
                                             style: theme.textTheme.titleMedium
@@ -824,6 +841,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                                   fontWeight: FontWeight.bold,
                                                 ),
                                           ),
+                                          if (item.displaySlug != null)
+                                            Text(
+                                              '@${item.displaySlug}',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: theme.textTheme.labelSmall
+                                                  ?.copyWith(
+                                                    color: accentColor,
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                            ),
                                           Text(
                                             item.account,
                                             style: theme.textTheme.bodySmall
@@ -840,11 +868,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                               vertical: 3,
                                             ),
                                             decoration: BoxDecoration(
-                                              color: item.pushCapable
-                                                  ? theme.colorScheme.primaryContainer
-                                                      .withValues(alpha: 0.7)
-                                                  : theme.colorScheme
-                                                      .surfaceContainerHighest,
+                                              color: brandColor != null
+                                                  ? brandColor.withValues(alpha: 0.16)
+                                                  : item.pushCapable
+                                                      ? theme.colorScheme.primaryContainer
+                                                          .withValues(alpha: 0.7)
+                                                      : theme.colorScheme
+                                                          .surfaceContainerHighest,
                                               borderRadius: BorderRadius.circular(20),
                                             ),
                                             child: Row(
@@ -855,10 +885,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                                       ? Icons.verified_user_rounded
                                                       : Icons.key_rounded,
                                                   size: 12,
-                                                  color: item.pushCapable
-                                                      ? theme.colorScheme.primary
-                                                      : theme.colorScheme
-                                                          .onSurfaceVariant,
+                                                  color: brandColor ??
+                                                      (item.pushCapable
+                                                          ? theme.colorScheme.primary
+                                                          : theme.colorScheme
+                                                              .onSurfaceVariant),
                                                 ),
                                                 const SizedBox(width: 4),
                                                 Flexible(
@@ -871,10 +902,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                                     style: theme.textTheme.labelSmall
                                                         ?.copyWith(
                                                           fontWeight: FontWeight.w600,
-                                                          color: item.pushCapable
-                                                              ? theme.colorScheme.primary
-                                                              : theme.colorScheme
-                                                                  .onSurfaceVariant,
+                                                          color: brandColor ??
+                                                              (item.pushCapable
+                                                                  ? theme.colorScheme.primary
+                                                                  : theme.colorScheme
+                                                                      .onSurfaceVariant),
                                                         ),
                                                   ),
                                                 ),

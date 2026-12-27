@@ -6,11 +6,14 @@ import {
   createApiKey,
   deleteRevokedApiKey,
   listApiKeys,
+  notifyExpiringApiKeys,
   rotateApiKey,
   revokeApiKey,
+  updateApiKey,
   ApiKeyError,
 } from './apiKeys.service.js';
 import { API_KEY_SCOPES, DEFAULT_API_KEY_SCOPES } from './apiKeyScopes.js';
+import { DEFAULT_EXPIRY_WARNING_DAYS, MAX_IP_ALLOWLIST_ENTRIES } from './ipAllowlist.js';
 
 const router = Router();
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -20,13 +23,15 @@ router.use((_req, res, next) => {
   return next();
 });
 
-function parse(schema, value) {
+function parse(schema, value, code = 'API_KEY_ERROR') {
   const out = schema.safeParse(value);
   if (!out.success) {
-    throw new ApiKeyError(400, out.error.issues[0]?.message || 'Invalid request');
+    throw new ApiKeyError(400, out.error.issues[0]?.message || 'Invalid request', code);
   }
   return out.data;
 }
+
+const keyIdSchema = z.string().uuid('Invalid API key ID');
 
 router.use(requireTenantOwner);
 
@@ -48,7 +53,7 @@ router.get(
 router.post(
   '/',
   wrap(async (req, res) => {
-    const { name, environment, scopes, expiresInDays } = parse(
+    const { name, environment, scopes, expiresInDays, ipAllowlist } = parse(
       z.object({
         name: z.string().trim().min(2).max(80),
         environment: z.enum(['live', 'test']).default('live'),
@@ -60,6 +65,7 @@ router.post(
         expiresInDays: z
           .union([z.literal(30), z.literal(90), z.literal(180), z.literal(365)])
           .default(365),
+        ipAllowlist: z.array(z.string()).max(MAX_IP_ALLOWLIST_ENTRIES).default([]),
       }),
       req.body
     );
@@ -72,12 +78,89 @@ router.post(
         environment,
         scopes,
         expiresInDays,
+        ipAllowlist,
         req,
       }),
       {
         statusCode: 201,
         message: 'API key created. Copy it now; it will not be shown again.',
       }
+    );
+  })
+);
+
+router.post(
+  '/check-expiry-reminders',
+  wrap(async (req, res) => {
+    const { warningDays } = parse(
+      z.object({
+        warningDays: z.number().int().min(1).max(30).default(DEFAULT_EXPIRY_WARNING_DAYS),
+      }),
+      req.body || {}
+    );
+    return APIResponse.success(
+      res,
+      await notifyExpiringApiKeys({
+        tenantId: req.tenant.id,
+        warningDays,
+        req,
+      }),
+      { message: 'Expiry reminder check completed' }
+    );
+  })
+);
+
+router.patch(
+  '/:keyId',
+  wrap(async (req, res) => {
+    const keyId = parse(keyIdSchema, req.params.keyId, 'VALIDATION_ERROR');
+    const { ipAllowlist, expiresInDays } = parse(
+      z
+        .object({
+          ipAllowlist: z.array(z.string()).max(MAX_IP_ALLOWLIST_ENTRIES).optional(),
+          expiresInDays: z
+            .union([z.literal(30), z.literal(90), z.literal(180), z.literal(365)])
+            .optional(),
+        })
+        .refine(
+          (data) => data.ipAllowlist !== undefined || data.expiresInDays !== undefined,
+          'Provide at least one field to update'
+        ),
+      req.body || {}
+    );
+    return APIResponse.success(
+      res,
+      await updateApiKey({
+        tenantId: req.tenant.id,
+        keyId,
+        ipAllowlist,
+        expiresInDays,
+        req,
+      }),
+      { message: 'API key updated' }
+    );
+  })
+);
+
+router.patch(
+  '/:keyId/ip-allowlist',
+  wrap(async (req, res) => {
+    const keyId = parse(keyIdSchema, req.params.keyId, 'VALIDATION_ERROR');
+    const { ipAllowlist } = parse(
+      z.object({
+        ipAllowlist: z.array(z.string()).max(MAX_IP_ALLOWLIST_ENTRIES),
+      }),
+      req.body || {}
+    );
+    return APIResponse.success(
+      res,
+      await updateApiKey({
+        tenantId: req.tenant.id,
+        keyId,
+        ipAllowlist,
+        req,
+      }),
+      { message: 'API key IP allowlist updated' }
     );
   })
 );

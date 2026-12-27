@@ -8,10 +8,13 @@ import { requireApiKeyScope, requireTenantApiKey } from '../apiKeys/apiKeyAuth.m
 import { runIdempotent } from '../apiKeys/idempotency.middleware.js';
 import {
   limitEndUserTotpAttempts,
+  limitPasskeyVerifyAttempts,
   limitPushLoginCreation,
   limitPushLoginDetails,
   limitPushLoginPolls,
   limitPushLoginResponses,
+  limitRecoveryCodeAttempts,
+  limitTrustedDeviceVerifyAttempts,
 } from './endUserTotpRateLimit.js';
 import { endUsersController } from './endUsers.controller.js';
 
@@ -47,6 +50,7 @@ router.post('/', wrap(endUsersController.create));
 router.patch('/:userId/status', wrap(endUsersController.status));
 router.delete('/:userId', wrap(endUsersController.remove));
 router.post('/:userId/reset-2fa', wrap(endUsersController.resetFactor));
+router.post('/:userId/clear-push-cooldown', wrap(endUsersController.clearPushCooldown));
 router.post('/:userId/enrollments', wrap(endUsersController.enroll));
 router.post(
   '/:userId/enrollments/verify',
@@ -55,10 +59,22 @@ router.post(
 );
 router.get('/:userId/devices', wrap(endUsersController.devices));
 router.delete('/:userId/devices/:deviceId', wrap(endUsersController.revokeDevice));
+router.get('/:userId/passkeys', wrap(endUsersController.passkeys));
+router.delete('/:userId/passkeys/:passkeyId', wrap(endUsersController.revokePasskey));
+router.get('/:userId/trusted-devices', wrap(endUsersController.trustedDevices));
+router.delete(
+  '/:userId/trusted-devices/:deviceId',
+  wrap(endUsersController.revokeTrustedDevice)
+);
+router.get('/:userId/recovery-codes/status', wrap(endUsersController.recoveryCodesStatus));
+router.post(
+  '/:userId/recovery-codes/regenerate',
+  wrap(endUsersController.regenerateRecoveryCodes)
+);
 router.post(
   '/:userId/push-login-challenges',
   limitPushLoginCreation,
-  wrap(endUsersController.createPushLoginChallenge)
+  wrap(endUsersController.createTestPushChallenge)
 );
 router.post(
   '/push-login-challenges/:challengeId/poll',
@@ -138,6 +154,50 @@ endUserIntegrationRouter.post(
   requireApiKeyScope('mfa:verify'),
   limitEndUserTotpAttempts,
   wrap(endUsersController.integrationVerify)
+);
+endUserIntegrationRouter.post(
+  '/users/:userId/recovery-codes/verify',
+  requireApiKeyScope('recovery:verify'),
+  limitRecoveryCodeAttempts,
+  wrap(endUsersController.integrationVerifyRecoveryCode)
+);
+endUserIntegrationRouter.post(
+  '/users/:userId/trusted-devices',
+  requireApiKeyScope('trusted_devices:manage'),
+  wrap(endUsersController.integrationIssueTrustedDevice)
+);
+endUserIntegrationRouter.post(
+  '/users/:userId/trusted-devices/verify',
+  requireApiKeyScope('trusted_devices:manage'),
+  limitTrustedDeviceVerifyAttempts,
+  wrap(endUsersController.integrationVerifyTrustedDevice)
+);
+endUserIntegrationRouter.delete(
+  '/users/:userId/trusted-devices/:deviceId',
+  requireApiKeyScope('trusted_devices:manage'),
+  wrap(endUsersController.revokeTrustedDevice)
+);
+endUserIntegrationRouter.post(
+  '/users/:userId/passkeys/register/options',
+  requireApiKeyScope('passkeys:manage'),
+  wrap(endUsersController.integrationPasskeyRegisterOptions)
+);
+endUserIntegrationRouter.post(
+  '/users/:userId/passkeys/register/verify',
+  requireApiKeyScope('passkeys:manage'),
+  limitPasskeyVerifyAttempts,
+  wrap(endUsersController.integrationPasskeyRegisterVerify)
+);
+endUserIntegrationRouter.post(
+  '/users/:userId/passkeys/authenticate/options',
+  requireApiKeyScope('passkeys:manage'),
+  wrap(endUsersController.integrationPasskeyAuthOptions)
+);
+endUserIntegrationRouter.post(
+  '/users/:userId/passkeys/authenticate/verify',
+  requireApiKeyScope('passkeys:manage'),
+  limitPasskeyVerifyAttempts,
+  wrap(endUsersController.integrationPasskeyAuthVerify)
 );
 
 export default router;

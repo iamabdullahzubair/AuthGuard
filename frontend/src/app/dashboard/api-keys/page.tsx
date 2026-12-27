@@ -19,6 +19,11 @@ type Key = {
   scopes: string[];
   expires_at: string | null;
   is_expired: boolean;
+  ip_allowlist?: string[];
+  ipAllowlist?: string[];
+  expiryStatus?: 'never' | 'active' | 'expiring_soon' | 'expired';
+  daysUntilExpiry?: number | null;
+  expiry_warning_sent_at?: string | null;
 };
 
 export default async function ApiKeysPage() {

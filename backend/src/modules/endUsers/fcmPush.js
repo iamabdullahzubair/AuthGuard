@@ -53,6 +53,7 @@ export async function sendFcmPush(token, payload) {
       },
       data: {
         type: String(payload.type || 'login_request'),
+        purpose: String(payload.purpose === 'test' ? 'test' : 'login'),
         challenge_id: String(payload.challenge_id || ''),
         nonce: String(payload.nonce || ''),
         mode: String(payload.mode || 'number_choice'),

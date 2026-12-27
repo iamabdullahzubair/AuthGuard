@@ -1,5 +1,8 @@
 import { z } from 'zod';
 import { APIResponse } from '../../common/APIResponse.js';
+import { adaptiveMfaPolicySchema } from '../endUsers/adaptiveRiskPolicy.js';
+import { mfaBombingPolicySchema } from '../endUsers/mfaBombingPolicy.js';
+import { trustedDevicePolicySchema } from '../endUsers/trustedDevices.js';
 import * as service from './tenantSettings.service.js';
 import { TenantSettingsError } from './tenantSettings.service.js';
 
@@ -14,6 +17,20 @@ const brandingSchema = z
   })
   .strict()
   .refine((value) => Object.keys(value).length > 0, 'Provide at least one setting to update');
+
+const expectedVersionField = z.number().int().positive();
+
+const adaptiveMfaUpdateSchema = adaptiveMfaPolicySchema.extend({
+  expectedVersion: expectedVersionField,
+});
+
+const mfaBombingUpdateSchema = mfaBombingPolicySchema.extend({
+  expectedVersion: expectedVersionField,
+});
+
+const trustedDeviceUpdateSchema = trustedDevicePolicySchema.extend({
+  expectedVersion: expectedVersionField,
+});
 
 const wrapParse = (schema, input) => {
   const parsed = schema.safeParse(input);
@@ -63,6 +80,66 @@ export const tenantSettingsController = {
       req.body
     );
     return APIResponse.success(res, await service.updateVerification(req, input));
+  },
+  async updateAdaptiveMfaPolicy(req, res) {
+    const { expectedVersion, ...input } = wrapParse(adaptiveMfaUpdateSchema, req.body);
+    return APIResponse.success(
+      res,
+      await service.updateAdaptiveMfaPolicy(req, input, expectedVersion),
+      {
+        message: 'Adaptive MFA policy updated',
+      }
+    );
+  },
+  async updateMfaBombingPolicy(req, res) {
+    const { expectedVersion, ...input } = wrapParse(mfaBombingUpdateSchema, req.body);
+    return APIResponse.success(
+      res,
+      await service.updateMfaBombingPolicy(req, input, expectedVersion),
+      {
+        message: 'MFA bombing policy updated',
+      }
+    );
+  },
+  async updateTrustedDevicePolicy(req, res) {
+    const { expectedVersion, ...input } = wrapParse(trustedDeviceUpdateSchema, req.body);
+    return APIResponse.success(
+      res,
+      await service.updateTrustedDevicePolicy(req, input, expectedVersion),
+      {
+        message: 'Trusted device policy updated',
+      }
+    );
+  },
+  async listSecurityAlerts(req, res) {
+    const query = wrapParse(
+      z.object({
+        status: z.enum(['open', 'acknowledged', 'resolved']).optional(),
+        limit: z.coerce.number().int().min(1).max(100).default(25),
+        offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
+      }),
+      req.query
+    );
+    return APIResponse.success(res, await service.listSecurityAlerts(req.tenant.id, query));
+  },
+  async updateSecurityAlertStatus(req, res) {
+    const params = wrapParse(z.object({ alertId: z.string().uuid() }), req.params);
+    const input = wrapParse(
+      z
+        .object({
+          status: z.enum(['open', 'acknowledged', 'resolved']),
+        })
+        .strict(),
+      req.body
+    );
+    return APIResponse.success(
+      res,
+      await service.updateSecurityAlertStatus(req, {
+        alertId: params.alertId,
+        status: input.status,
+      }),
+      { message: 'Security alert updated' }
+    );
   },
   async updateBranding(req, res) {
     const input = wrapParse(brandingSchema, req.body);

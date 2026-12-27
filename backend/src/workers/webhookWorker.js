@@ -1,8 +1,11 @@
-import crypto from 'node:crypto';
 import { UnrecoverableError, Worker } from 'bullmq';
 import { pool } from '../db/pool.js';
 import { env } from '../config/env.js';
 import { decryptWebhookValue } from '../modules/webhooks/webhookCrypto.js';
+import {
+  buildWebhookHeaders,
+  buildWebhookPayload,
+} from '../modules/webhooks/webhookDeliveryUtils.js';
 import { createRedisConnection, webhookQueueName } from '../modules/webhooks/webhookQueue.js';
 import {
   loadDeliveryContext,
@@ -13,48 +16,6 @@ import {
 } from '../modules/webhooks/webhookRepository.js';
 import { postWebhook } from '../modules/webhooks/webhookTransport.js';
 import { startHeartbeat } from '../infra/health/heartbeat.js';
-
-function buildHeaders(customHeaders, secret, payload, event, tenantId, timestamp, eventId) {
-  const reserved = new Set([
-    'content-type',
-    'user-agent',
-    'x-authguard-signature',
-    'x-authguard-event',
-    'x-authguard-tenant',
-    'x-authguard-timestamp',
-    'x-authguard-event-id',
-    'idempotency-key',
-    'host',
-    'content-length',
-    'connection',
-    'transfer-encoding',
-  ]);
-  const safeCustomHeaders = Object.fromEntries(
-    Object.entries(customHeaders).filter(([name]) => !reserved.has(name.toLowerCase()))
-  );
-  const signature = crypto.createHmac('sha256', secret).update(payload).digest('hex');
-  return {
-    ...safeCustomHeaders,
-    'Content-Type': 'application/json',
-    'User-Agent': 'AuthGuard-Webhook-Dispatcher/2.0',
-    'X-AuthGuard-Signature': `sha256=${signature}`,
-    'X-AuthGuard-Event': event,
-    'X-AuthGuard-Tenant': tenantId,
-    'X-AuthGuard-Timestamp': timestamp,
-    'X-AuthGuard-Event-Id': eventId,
-    'Idempotency-Key': eventId,
-  };
-}
-
-function buildPayload(context, timestamp) {
-  return JSON.stringify({
-    id: context.outbox_id,
-    event: context.event,
-    tenantId: context.tenant_id,
-    timestamp,
-    data: context.payload.data,
-  });
-}
 
 async function deliver(job) {
   const context = await loadDeliveryContext(job.data.deliveryId);
@@ -77,7 +38,15 @@ async function deliver(job) {
       tag: context.custom_headers_tag,
     });
     const timestamp = new Date().toISOString();
-    const payload = buildPayload(context, timestamp);
+    const payload = buildWebhookPayload(
+      {
+        outboxId: context.outbox_id,
+        event: context.event,
+        tenantId: context.tenant_id,
+        data: context.payload.data,
+      },
+      timestamp
+    );
     const queryParams = context.custom_query_ciphertext
       ? JSON.parse(
           decryptWebhookValue({
@@ -87,7 +56,7 @@ async function deliver(job) {
           })
         )
       : {};
-    const headers = buildHeaders(
+    const headers = buildWebhookHeaders(
       JSON.parse(customHeadersText),
       secret,
       payload,

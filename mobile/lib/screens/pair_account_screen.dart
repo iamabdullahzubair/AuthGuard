@@ -189,7 +189,18 @@ class _PairAccountScreenState extends State<PairAccountScreen>
     final enrollToken = decoded['enroll_token']?.toString() ?? '';
     final secret = decoded['secret']?.toString() ?? '';
     final accountName = decoded['account']?.toString() ?? 'User';
-    final issuer = decoded['issuer']?.toString() ?? 'AuthGuard';
+    final rawQrIssuerName = decoded['issuerName']?.toString().trim();
+    final qrIssuerName = (rawQrIssuerName != null && rawQrIssuerName.isNotEmpty)
+        ? rawQrIssuerName
+        : null;
+    final issuer = qrIssuerName ?? decoded['issuer']?.toString() ?? 'AuthGuard';
+    final rawQrSlug = decoded['tenantSlug']?.toString().trim();
+    final qrTenantSlug = (rawQrSlug != null && rawQrSlug.isNotEmpty)
+        ? rawQrSlug
+        : null;
+    final qrPrimaryColor = PairedAccount.sanitizeHexColor(
+      decoded['primaryColor'],
+    );
 
     // Always use our pinned backend URL (or explicit debug override in Settings)
     // instead of trusting an arbitrary URL from a scanned QR payload.
@@ -210,7 +221,7 @@ class _PairAccountScreenState extends State<PairAccountScreen>
     final totpCode = CryptoService.generateTotp(secret);
     final fcmToken = await FcmService.getToken();
 
-    final deviceId = await AuthGuardApi.completeEnrollment(
+    final completion = await AuthGuardApi.completeEnrollment(
       apiBaseUrl: apiBaseUrl,
       enrollToken: enrollToken,
       keyPair: keyPair,
@@ -219,19 +230,26 @@ class _PairAccountScreenState extends State<PairAccountScreen>
       fcmToken: fcmToken,
     );
 
+    final resolvedIssuerName = completion.issuerName ?? qrIssuerName ?? issuer;
+    final resolvedTenantSlug = completion.tenantSlug ?? qrTenantSlug;
+    final resolvedPrimaryColor = completion.primaryColor ?? qrPrimaryColor;
+
     return PairedAccount(
-      id: deviceId,
+      id: completion.deviceId,
       account: accountName,
-      issuer: issuer,
+      issuer: resolvedIssuerName,
       secret: secret,
       apiBaseUrl: apiBaseUrl,
-      deviceId: deviceId,
+      deviceId: completion.deviceId,
       deviceName: deviceName,
       privateKeyD: keyPair.privateKeyD,
       publicKeyX: keyPair.publicKeyX,
       publicKeyY: keyPair.publicKeyY,
       pairedAt: DateTime.now(),
       pushCapable: true,
+      issuerName: resolvedIssuerName,
+      tenantSlug: resolvedTenantSlug,
+      primaryColor: resolvedPrimaryColor,
     );
   }
 

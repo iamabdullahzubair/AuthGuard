@@ -148,4 +148,182 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  test(
+    'Polling parses purpose with login default for backwards compatibility',
+    () {
+      final expiry = DateTime.now()
+          .add(const Duration(minutes: 1))
+          .toIso8601String();
+      PendingLoginChallenge parseWith(Object? purpose) =>
+          PendingLoginChallenge.fromJson(
+            {
+              'challengeId': 'id',
+              'nonce': 'nonce',
+              'userId': 'user',
+              'mode': 'number_entry',
+              'expiresAt': expiry,
+              'purpose': ?purpose,
+            },
+            apiBaseUrl: 'https://example.invalid',
+            deviceId: 'dev',
+          );
+
+      expect(parseWith('test').purpose, 'test');
+      expect(parseWith('test').isTest, isTrue);
+      expect(parseWith('login').purpose, 'login');
+      expect(parseWith('login').isTest, isFalse);
+      expect(parseWith(null).purpose, 'login');
+      expect(parseWith(null).isTest, isFalse);
+      expect(parseWith('unknown').purpose, 'login');
+    },
+  );
+
+  test(
+    'FcmService parses purpose and defaults missing purpose to login',
+    () {
+      final expiry = DateTime.now()
+          .add(const Duration(seconds: 60))
+          .toIso8601String();
+      final base = {
+        'type': 'login_request',
+        'challenge_id': 'c1',
+        'nonce': 'n1',
+        'device_id': 'd1',
+        'mode': 'number_entry',
+        'expires_at': expiry,
+        'user_id': 'u1',
+        'account': 'user@example.com',
+      };
+
+      final testChallenge = FcmService.parseChallenge({
+        ...base,
+        'purpose': 'test',
+      });
+      expect(testChallenge, isNotNull);
+      expect(testChallenge!.purpose, 'test');
+      expect(testChallenge.isTest, isTrue);
+
+      final defaultChallenge = FcmService.parseChallenge(base);
+      expect(defaultChallenge, isNotNull);
+      expect(defaultChallenge!.purpose, 'login');
+      expect(defaultChallenge.isTest, isFalse);
+    },
+  );
+
+  testWidgets(
+    'PushApprovalSheet clearly differentiates test push from real login',
+    (tester) async {
+      final account = PairedAccount(
+        id: 'acc-1',
+        account: 'user@example.com',
+        issuer: 'Acme',
+        secret: 'JBSWY3DPEHPK3PXP',
+        apiBaseUrl: 'https://auth.example.com/api/v2',
+        deviceId: 'd1',
+        deviceName: 'Pixel',
+        privateKeyD: 'priv',
+        publicKeyX: 'x',
+        publicKeyY: 'y',
+        pairedAt: DateTime.utc(2026),
+      );
+
+      final testEntryChallenge = PendingLoginChallenge(
+        challengeId: 'c-test',
+        nonce: 'n-test',
+        options: const [],
+        mode: 'number_entry',
+        purpose: 'test',
+        expiresAt: DateTime.now().add(const Duration(seconds: 60)),
+        userId: 'u1',
+        account: 'user@example.com',
+        apiBaseUrl: 'https://auth.example.com/api/v2',
+        deviceId: 'd1',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: PushApprovalSheet(
+              account: account,
+              challenge: testEntryChallenge,
+              requireBiometric: false,
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('Test verification'), findsOneWidget);
+      expect(find.text('TEST PUSH'), findsOneWidget);
+      expect(find.text('No actual sign-in will occur'), findsOneWidget);
+      expect(find.text('Approve Test'), findsOneWidget);
+      expect(find.text('Deny Test'), findsOneWidget);
+      expect(find.text('Review sign-in'), findsNothing);
+      expect(find.text('Approve Sign-In'), findsNothing);
+      expect(find.text('Deny Sign-In'), findsNothing);
+
+      final testChoiceChallenge = PendingLoginChallenge(
+        challengeId: 'c-test-choice',
+        nonce: 'n-test-choice',
+        options: const [12, 34, 56],
+        mode: 'number_choice',
+        purpose: 'test',
+        expiresAt: DateTime.now().add(const Duration(seconds: 60)),
+        userId: 'u1',
+        account: 'user@example.com',
+        apiBaseUrl: 'https://auth.example.com/api/v2',
+        deviceId: 'd1',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: PushApprovalSheet(
+              account: account,
+              challenge: testChoiceChallenge,
+              requireBiometric: false,
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('Test verification'), findsOneWidget);
+      expect(find.text('TEST PUSH'), findsOneWidget);
+      expect(find.text('No actual sign-in will occur'), findsOneWidget);
+      expect(find.text('Deny Test'), findsOneWidget);
+      expect(find.text('Deny Sign-In'), findsNothing);
+
+      final loginChallenge = PendingLoginChallenge(
+        challengeId: 'c-login',
+        nonce: 'n-login',
+        options: const [],
+        mode: 'number_entry',
+        purpose: 'login',
+        expiresAt: DateTime.now().add(const Duration(seconds: 60)),
+        userId: 'u1',
+        account: 'user@example.com',
+        apiBaseUrl: 'https://auth.example.com/api/v2',
+        deviceId: 'd1',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: PushApprovalSheet(
+              account: account,
+              challenge: loginChallenge,
+              requireBiometric: false,
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('Review sign-in'), findsOneWidget);
+      expect(find.text('TEST PUSH'), findsNothing);
+      expect(find.text('No actual sign-in will occur'), findsNothing);
+      expect(find.text('Approve Sign-In'), findsOneWidget);
+      expect(find.text('Deny Sign-In'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 }

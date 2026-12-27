@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { pool } from '../../db/pool.js';
+import { sanitizeResponseSnippet } from './webhookDeliveryUtils.js';
 
 const MAX_OUTBOX_ATTEMPTS = 12;
 
@@ -200,7 +201,7 @@ async function recordAttempt(client, context, response, error = null) {
       context.id,
       attemptResult.rows[0].attempt,
       response?.status ?? null,
-      response?.body?.slice(0, 4096) ?? null,
+      sanitizeResponseSnippet(response?.body, 4096),
       response?.durationMs ?? null,
       error ? String(error.message).slice(0, 100) : null,
       !error,

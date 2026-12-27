@@ -1,7 +1,15 @@
 import crypto from 'node:crypto';
 import { auditRequest } from '../audit/audit.service.js';
 import { decryptWebhookValue, encryptWebhookValue } from './webhookCrypto.js';
+import {
+  WEBHOOK_MAX_ATTEMPTS,
+  buildWebhookHeaders,
+  buildWebhookPayload,
+  deriveDeliveryStatus,
+  sanitizeResponseSnippet,
+} from './webhookDeliveryUtils.js';
 import * as repo from './webhookManagement.repository.js';
+import { postWebhook } from './webhookTransport.js';
 
 export class WebhookManagementError extends Error {
   constructor(status, message, code = 'WEBHOOK_ERROR') {
@@ -131,31 +139,60 @@ export async function removeWebhook({ tenantId, webhookId, req }) {
   await auditRequest(req, { event: 'TENANT_WEBHOOK_DELETED', tenantId, metadata: { webhookId } });
 }
 
+export function formatDeliveryRow(row) {
+  const status = deriveDeliveryStatus({ success: row.success, jobStatus: row.job_status });
+  const customHeaderNames = row.custom_headers_ciphertext
+    ? Object.keys(readCustomHeaders(row))
+    : [];
+  const queryParamNames = row.custom_query_ciphertext ? Object.keys(readQueryParams(row)) : [];
+  const attempts = row.job_attempts ?? row.attempt ?? 0;
+  const durationMs = row.duration_ms ?? null;
+  const error = row.error_code ?? row.job_last_error ?? null;
+  const nextRetryAt = ['pending', 'publishing', 'queued', 'processing', 'retrying'].includes(
+    row.job_status
+  )
+    ? (row.next_retry_at ?? null)
+    : null;
+
+  return {
+    id: row.delivery_id ?? null,
+    jobId: row.job_id,
+    eventId: row.outbox_id ?? null,
+    webhookId: row.webhook_id,
+    url: row.url,
+    event: row.event,
+    status,
+    jobStatus: row.job_status,
+    attempt: row.attempt ?? null,
+    attempts,
+    maxAttempts: WEBHOOK_MAX_ATTEMPTS,
+    responseStatus: row.response_status ?? null,
+    responseBody: sanitizeResponseSnippet(row.response_body),
+    durationMs,
+    latencyMs: durationMs,
+    error,
+    lastError: row.job_last_error ?? row.error_code ?? null,
+    createdAt: row.queued_at,
+    queuedAt: row.queued_at,
+    lastAttemptAt: row.attempted_at ?? null,
+    attemptedAt: row.attempted_at ?? null,
+    nextRetryAt,
+    deliveredAt: row.success === true ? (row.attempted_at ?? null) : null,
+    requestMetadata: {
+      method: 'POST',
+      url: row.url,
+      event: row.event,
+      eventId: row.outbox_id ?? null,
+      customHeaderNames,
+      queryParamNames,
+    },
+  };
+}
+
 export async function listDeliveries(tenantId, filters) {
   const result = await repo.listWebhookDeliveries(tenantId, filters);
   return {
-    deliveries: result.deliveries.map((row) => ({
-      id: row.delivery_id,
-      jobId: row.job_id,
-      webhookId: row.webhook_id,
-      url: row.url,
-      event: row.event,
-      status:
-        row.success === true
-          ? 'success'
-          : row.job_status === 'dead' || (row.success === false && row.job_status === 'completed')
-            ? 'failed'
-            : row.job_status === 'completed'
-              ? 'skipped'
-              : 'pending',
-      attempt: row.attempt,
-      responseStatus: row.response_status,
-      responseBody: row.response_body,
-      durationMs: row.duration_ms,
-      error: row.error_code,
-      queuedAt: row.queued_at,
-      attemptedAt: row.attempted_at,
-    })),
+    deliveries: result.deliveries.map(formatDeliveryRow),
     pagination: {
       total: result.total,
       limit: filters.limit,
@@ -165,7 +202,7 @@ export async function listDeliveries(tenantId, filters) {
   };
 }
 
-export async function testWebhook({ tenantId, webhookId, data, req }) {
+export async function testWebhook({ tenantId, webhookId, data, sync = false, req }) {
   const testData = data || {
     message: 'AuthGuard webhook test',
     timestamp: new Date().toISOString(),
@@ -173,14 +210,95 @@ export async function testWebhook({ tenantId, webhookId, data, req }) {
   if (Buffer.byteLength(JSON.stringify(testData), 'utf8') > 16_384) {
     throw new WebhookManagementError(400, 'Test payload cannot exceed 16 KB', 'PAYLOAD_TOO_LARGE');
   }
-  const job = await repo.createTestDelivery({ tenantId, webhookId, data: testData });
-  if (!job) throw new WebhookManagementError(404, 'Active webhook not found', 'WEBHOOK_NOT_FOUND');
-  await auditRequest(req, {
-    event: 'TENANT_WEBHOOK_TEST_QUEUED',
+  const job = await repo.createTestDelivery({
     tenantId,
-    metadata: { webhookId, deliveryJobId: job.id },
+    webhookId,
+    data: testData,
+    immediate: sync,
   });
-  return { deliveryJobId: job.id, status: 'queued' };
+  if (!job) throw new WebhookManagementError(404, 'Active webhook not found', 'WEBHOOK_NOT_FOUND');
+
+  if (!sync) {
+    await auditRequest(req, {
+      event: 'TENANT_WEBHOOK_TEST_QUEUED',
+      tenantId,
+      metadata: { webhookId, deliveryJobId: job.id },
+    });
+    return { deliveryJobId: job.id, eventId: job.outboxId, status: 'queued' };
+  }
+
+  const hook = job.webhook;
+  const startedAt = Date.now();
+  let response = null;
+  let error = null;
+  try {
+    const secret = decryptWebhookValue({
+      ciphertext: hook.secret_ciphertext,
+      iv: hook.secret_iv,
+      tag: hook.secret_tag,
+    });
+    const customHeaders = readCustomHeaders(hook);
+    const queryParams = readQueryParams(hook);
+    const timestamp = new Date().toISOString();
+    const payload = buildWebhookPayload(
+      { outboxId: job.outboxId, event: 'webhook.test', tenantId, data: testData },
+      timestamp
+    );
+    const headers = buildWebhookHeaders(
+      customHeaders,
+      secret,
+      payload,
+      'webhook.test',
+      tenantId,
+      timestamp,
+      job.outboxId
+    );
+    response = await postWebhook(hook.url, headers, payload, queryParams);
+    response.durationMs = Date.now() - startedAt;
+    if (!response.ok) {
+      error = new Error(`Webhook returned HTTP ${response.status}`);
+    }
+  } catch (caught) {
+    error = caught instanceof Error ? caught : new Error(String(caught));
+    response ??= { durationMs: Date.now() - startedAt };
+  }
+
+  const deliveryId = await repo.recordImmediateDeliveryResult({
+    jobId: job.id,
+    outboxId: job.outboxId,
+    webhookId,
+    response,
+    error,
+  });
+
+  await auditRequest(req, {
+    event: 'TENANT_WEBHOOK_TEST_SENT',
+    tenantId,
+    metadata: {
+      webhookId,
+      deliveryJobId: job.id,
+      deliveryId,
+      status: error ? 'failed' : 'delivered',
+      responseStatus: response?.status ?? null,
+      durationMs: response?.durationMs ?? null,
+    },
+  });
+
+  return {
+    deliveryJobId: job.id,
+    deliveryId,
+    eventId: job.outboxId,
+    status: error ? 'failed' : 'delivered',
+    responseStatus: response?.status ?? null,
+    httpStatus: response?.status ?? null,
+    durationMs: response?.durationMs ?? null,
+    latencyMs: response?.durationMs ?? null,
+    responseBody: sanitizeResponseSnippet(response?.body),
+    error: error ? error.message.slice(0, 200) : null,
+    message: error
+      ? `Test delivery failed (${response?.status ? `HTTP ${response.status}` : error.message})`
+      : `Test event delivered (HTTP ${response?.status} in ${response?.durationMs} ms)`,
+  };
 }
 
 export async function retryDelivery({ tenantId, deliveryId, req }) {
@@ -194,7 +312,7 @@ export async function retryDelivery({ tenantId, deliveryId, req }) {
   if (result.kind === 'not_retryable')
     throw new WebhookManagementError(
       409,
-      'Only failed deliveries to active webhooks can be retried',
+      'Only failed or dead deliveries to active webhooks can be replayed',
       'DELIVERY_NOT_RETRYABLE'
     );
   if (result.kind === 'already_active')
@@ -206,7 +324,12 @@ export async function retryDelivery({ tenantId, deliveryId, req }) {
   await auditRequest(req, {
     event: 'TENANT_WEBHOOK_DELIVERY_RETRIED',
     tenantId,
-    metadata: { deliveryId, deliveryJobId: result.id },
+    metadata: {
+      deliveryId,
+      deliveryJobId: result.id,
+      outboxId: result.outboxId,
+      webhookId: result.webhookId,
+    },
   });
   return { deliveryJobId: result.id, status: 'queued' };
 }

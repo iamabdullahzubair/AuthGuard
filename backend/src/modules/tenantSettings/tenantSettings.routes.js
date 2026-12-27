@@ -11,6 +11,31 @@ router.patch(
   requireTenantOwner,
   wrap(tenantSettingsController.updateVerification)
 );
+router.patch(
+  '/adaptive-mfa',
+  requireTenantOwner,
+  wrap(tenantSettingsController.updateAdaptiveMfaPolicy)
+);
+router.patch(
+  '/mfa-bombing',
+  requireTenantOwner,
+  wrap(tenantSettingsController.updateMfaBombingPolicy)
+);
+router.patch(
+  '/trusted-devices',
+  requireTenantOwner,
+  wrap(tenantSettingsController.updateTrustedDevicePolicy)
+);
+router.get(
+  '/security-alerts',
+  requireTenantOwner,
+  wrap(tenantSettingsController.listSecurityAlerts)
+);
+router.patch(
+  '/security-alerts/:alertId',
+  requireTenantOwner,
+  wrap(tenantSettingsController.updateSecurityAlertStatus)
+);
 router.patch('/branding', requireTenantOwner, wrap(tenantSettingsController.updateBranding));
 router.patch(
   '/authentication-policy',

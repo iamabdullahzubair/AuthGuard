@@ -14,6 +14,23 @@ class PairedAccount {
   final DateTime pairedAt;
   final bool pushCapable;
   final bool pinned;
+  final String? issuerName;
+  final String? tenantSlug;
+  final String? primaryColor;
+
+  static final RegExp _hexColorRegex = RegExp(r'^#[0-9A-Fa-f]{6}$');
+
+  static String? sanitizeHexColor(Object? value) {
+    if (value == null) return null;
+    final trimmed = value.toString().trim();
+    return _hexColorRegex.hasMatch(trimmed) ? trimmed : null;
+  }
+
+  static String? _cleanOptional(Object? value) {
+    if (value == null) return null;
+    final trimmed = value.toString().trim();
+    return trimmed.isEmpty ? null : trimmed;
+  }
 
   const PairedAccount({
     required this.id,
@@ -29,9 +46,27 @@ class PairedAccount {
     required this.pairedAt,
     this.pushCapable = true,
     this.pinned = false,
+    this.issuerName,
+    this.tenantSlug,
+    this.primaryColor,
   });
 
-  PairedAccount copyWith({bool? pinned}) => PairedAccount(
+  String get displayIssuer {
+    final custom = issuerName?.trim();
+    return (custom != null && custom.isNotEmpty) ? custom : issuer;
+  }
+
+  String? get displaySlug {
+    final slug = tenantSlug?.trim();
+    return (slug != null && slug.isNotEmpty) ? slug : null;
+  }
+
+  PairedAccount copyWith({
+    bool? pinned,
+    String? issuerName,
+    String? tenantSlug,
+    String? primaryColor,
+  }) => PairedAccount(
     id: id,
     account: account,
     issuer: issuer,
@@ -45,6 +80,9 @@ class PairedAccount {
     pairedAt: pairedAt,
     pushCapable: pushCapable,
     pinned: pinned ?? this.pinned,
+    issuerName: issuerName ?? this.issuerName,
+    tenantSlug: tenantSlug ?? this.tenantSlug,
+    primaryColor: primaryColor ?? this.primaryColor,
   );
 
   Map<String, dynamic> toJson() => {
@@ -61,6 +99,9 @@ class PairedAccount {
     'pairedAt': pairedAt.toIso8601String(),
     'pushCapable': pushCapable,
     'pinned': pinned,
+    if (issuerName != null) 'issuerName': issuerName,
+    if (tenantSlug != null) 'tenantSlug': tenantSlug,
+    if (primaryColor != null) 'primaryColor': primaryColor,
   };
 
   factory PairedAccount.fromJson(Map<String, dynamic> json) => PairedAccount(
@@ -79,6 +120,9 @@ class PairedAccount {
         DateTime.now(),
     pushCapable: (json['pushCapable'] as bool?) ?? true,
     pinned: (json['pinned'] as bool?) ?? false,
+    issuerName: _cleanOptional(json['issuerName']),
+    tenantSlug: _cleanOptional(json['tenantSlug']),
+    primaryColor: sanitizeHexColor(json['primaryColor']),
   );
 
   static String encodeList(List<PairedAccount> items) =>
@@ -97,6 +141,7 @@ class PendingLoginChallenge {
   final String nonce;
   final List<int> options;
   final String mode;
+  final String purpose;
   final DateTime expiresAt;
   final String userId;
   final String account;
@@ -111,6 +156,7 @@ class PendingLoginChallenge {
     required this.nonce,
     required this.options,
     this.mode = 'number_choice',
+    this.purpose = 'login',
     required this.expiresAt,
     required this.userId,
     required this.account,
@@ -122,6 +168,8 @@ class PendingLoginChallenge {
   });
 
   bool get isNumberEntry => mode == 'number_entry';
+
+  bool get isTest => purpose == 'test';
 
   bool get hasContext =>
       (ipAddress != null && ipAddress!.trim().isNotEmpty) ||
@@ -193,11 +241,14 @@ class PendingLoginChallenge {
             rawOptions.any((n) => n < 10 || n > 99))) {
       throw const FormatException('Invalid verification choices');
     }
+    final rawPurpose = json['purpose']?.toString().trim().toLowerCase();
+    final purpose = rawPurpose == 'test' ? 'test' : 'login';
     return PendingLoginChallenge(
       challengeId: json['challengeId'] as String,
       nonce: json['nonce'] as String,
       options: rawOptions,
       mode: mode,
+      purpose: purpose,
       expiresAt: DateTime.parse(json['expiresAt'] as String),
       userId: json['userId'] as String,
       account: (json['account'] as String?) ?? '',

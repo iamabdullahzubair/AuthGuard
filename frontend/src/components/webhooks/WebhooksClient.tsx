@@ -1,9 +1,13 @@
 'use client';
 
-import { FormEvent, useState } from 'react';
+import { FormEvent, Fragment, useState } from 'react';
 import {
   Activity,
   Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
   Copy,
   LoaderCircle,
   Plus,
@@ -30,21 +34,68 @@ type Endpoint = {
 type Delivery = {
   id: string | null;
   jobId: string;
+  eventId: string | null;
   webhookId: string;
   url: string;
   event: string;
   status: string;
+  jobStatus: string;
   attempt: number | null;
+  attempts: number;
+  maxAttempts: number;
   responseStatus: number | null;
+  responseBody: string | null;
+  durationMs: number | null;
+  latencyMs: number | null;
   error: string | null;
+  lastError: string | null;
+  createdAt: string;
   queuedAt: string;
+  lastAttemptAt: string | null;
   attemptedAt: string | null;
+  nextRetryAt: string | null;
+  deliveredAt: string | null;
+  requestMetadata?: {
+    method: string;
+    url: string;
+    event: string;
+    eventId: string | null;
+    customHeaderNames: string[];
+    queryParamNames: string[];
+  };
+};
+type Pagination = {
+  total: number;
+  limit: number;
+  offset: number;
+  hasMore: boolean;
+};
+type TestPingResult = {
+  deliveryJobId: string;
+  deliveryId?: string;
+  status: string;
+  responseStatus?: number | null;
+  latencyMs?: number | null;
+  durationMs?: number | null;
+  error?: string | null;
+  message?: string;
 };
 const eventOptions = [
   { id: 'login.approved', label: 'Login approved' },
   { id: 'login.denied', label: 'Login denied' },
   { id: 'user.enrolled', label: 'User enrolled' },
 ];
+const statusFilterOptions = ['delivered', 'pending', 'retrying', 'dead', 'failed', 'skipped'];
+const eventFilterOptions = [...eventOptions.map((item) => item.id), 'webhook.test'];
+const DELIVERY_PAGE_SIZE = 20;
+
+function statusBadgeClass(status: string) {
+  if (status === 'delivered' || status === 'success') return 'bg-wash text-iris';
+  if (status === 'failed' || status === 'dead') return 'bg-[#fff0ed] text-[#a05247]';
+  if (status === 'retrying') return 'bg-[#fff3e0] text-[#a0621e]';
+  if (status === 'skipped') return 'bg-[#f0f2f1] text-[#78847d]';
+  return 'bg-[#fff7e6] text-[#99702b]';
+}
 
 function parseStringMap(value: string, label: string): Record<string, string> {
   const parsed: unknown = JSON.parse(value || '{}');
@@ -62,14 +113,22 @@ function parseStringMap(value: string, label: string): Record<string, string> {
 export function WebhooksClient({
   initialWebhooks,
   initialDeliveries,
+  initialPagination,
   initialError,
 }: {
   initialWebhooks: Endpoint[];
   initialDeliveries: Delivery[];
+  initialPagination: Pagination;
   initialError: string;
 }) {
   const [hooks, setHooks] = useState(initialWebhooks);
   const [deliveries, setDeliveries] = useState(initialDeliveries);
+  const [pagination, setPagination] = useState<Pagination>(initialPagination);
+  const [filterStatus, setFilterStatus] = useState('');
+  const [filterEvent, setFilterEvent] = useState('');
+  const [filterWebhookId, setFilterWebhookId] = useState('');
+  const [expandedJobId, setExpandedJobId] = useState<string | null>(null);
+  const [loadingDeliveries, setLoadingDeliveries] = useState(false);
   const [url, setUrl] = useState('');
   const [events, setEvents] = useState(['login.approved', 'login.denied']);
   const [headersText, setHeadersText] = useState('{}');
@@ -77,6 +136,7 @@ export function WebhooksClient({
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState('');
   const [notice, setNotice] = useState(initialError);
+  const [noticeTone, setNoticeTone] = useState<'info' | 'error'>(initialError ? 'error' : 'info');
   const [secret, setSecret] = useState('');
   const [editing, setEditing] = useState<Endpoint | null>(null);
   const [editUrl, setEditUrl] = useState('');
@@ -85,13 +145,49 @@ export function WebhooksClient({
   const [editQueryParams, setEditQueryParams] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<Endpoint | null>(null);
 
+  function showNotice(message: string, tone: 'info' | 'error' = 'info') {
+    setNotice(message);
+    setNoticeTone(tone);
+  }
+
+  async function fetchDeliveries(
+    overrides: { status?: string; event?: string; webhookId?: string; offset?: number } = {}
+  ) {
+    const status = overrides.status ?? filterStatus;
+    const event = overrides.event ?? filterEvent;
+    const webhookId = overrides.webhookId ?? filterWebhookId;
+    const offset = overrides.offset ?? pagination.offset;
+    const params = new URLSearchParams({
+      limit: String(DELIVERY_PAGE_SIZE),
+      offset: String(offset),
+    });
+    if (status) params.set('status', status);
+    if (event) params.set('event', event);
+    if (webhookId) params.set('webhookId', webhookId);
+
+    setLoadingDeliveries(true);
+    try {
+      const deliveryData = await apiRequest<{ deliveries: Delivery[]; pagination: Pagination }>(
+        `webhooks/deliveries?${params.toString()}`
+      );
+      setDeliveries(deliveryData.deliveries);
+      setPagination(deliveryData.pagination);
+    } catch (error) {
+      showNotice(
+        error instanceof Error ? error.message : 'Could not load delivery logs.',
+        'error'
+      );
+    } finally {
+      setLoadingDeliveries(false);
+    }
+  }
+
   async function refresh() {
-    const [endpointData, deliveryData] = await Promise.all([
+    const [endpointData] = await Promise.all([
       apiRequest<{ webhooks: Endpoint[] }>('webhooks'),
-      apiRequest<{ deliveries: Delivery[] }>('webhooks/deliveries?limit=20&offset=0'),
+      fetchDeliveries(),
     ]);
     setHooks(endpointData.webhooks);
-    setDeliveries(deliveryData.deliveries);
   }
 
   async function create(event: FormEvent<HTMLFormElement>) {
@@ -213,14 +309,35 @@ export function WebhooksClient({
   }
 
   async function test(hook: Endpoint) {
-    setBusy(hook.id);
+    setBusy(`test:${hook.id}`);
     setNotice('');
     try {
-      await apiRequest(`webhooks/${hook.id}/test`, { method: 'POST', body: JSON.stringify({}) });
-      await refresh();
-      setNotice('Test event queued for delivery.');
+      const result = await apiRequest<TestPingResult>(`webhooks/${hook.id}/test`, {
+        method: 'POST',
+        body: JSON.stringify({ sync: true }),
+      });
+      const [endpointData] = await Promise.all([
+        apiRequest<{ webhooks: Endpoint[] }>('webhooks'),
+        fetchDeliveries({ offset: 0 }),
+      ]);
+      setHooks(endpointData.webhooks);
+      const latency = result.latencyMs ?? result.durationMs;
+      if (result.status === 'delivered') {
+        showNotice(
+          result.message ||
+            `Test event delivered (HTTP ${result.responseStatus ?? '2xx'}${latency != null ? ` in ${latency} ms` : ''}).`,
+          'info'
+        );
+      } else {
+        showNotice(
+          result.message ||
+            `Test event failed${result.responseStatus ? ` (HTTP ${result.responseStatus})` : ''}${result.error ? `: ${result.error}` : ''}.`,
+          'error'
+        );
+      }
+      if (result.deliveryJobId) setExpandedJobId(result.deliveryJobId);
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : 'Could not queue test event.');
+      showNotice(error instanceof Error ? error.message : 'Could not send test event.', 'error');
     } finally {
       setBusy('');
     }
@@ -235,22 +352,23 @@ export function WebhooksClient({
       setDeliveries((current) => current.filter((item) => item.webhookId !== hook.id));
       setDeleteTarget(null);
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : 'Could not delete endpoint.');
+      showNotice(error instanceof Error ? error.message : 'Could not delete endpoint.', 'error');
     } finally {
       setBusy('');
     }
   }
 
   async function retry(delivery: Delivery) {
-    if (!delivery.id) return;
-    setBusy(delivery.id);
+    const targetId = delivery.id ?? delivery.jobId;
+    if (!targetId) return;
+    setBusy(`replay:${delivery.jobId}`);
     setNotice('');
     try {
-      await apiRequest(`webhooks/deliveries/${delivery.id}/retry`, { method: 'POST' });
-      await refresh();
-      setNotice('Retry queued.');
+      await apiRequest(`webhooks/deliveries/${targetId}/retry`, { method: 'POST' });
+      await fetchDeliveries({ offset: 0 });
+      showNotice(`Replay queued for ${delivery.event}.`, 'info');
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : 'Could not retry delivery.');
+      showNotice(error instanceof Error ? error.message : 'Could not replay delivery.', 'error');
     } finally {
       setBusy('');
     }
@@ -279,7 +397,11 @@ export function WebhooksClient({
       {notice && (
         <div
           role="status"
-          className="rounded-xl border border-[#dce9e0] bg-white px-4 py-3 text-[12px] text-[#426552]"
+          className={`rounded-xl border px-4 py-3 text-[12px] ${
+            noticeTone === 'error'
+              ? 'border-[#f0cfc9] bg-[#fff5f3] text-[#8d3c32]'
+              : 'border-[#dce9e0] bg-white text-[#426552]'
+          }`}
         >
           {notice}
         </div>
@@ -519,11 +641,16 @@ export function WebhooksClient({
                   )}
                 </button>
                 <button
-                  disabled={busy === hook.id || !hook.isActive}
+                  disabled={busy === `test:${hook.id}` || !hook.isActive}
                   className="btn-secondary h-8 px-2.5 text-[10px]"
                   onClick={() => void test(hook)}
                 >
-                  <Send size={12} /> Test
+                  {busy === `test:${hook.id}` ? (
+                    <LoaderCircle size={12} className="animate-spin" />
+                  ) : (
+                    <Send size={12} />
+                  )}{' '}
+                  Send Test Event
                 </button>
                 <button
                   disabled={busy === hook.id}
@@ -543,79 +670,339 @@ export function WebhooksClient({
       </section>
 
       <section className="card overflow-hidden">
-        <div className="flex items-center gap-2 border-b border-[#e9efeb] px-5 py-4">
-          <Activity size={15} className="text-[#54816a]" />
-          <div>
-            <h2 className="text-[13px] font-semibold text-[#293a31]">Recent delivery activity</h2>
-            <p className="mt-1 text-[11px] text-muted">
-              Latest 20 delivery cycles across your endpoints.
-            </p>
+        <div className="flex flex-wrap items-center gap-3 border-b border-[#e9efeb] px-5 py-4">
+          <div className="flex items-center gap-2">
+            <Activity size={15} className="text-[#54816a]" />
+            <div>
+              <h2 className="text-[13px] font-semibold text-[#293a31]">Webhook delivery logs</h2>
+              <p className="mt-1 text-[11px] text-muted">
+                Inspect attempts, HTTP status, latency, sanitized response snippets, and replay
+                failed jobs.
+              </p>
+            </div>
           </div>
           <button
             className="ml-auto btn-secondary h-8 px-2.5 text-[10px]"
-            onClick={() => void refresh()}
+            disabled={loadingDeliveries}
+            onClick={() => void fetchDeliveries()}
           >
-            <RotateCw size={12} /> Refresh
+            {loadingDeliveries ? (
+              <LoaderCircle size={12} className="animate-spin" />
+            ) : (
+              <RotateCw size={12} />
+            )}{' '}
+            Refresh
           </button>
         </div>
+
+        <div className="flex flex-wrap items-center gap-2 border-b border-[#e9efeb] bg-mist px-5 py-3">
+          <select
+            aria-label="Filter by status"
+            className="field h-8 text-[11px]"
+            value={filterStatus}
+            onChange={(e) => {
+              const value = e.target.value;
+              setFilterStatus(value);
+              void fetchDeliveries({ status: value, offset: 0 });
+            }}
+          >
+            <option value="">All statuses</option>
+            {statusFilterOptions.map((item) => (
+              <option key={item} value={item}>
+                {item}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Filter by event"
+            className="field h-8 text-[11px]"
+            value={filterEvent}
+            onChange={(e) => {
+              const value = e.target.value;
+              setFilterEvent(value);
+              void fetchDeliveries({ event: value, offset: 0 });
+            }}
+          >
+            <option value="">All events</option>
+            {eventFilterOptions.map((item) => (
+              <option key={item} value={item}>
+                {item}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Filter by endpoint"
+            className="field h-8 max-w-[260px] text-[11px]"
+            value={filterWebhookId}
+            onChange={(e) => {
+              const value = e.target.value;
+              setFilterWebhookId(value);
+              void fetchDeliveries({ webhookId: value, offset: 0 });
+            }}
+          >
+            <option value="">All endpoints</option>
+            {hooks.map((hook) => (
+              <option key={hook.id} value={hook.id}>
+                {hook.url}
+              </option>
+            ))}
+          </select>
+          {(filterStatus || filterEvent || filterWebhookId) && (
+            <button
+              type="button"
+              className="btn-secondary h-8 px-2.5 text-[10px]"
+              onClick={() => {
+                setFilterStatus('');
+                setFilterEvent('');
+                setFilterWebhookId('');
+                void fetchDeliveries({ status: '', event: '', webhookId: '', offset: 0 });
+              }}
+            >
+              Clear filters
+            </button>
+          )}
+          <span className="ml-auto text-[10px] text-muted">{pagination.total} total</span>
+        </div>
+
         {!deliveries.length ? (
           <div className="px-5 py-10 text-center text-[12px] text-muted">
-            Delivery attempts will appear here when events are generated.
+            No delivery logs match the current filters.
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-left">
+            <table className="w-full min-w-[820px] text-left">
               <thead className="bg-mist text-[10px] uppercase tracking-[.1em] text-muted">
                 <tr>
                   <th className="px-5 py-3 font-semibold">Event / endpoint</th>
                   <th className="px-3 py-3 font-semibold">Status</th>
-                  <th className="px-3 py-3 font-semibold">Attempt</th>
+                  <th className="px-3 py-3 font-semibold">Attempts</th>
                   <th className="px-3 py-3 font-semibold">HTTP</th>
+                  <th className="px-3 py-3 font-semibold">Latency</th>
                   <th className="px-3 py-3 font-semibold">Time</th>
-                  <th className="px-5 py-3" />
+                  <th className="px-5 py-3 text-right font-semibold">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {deliveries.map((delivery) => (
-                  <tr key={delivery.jobId} className="text-[11px] text-muted">
-                    <td className="max-w-[340px] px-5 py-3">
-                      <div className="font-semibold text-[#304138]">{delivery.event}</div>
-                      <div className="mt-1 truncate text-[10px] text-muted">{delivery.url}</div>
-                      {delivery.error && (
-                        <div className="mt-1 text-[10px] text-[#a05247]">{delivery.error}</div>
+                {deliveries.map((delivery) => {
+                  const isExpanded = expandedJobId === delivery.jobId;
+                  const canReplay = delivery.status === 'failed' || delivery.status === 'dead';
+                  const matchingHook = hooks.find((item) => item.id === delivery.webhookId);
+                  const isHookPaused = matchingHook ? !matchingHook.isActive : false;
+                  const latency = delivery.latencyMs ?? delivery.durationMs;
+                  return (
+                    <Fragment key={delivery.jobId}>
+                      <tr className="text-[11px] text-muted hover:bg-[#fafcfa]">
+                        <td className="max-w-[320px] px-5 py-3">
+                          <div className="font-semibold text-[#304138]">{delivery.event}</div>
+                          <div className="mt-1 truncate text-[10px] text-muted">{delivery.url}</div>
+                          {delivery.error && (
+                            <div className="mt-1 truncate text-[10px] text-[#a05247]">
+                              {delivery.error}
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-3 py-3">
+                          <span
+                            className={`rounded-full px-2 py-1 text-[10px] font-medium ${statusBadgeClass(delivery.status)}`}
+                          >
+                            {delivery.status}
+                          </span>
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-3">
+                          {delivery.attempt ?? delivery.attempts ?? 0} /{' '}
+                          {delivery.maxAttempts ?? 12}
+                        </td>
+                        <td className="px-3 py-3 font-mono text-[10px]">
+                          {delivery.responseStatus ?? '—'}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-3 font-mono text-[10px]">
+                          {latency != null ? `${latency} ms` : '—'}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-3">
+                          {delivery.lastAttemptAt || delivery.attemptedAt ? (
+                            <ClientDateTime
+                              value={(delivery.lastAttemptAt || delivery.attemptedAt) as string}
+                            />
+                          ) : (
+                            <ClientDateTime value={delivery.createdAt || delivery.queuedAt} />
+                          )}
+                        </td>
+                        <td className="whitespace-nowrap px-5 py-3 text-right">
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              aria-expanded={isExpanded}
+                              className="btn-secondary h-7 px-2 text-[10px]"
+                              onClick={() => setExpandedJobId(isExpanded ? null : delivery.jobId)}
+                            >
+                              {isExpanded ? <ChevronUp size={11} /> : <ChevronDown size={11} />}{' '}
+                              Details
+                            </button>
+                            {canReplay && (
+                              <button
+                                type="button"
+                                disabled={busy === `replay:${delivery.jobId}` || isHookPaused}
+                                title={
+                                  isHookPaused
+                                    ? 'Endpoint is paused. Resume the endpoint before replaying.'
+                                    : 'Replay this delivery'
+                                }
+                                className="btn-secondary h-7 px-2 text-[10px]"
+                                onClick={() => void retry(delivery)}
+                              >
+                                {busy === `replay:${delivery.jobId}` ? (
+                                  <LoaderCircle size={11} className="animate-spin" />
+                                ) : (
+                                  <RotateCw size={11} />
+                                )}{' '}
+                                Replay
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                      {isExpanded && (
+                        <tr className="bg-[#f8faf8]">
+                          <td colSpan={7} className="px-5 py-4">
+                            <div className="grid gap-4 md:grid-cols-2">
+                              <div className="space-y-2 text-[11px]">
+                                <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">
+                                  Delivery metadata
+                                </p>
+                                <dl className="grid grid-cols-[120px_1fr] gap-x-2 gap-y-1 rounded-xl border border-line bg-white p-3 text-[10px]">
+                                  <dt className="text-muted">Job ID</dt>
+                                  <dd className="break-all font-mono text-ink">{delivery.jobId}</dd>
+                                  <dt className="text-muted">Event ID</dt>
+                                  <dd className="break-all font-mono text-ink">
+                                    {delivery.eventId ?? '—'}
+                                  </dd>
+                                  <dt className="text-muted">Method / URL</dt>
+                                  <dd className="break-all font-mono text-ink">
+                                    {delivery.requestMetadata?.method ?? 'POST'} {delivery.url}
+                                  </dd>
+                                  <dt className="text-muted">Custom headers</dt>
+                                  <dd className="font-mono text-ink">
+                                    {delivery.requestMetadata?.customHeaderNames?.length
+                                      ? delivery.requestMetadata.customHeaderNames.join(', ')
+                                      : 'None'}
+                                  </dd>
+                                  <dt className="text-muted">Query params</dt>
+                                  <dd className="font-mono text-ink">
+                                    {delivery.requestMetadata?.queryParamNames?.length
+                                      ? delivery.requestMetadata.queryParamNames.join(', ')
+                                      : 'None'}
+                                  </dd>
+                                  <dt className="text-muted">Job status</dt>
+                                  <dd className="font-mono text-ink">
+                                    {delivery.jobStatus ?? delivery.status}
+                                  </dd>
+                                  <dt className="text-muted">Latency</dt>
+                                  <dd className="font-mono text-ink">
+                                    {latency != null ? `${latency} ms` : '—'}
+                                  </dd>
+                                  <dt className="text-muted">Created at</dt>
+                                  <dd className="text-ink">
+                                    <ClientDateTime
+                                      value={delivery.createdAt || delivery.queuedAt}
+                                    />
+                                  </dd>
+                                  <dt className="text-muted">Last attempt</dt>
+                                  <dd className="text-ink">
+                                    {delivery.lastAttemptAt || delivery.attemptedAt ? (
+                                      <ClientDateTime
+                                        value={
+                                          (delivery.lastAttemptAt || delivery.attemptedAt) as string
+                                        }
+                                      />
+                                    ) : (
+                                      '—'
+                                    )}
+                                  </dd>
+                                  <dt className="text-muted">Next retry</dt>
+                                  <dd className="text-ink">
+                                    {delivery.nextRetryAt ? (
+                                      <ClientDateTime value={delivery.nextRetryAt} />
+                                    ) : (
+                                      '—'
+                                    )}
+                                  </dd>
+                                  <dt className="text-muted">Delivered at</dt>
+                                  <dd className="text-ink">
+                                    {delivery.deliveredAt ? (
+                                      <ClientDateTime value={delivery.deliveredAt} />
+                                    ) : (
+                                      '—'
+                                    )}
+                                  </dd>
+                                </dl>
+                              </div>
+                              <div className="space-y-2 text-[11px]">
+                                <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">
+                                  Response & error details
+                                </p>
+                                {(delivery.error || delivery.lastError) && (
+                                  <div className="rounded-xl border border-[#f0cfc9] bg-[#fff5f3] p-3 text-[10px] text-[#8d3c32]">
+                                    <strong className="block font-semibold">Error</strong>
+                                    <span className="mt-1 block break-words font-mono">
+                                      {delivery.error || delivery.lastError}
+                                    </span>
+                                  </div>
+                                )}
+                                <div className="rounded-xl border border-line bg-white p-3">
+                                  <div className="mb-1.5 flex items-center justify-between text-[10px] text-muted">
+                                    <span>Sanitized response snippet</span>
+                                    <span className="font-mono">
+                                      HTTP {delivery.responseStatus ?? '—'}
+                                    </span>
+                                  </div>
+                                  <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-midnight p-3 font-mono text-[10px] leading-4 text-[#e1eee5]">
+                                    {delivery.responseBody || 'No response body recorded.'}
+                                  </pre>
+                                </div>
+                              </div>
+                            </div>
+                          </td>
+                        </tr>
                       )}
-                    </td>
-                    <td className="px-3 py-3">
-                      <span
-                        className={`rounded-full px-2 py-1 text-[10px] ${delivery.status === 'success' ? 'bg-wash text-iris' : delivery.status === 'failed' || delivery.status === 'dead' ? 'bg-[#fff0ed] text-[#a05247]' : delivery.status === 'skipped' ? 'bg-[#f0f2f1] text-[#78847d]' : 'bg-[#fff7e6] text-[#99702b]'}`}
-                      >
-                        {delivery.status}
-                      </span>
-                    </td>
-                    <td className="px-3 py-3">{delivery.attempt ?? '—'}</td>
-                    <td className="px-3 py-3">{delivery.responseStatus ?? '—'}</td>
-                    <td className="whitespace-nowrap px-3 py-3">
-                      {delivery.attemptedAt ? (
-                        <ClientDateTime value={delivery.attemptedAt} />
-                      ) : (
-                        <ClientDateTime value={delivery.queuedAt} />
-                      )}
-                    </td>
-                    <td className="px-5 py-3 text-right">
-                      {delivery.status === 'failed' && delivery.id && (
-                        <button
-                          disabled={busy === delivery.id}
-                          className="btn-secondary h-7 px-2 text-[10px]"
-                          onClick={() => void retry(delivery)}
-                        >
-                          <RotateCw size={11} /> Retry
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                    </Fragment>
+                  );
+                })}
               </tbody>
             </table>
+          </div>
+        )}
+
+        {pagination.total > DELIVERY_PAGE_SIZE && (
+          <div className="flex items-center justify-between border-t border-[#e9efeb] px-5 py-3 text-[11px] text-muted">
+            <span>
+              Showing {pagination.offset + 1}–
+              {Math.min(pagination.offset + deliveries.length, pagination.total)} of{' '}
+              {pagination.total}
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                className="btn-secondary h-7 px-2.5 text-[10px]"
+                disabled={pagination.offset === 0 || loadingDeliveries}
+                onClick={() =>
+                  void fetchDeliveries({
+                    offset: Math.max(0, pagination.offset - DELIVERY_PAGE_SIZE),
+                  })
+                }
+              >
+                <ChevronLeft size={12} /> Prev
+              </button>
+              <button
+                type="button"
+                className="btn-secondary h-7 px-2.5 text-[10px]"
+                disabled={!pagination.hasMore || loadingDeliveries}
+                onClick={() =>
+                  void fetchDeliveries({ offset: pagination.offset + DELIVERY_PAGE_SIZE })
+                }
+              >
+                Next <ChevronRight size={12} />
+              </button>
+            </div>
           </div>
         )}
       </section>

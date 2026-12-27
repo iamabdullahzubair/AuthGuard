@@ -3,7 +3,13 @@ import { APIResponse } from '../../common/APIResponse.js';
 import * as service from './webhookManagement.service.js';
 import { WebhookManagementError } from './webhookManagement.service.js';
 
-const allowedEvents = ['login.approved', 'login.denied', 'user.enrolled'];
+const allowedEvents = [
+  'login.approved',
+  'login.denied',
+  'user.enrolled',
+  'security.mfa_bombing_detected',
+  'api_key.expiring_soon',
+];
 const reservedHeaders = new Set([
   'content-type',
   'user-agent',
@@ -91,7 +97,7 @@ export const webhookManagementController = {
           events: z
             .array(z.enum(allowedEvents))
             .min(1)
-            .max(3)
+            .max(allowedEvents.length)
             .default(['login.approved', 'login.denied']),
         })
         .strict(),
@@ -114,7 +120,7 @@ export const webhookManagementController = {
           url: urlSchema.optional(),
           customHeaders: customHeadersSchema.optional(),
           queryParams: customQueryParamsSchema.optional(),
-          events: z.array(z.enum(allowedEvents)).min(1).max(3).optional(),
+          events: z.array(z.enum(allowedEvents)).min(1).max(allowedEvents.length).optional(),
           isActive: z.boolean().optional(),
         })
         .strict(),
@@ -137,33 +143,61 @@ export const webhookManagementController = {
   },
 
   async deliveries(req, res) {
+    const isoDate = z
+      .string()
+      .min(1)
+      .max(64)
+      .refine((value) => !Number.isNaN(Date.parse(value)), 'Invalid date filter')
+      .optional();
     const query = parse(
       z.object({
         webhookId: z.string().min(1).max(64).optional(),
-        status: z.enum(['success', 'failed', 'pending', 'skipped']).optional(),
+        webhookEndpointId: z.string().min(1).max(64).optional(),
+        endpointId: z.string().min(1).max(64).optional(),
+        event: z.string().min(1).max(64).optional(),
+        eventType: z.string().min(1).max(64).optional(),
+        status: z
+          .enum(['delivered', 'success', 'pending', 'retrying', 'dead', 'failed', 'skipped'])
+          .optional(),
+        from: isoDate,
+        to: isoDate,
         limit: z.coerce.number().int().min(1).max(100).default(25),
         offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
       }),
       req.query
     );
-    return APIResponse.success(res, await service.listDeliveries(req.tenant.id, query));
+    const normalized = {
+      webhookId: query.webhookId || query.webhookEndpointId || query.endpointId,
+      event: query.event || query.eventType,
+      status: query.status,
+      from: query.from,
+      to: query.to,
+      limit: query.limit,
+      offset: query.offset,
+    };
+    return APIResponse.success(res, await service.listDeliveries(req.tenant.id, normalized));
   },
 
   async test(req, res) {
     const input = parse(
-      z.object({ data: z.record(z.string(), z.unknown()).optional() }).strict(),
+      z
+        .object({
+          data: z.record(z.string(), z.unknown()).optional(),
+          sync: z.boolean().optional().default(false),
+        })
+        .strict(),
       req.body || {}
     );
-    return APIResponse.success(
-      res,
-      await service.testWebhook({
-        tenantId: req.tenant.id,
-        webhookId: req.params.webhookId,
-        ...input,
-        req,
-      }),
-      { statusCode: 202, message: 'Test delivery queued' }
-    );
+    const result = await service.testWebhook({
+      tenantId: req.tenant.id,
+      webhookId: req.params.webhookId,
+      ...input,
+      req,
+    });
+    return APIResponse.success(res, result, {
+      statusCode: input.sync ? 200 : 202,
+      message: input.sync ? result.message : 'Test delivery queued',
+    });
   },
 
   async retry(req, res) {
@@ -174,7 +208,7 @@ export const webhookManagementController = {
         deliveryId: req.params.deliveryId,
         req,
       }),
-      { statusCode: 202, message: 'Delivery retry queued' }
+      { statusCode: 202, message: 'Delivery replay queued' }
     );
   },
 };

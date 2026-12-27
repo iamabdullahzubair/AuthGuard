@@ -111,11 +111,15 @@ class FcmService {
       return (raw == null || raw.isEmpty) ? null : raw;
     }
 
+    final rawPurpose = data['purpose']?.toString().trim().toLowerCase();
+    final purpose = rawPurpose == 'test' ? 'test' : 'login';
+
     return PendingLoginChallenge(
       challengeId: challengeId,
       nonce: nonce,
       options: options,
       mode: mode,
+      purpose: purpose,
       expiresAt: expiry,
       userId: data['user_id']?.toString() ?? '',
       account: data['account']?.toString() ?? '',

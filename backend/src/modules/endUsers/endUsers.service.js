@@ -6,14 +6,52 @@ import { getClientContext } from '../../common/clientContext.js';
 import { auditRequest } from '../audit/audit.service.js';
 import { clearRateLimit } from '../auth/authRateLimitStore.js';
 import { sendFcmPush } from './fcmPush.js';
+import {
+  evaluateAdaptiveRisk,
+  hashDeviceSignal,
+  normalizeAdaptiveMfaPolicy,
+  normalizeCountrySignal,
+  resolvePushRequestContext,
+} from './adaptiveRiskPolicy.js';
+import {
+  normalizeMfaBombingPolicy,
+  shouldTriggerMfaBombingCooldown,
+} from './mfaBombingPolicy.js';
 import { resolvePushVerificationMode } from './pushVerificationPolicy.js';
+import { resolveTenantBranding } from '../tenantSettings/tenantBranding.js';
+import {
+  generateRecoveryCodes,
+  hashRecoveryCode,
+  isValidNormalizedRecoveryCode,
+  normalizeRecoveryCode,
+} from './recoveryCodes.js';
+import {
+  generateTrustedDeviceToken,
+  hashTrustedDeviceToken,
+  sanitizeDeviceLabel,
+} from './trustedDevices.js';
+import {
+  CHALLENGE_TTL_MS,
+  COSE_ALG_ES256,
+  COSE_ALG_RS256,
+  WebAuthnError,
+  base64urlToBuffer,
+  generateChallenge,
+  sanitizePasskeyLabel,
+  validateOriginAndRpId,
+  verifyAuthenticationResponse,
+  verifyRegistrationResponse,
+} from './webauthn.js';
 import * as repo from './endUsers.repository.js';
 
 export class EndUserError extends Error {
-  constructor(status, message, code = 'END_USER_ERROR') {
+  constructor(status, message, code = 'END_USER_ERROR', meta = {}) {
     super(message);
     this.status = status;
     this.code = code;
+    if (Number.isInteger(meta?.retryAfterSeconds) && meta.retryAfterSeconds > 0) {
+      this.retryAfterSeconds = meta.retryAfterSeconds;
+    }
   }
 }
 
@@ -136,6 +174,7 @@ const cleanUser = (row) => ({
   status: row.status,
   twoFactorEnabled: row.two_factor_enabled,
   activeDevices: row.active_devices ?? undefined,
+  pushCooldownUntil: row.push_cooldown_until || null,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 });
@@ -275,6 +314,19 @@ export async function onboardViaApi({ tenantId, email, externalId, req }) {
   return { user: cleanUser(user), enrollment };
 }
 
+export function buildMobilePairingPayload({ token, secret, account, branding }) {
+  return {
+    enroll_token: token,
+    secret,
+    account,
+    issuer: branding.issuerName,
+    issuerName: branding.issuerName,
+    tenantSlug: branding.tenantSlug,
+    primaryColor: branding.primaryColor,
+    version: 2,
+  };
+}
+
 export async function beginEnrollment({ tenantId, userId, mode, memberId, req }) {
   const user = await repo.findEndUser(tenantId, userId);
   if (!user) {
@@ -317,7 +369,12 @@ export async function beginEnrollment({ tenantId, userId, mode, memberId, req })
     throw new EndUserError(404, 'End user not found', 'END_USER_NOT_FOUND');
   }
 
-  const issuer = user.tenant_name || 'AuthGuard';
+  const branding = resolveTenantBranding({
+    name: user.tenant_name,
+    slug: user.tenant_slug,
+    branding: user.tenant_branding,
+  });
+  const issuer = branding.issuerName;
   const uri = provision(secret, user.email, issuer);
   const provisioningQr = await qr(uri);
   const data = {
@@ -327,16 +384,20 @@ export async function beginEnrollment({ tenantId, userId, mode, memberId, req })
     provisioningUri: uri,
     provisioningQr,
     secret,
+    issuerName: branding.issuerName,
+    tenantSlug: branding.tenantSlug,
+    primaryColor: branding.primaryColor,
   };
 
   if (mode === 'authguard_mobile') {
-    const payload = JSON.stringify({
-      enroll_token: token,
-      secret,
-      account: user.email,
-      issuer,
-      version: 2,
-    });
+    const payload = JSON.stringify(
+      buildMobilePairingPayload({
+        token,
+        secret,
+        account: user.email,
+        branding,
+      })
+    );
     data.mobileQr = await qr(payload);
     data.mobilePayload = payload;
   }
@@ -466,6 +527,12 @@ export async function completeMobileEnrollment({
     req,
   });
 
+  const branding = resolveTenantBranding({
+    name: enrollment.tenant_name,
+    slug: enrollment.tenant_slug,
+    branding: enrollment.tenant_branding,
+  });
+
   await auditRequest(req, {
     event: 'END_USER_MOBILE_DEVICE_PAIRED',
     tenantId: enrollment.tenant_id,
@@ -474,7 +541,12 @@ export async function completeMobileEnrollment({
     metadata: { deviceName, deviceId: result.deviceId },
   });
 
-  return result;
+  return {
+    ...result,
+    issuerName: branding.issuerName,
+    tenantSlug: branding.tenantSlug,
+    primaryColor: branding.primaryColor,
+  };
 }
 
 export async function verifyTotp({ tenantId, userId, code, req }) {
@@ -553,6 +625,19 @@ export async function changeUserStatus({ tenantId, userId, status, req }) {
     event: status === 'disabled' ? 'END_USER_DISABLED' : 'END_USER_ENABLED',
     tenantId,
     targetEmail: user.email,
+    ...(status === 'disabled'
+      ? {
+          metadata: {
+            revokedDeviceCount: user.revokedDeviceCount ?? 0,
+            cancelledEnrollmentCount: user.cancelledEnrollmentCount ?? 0,
+            cancelledChallengeCount: user.cancelledChallengeCount ?? 0,
+            revokedPasskeyCount: user.revokedPasskeyCount ?? 0,
+            revokedTrustedDeviceCount: user.revokedTrustedDeviceCount ?? 0,
+            revokedRecoveryCodeCount: user.revokedRecoveryCodeCount ?? 0,
+            cancelledWebauthnChallengeCount: user.cancelledWebauthnChallengeCount ?? 0,
+          },
+        }
+      : {}),
   });
 
   return { user: cleanUser(user) };
@@ -584,9 +669,18 @@ export async function resetUserFactor({ tenantId, userId, req }) {
       revokedDeviceCount: result.revokedDeviceCount,
       cancelledEnrollmentCount: result.cancelledEnrollmentCount,
       cancelledChallengeCount: result.cancelledChallengeCount,
+      revokedRecoveryCodeCount: result.revokedRecoveryCodeCount,
+      revokedTrustedDeviceCount: result.revokedTrustedDeviceCount,
+      revokedPasskeyCount: result.revokedPasskeyCount,
     },
   });
-  return { userId, twoFactorEnabled: false, revokedDeviceCount: result.revokedDeviceCount };
+  return {
+    userId,
+    twoFactorEnabled: false,
+    revokedDeviceCount: result.revokedDeviceCount,
+    revokedTrustedDeviceCount: result.revokedTrustedDeviceCount,
+    revokedPasskeyCount: result.revokedPasskeyCount,
+  };
 }
 
 export async function getDevices({ tenantId, userId }) {
@@ -613,6 +707,22 @@ export async function removeDevice({ tenantId, userId, deviceId, req }) {
   return null;
 }
 
+export async function clearPushCooldown({ tenantId, userId, req }) {
+  const user = await repo.clearEndUserPushCooldown(tenantId, userId);
+  if (!user) {
+    throw new EndUserError(404, 'End user not found', 'END_USER_NOT_FOUND');
+  }
+
+  await auditRequest(req, {
+    event: 'END_USER_PUSH_COOLDOWN_CLEARED',
+    tenantId,
+    targetEmail: user.email,
+    metadata: { userId },
+  });
+
+  return { userId: user.id, pushCooldownUntil: null };
+}
+
 const pushDecisionMessage = (challengeId, nonce, decision, chosenNumber, deviceId) =>
   `AuthGuard-Push-Login\nv1\n${challengeId}\n${nonce}\n${decision}\n${chosenNumber}\n${deviceId}`;
 
@@ -622,8 +732,13 @@ export async function createPushLoginChallenge({
   tenantId,
   userId,
   verificationMode: requestedMode,
+  purpose = 'login',
+  endUserContext,
   req,
 }) {
+  // Never allow API-key integration requests to mark a challenge as 'test'
+  // and suppress production login webhooks.
+  const challengePurpose = req?.apiKey ? 'login' : purpose === 'test' ? 'test' : 'login';
   // Keep the tenant policy lock through insertion. Reuse the idempotency
   // transaction, or commit before contacting notification providers.
   const created = await inRequestTransaction(async () => {
@@ -631,6 +746,79 @@ export async function createPushLoginChallenge({
     if (!policyUser) throw new EndUserError(404, 'End user not found', 'END_USER_NOT_FOUND');
     if (!policyUser.push_enabled) {
       throw new EndUserError(403, 'Push login disabled by workspace policy', 'PUSH_DISABLED');
+    }
+    if (challengePurpose === 'login') {
+      const bombingPolicy = normalizeMfaBombingPolicy(policyUser.mfa_bombing_policy);
+      const now = new Date();
+      const activeCooldownUntil = policyUser.push_cooldown_until;
+      let cooldownDecision = shouldTriggerMfaBombingCooldown({
+        policy: bombingPolicy,
+        deniedOrExpiredCount: 0,
+        activeCooldownUntil,
+        now,
+      });
+
+      if (cooldownDecision.inCooldown) {
+        return {
+          cooldown: true,
+          triggered: false,
+          endUser: policyUser,
+          retryAfterSeconds: cooldownDecision.retryAfterSeconds,
+          cooldownUntil: cooldownDecision.cooldownUntil,
+        };
+      }
+
+      if (bombingPolicy.enabled) {
+        const deniedOrExpiredCount = await repo.countRecentFailedPushLogins(
+          tenantId,
+          userId,
+          bombingPolicy.windowMinutes
+        );
+        cooldownDecision = shouldTriggerMfaBombingCooldown({
+          policy: bombingPolicy,
+          deniedOrExpiredCount,
+          activeCooldownUntil: null,
+          now,
+        });
+        if (cooldownDecision.shouldTrigger) {
+          const { alert, createdAlert, alreadyInCooldown, cooldownUntil: lockedUntil } =
+            await repo.applyPushCooldownAndRecordAlert({
+              tenantId,
+              endUserId: userId,
+              email: policyUser.email,
+              cooldownUntil: cooldownDecision.cooldownUntil,
+              details: {
+                deniedOrExpiredCount,
+                threshold: bombingPolicy.threshold,
+                windowMinutes: bombingPolicy.windowMinutes,
+                cooldownMinutes: bombingPolicy.cooldownMinutes,
+              },
+            });
+          if (alreadyInCooldown && lockedUntil) {
+            return {
+              cooldown: true,
+              triggered: false,
+              endUser: policyUser,
+              retryAfterSeconds: Math.max(
+                1,
+                Math.ceil((new Date(lockedUntil).getTime() - Date.now()) / 1000)
+              ),
+              cooldownUntil: lockedUntil,
+            };
+          }
+          return {
+            cooldown: true,
+            triggered: true,
+            createdAlert,
+            alert,
+            endUser: policyUser,
+            retryAfterSeconds: cooldownDecision.retryAfterSeconds,
+            cooldownUntil: cooldownDecision.cooldownUntil,
+            deniedOrExpiredCount,
+            bombingPolicy,
+          };
+        }
+      }
     }
     const policy = resolvePushVerificationMode({
       tenantMode: policyUser.verification_mode,
@@ -644,7 +832,43 @@ export async function createPushLoginChallenge({
         'PUSH_VERIFICATION_DOWNGRADE_DENIED'
       );
     }
-    const verificationMode = policy.mode;
+    const transportClient = getClientContext(req);
+    const effectiveContext = resolvePushRequestContext({
+      transportClient,
+      endUserContext: req?.apiKey ? endUserContext : undefined,
+      challengePurpose,
+    });
+    const requestLocation = effectiveContext.locationLabel;
+    const adaptivePolicy = normalizeAdaptiveMfaPolicy(policyUser.adaptive_mfa_policy);
+    let riskEvaluation = {
+      effectiveMode: policy.mode,
+      escalated: false,
+      riskLevel: 'low',
+      riskScore: 0,
+      reasons: [],
+    };
+    if (challengePurpose === 'login' && adaptivePolicy.enabled) {
+      const riskSignals = await repo.getUserLoginRiskSignals(
+        tenantId,
+        userId,
+        adaptivePolicy.failureWindowMinutes
+      );
+      riskEvaluation = evaluateAdaptiveRisk({
+        baseMode: policy.mode,
+        purpose: challengePurpose,
+        policy: adaptivePolicy,
+        signals: {
+          ...riskSignals,
+          ip: effectiveContext.ipAddress,
+          country: effectiveContext.country,
+          userAgent: effectiveContext.userAgent,
+          ...(effectiveContext.deviceFingerprint
+            ? { deviceFingerprint: effectiveContext.deviceFingerprint }
+            : {}),
+        },
+      });
+    }
+    const verificationMode = riskEvaluation.effectiveMode;
     const id = crypto.randomUUID();
     const challengeToken = crypto.randomBytes(32).toString('base64url');
     const nonce = crypto.randomBytes(32).toString('hex');
@@ -663,8 +887,6 @@ export async function createPushLoginChallenge({
       }
     }
     const expiresAt = new Date(Date.now() + 60_000);
-    const client = getClientContext(req);
-    const requestLocation = client.location?.label || null;
     const paired = await repo.createPushLoginChallenge({
       id,
       tenantId,
@@ -674,10 +896,18 @@ export async function createPushLoginChallenge({
       challengeNumber,
       challengeOptions,
       verificationMode,
+      purpose: challengePurpose,
       expiresAt,
-      requestIp: client.ipAddress,
-      requestUserAgent: client.userAgent,
+      requestIp: effectiveContext.ipAddress,
+      requestCountry: normalizeCountrySignal(effectiveContext.country),
+      requestUserAgent: effectiveContext.userAgent,
       requestLocation,
+      requestDeviceFingerprintHash: hashDeviceSignal(
+        effectiveContext.deviceFingerprint ?? effectiveContext.userAgent
+      ),
+      riskLevel: riskEvaluation.riskLevel,
+      riskReasons: riskEvaluation.reasons,
+      riskEscalated: riskEvaluation.escalated,
     });
     if (!paired) {
       if (policyUser.status !== 'active')
@@ -713,11 +943,42 @@ export async function createPushLoginChallenge({
       challengeOptions,
       verificationMode,
       policy,
+      riskEvaluation,
       expiresAt,
-      client,
+      effectiveContext,
       requestLocation,
     };
   });
+  if (created.cooldown) {
+    if (created.triggered) {
+      await auditRequest(req, {
+        event: 'END_USER_MFA_BOMBING_DETECTED',
+        tenantId,
+        targetEmail: created.endUser?.email,
+        actorRole: req?.apiKey ? 'api_key' : req?.member?.role || 'tenant_owner',
+        outcome: 'blocked',
+        metadata: {
+          userId,
+          alertId: created.alert?.id,
+          createdAlert: Boolean(created.createdAlert),
+          deniedOrExpiredCount: created.deniedOrExpiredCount,
+          threshold: created.bombingPolicy?.threshold,
+          windowMinutes: created.bombingPolicy?.windowMinutes,
+          cooldownMinutes: created.bombingPolicy?.cooldownMinutes,
+          cooldownUntil:
+            created.cooldownUntil instanceof Date
+              ? created.cooldownUntil.toISOString()
+              : created.cooldownUntil,
+        },
+      });
+    }
+    throw new EndUserError(
+      429,
+      'Push login requests are temporarily paused due to repeated denied or expired attempts. Please wait and try again.',
+      'PUSH_MFA_COOLDOWN',
+      { retryAfterSeconds: created.retryAfterSeconds }
+    );
+  }
   const {
     devices,
     endUser,
@@ -728,8 +989,9 @@ export async function createPushLoginChallenge({
     challengeOptions,
     verificationMode,
     policy,
+    riskEvaluation,
     expiresAt,
-    client,
+    effectiveContext,
     requestLocation,
   } = created;
   let pendingNotifications = 0;
@@ -741,9 +1003,10 @@ export async function createPushLoginChallenge({
       if (device.push_subscription?.type !== 'fcm') {
         throw new Error('Unsupported push subscription type');
       }
-      const contextHint = [requestLocation, client.ipAddress].filter(Boolean).join(' · ');
+      const contextHint = [requestLocation, effectiveContext.ipAddress].filter(Boolean).join(' · ');
       const pushPayload = {
         type: 'login_request',
+        purpose: challengePurpose,
         challenge_id: id,
         nonce,
         mode: verificationMode,
@@ -752,13 +1015,16 @@ export async function createPushLoginChallenge({
         user_id: userId,
         account: endUser?.email,
         device_id: device.id,
-        ...(client.ipAddress ? { ip_address: client.ipAddress } : {}),
-        ...(client.userAgent ? { user_agent: client.userAgent } : {}),
+        ...(effectiveContext.ipAddress ? { ip_address: effectiveContext.ipAddress } : {}),
+        ...(effectiveContext.userAgent ? { user_agent: effectiveContext.userAgent } : {}),
         ...(requestLocation ? { location: requestLocation } : {}),
-        title: 'AuthGuard sign-in request',
-        body: contextHint
-          ? `Review sign-in from ${contextHint}. Deny if this was not you.`
-          : 'Tap to review this sign-in. Deny it if you did not request it.',
+        title: challengePurpose === 'test' ? 'AuthGuard test push' : 'AuthGuard sign-in request',
+        body:
+          challengePurpose === 'test'
+            ? 'Test push from your AuthGuard dashboard. Approve or deny to verify delivery.'
+            : contextHint
+              ? `Review sign-in from ${contextHint}. Deny if this was not you.`
+              : 'Tap to review this sign-in. Deny it if you did not request it.',
       };
       // Paired FCM devices can also retrieve the committed challenge by polling.
       // Do not notify them before the challenge and replay response are durable.
@@ -804,7 +1070,12 @@ export async function createPushLoginChallenge({
       failed,
       failureCodes,
       verificationMode,
+      purpose: challengePurpose,
       overridden: policy.overridden,
+      riskLevel: riskEvaluation.riskLevel,
+      riskReasons: riskEvaluation.reasons,
+      riskEscalated: riskEvaluation.escalated,
+      riskSource: effectiveContext.riskSource,
     },
   });
   if (!delivered) {
@@ -821,7 +1092,11 @@ export async function createPushLoginChallenge({
     nonce,
     challengeNumber,
     verificationMode,
+    purpose: challengePurpose,
     overridden: policy.overridden,
+    riskLevel: riskEvaluation.riskLevel,
+    riskReasons: riskEvaluation.reasons,
+    riskEscalated: riskEvaluation.escalated,
     options: challengeOptions,
     status: 'pending',
     expiresAt: expiresAt.toISOString(),
@@ -840,6 +1115,7 @@ export async function pollPushLoginChallenge({ tenantId, challengeId, challengeT
   if (!challenge) throw new EndUserError(404, 'Login challenge not found', 'CHALLENGE_NOT_FOUND');
   return {
     status: challenge.status,
+    purpose: challenge.purpose === 'test' ? 'test' : 'login',
     ...(challenge.status === 'approved' ? { userId: challenge.user_id } : {}),
     expiresAt: challenge.expires_at,
   };
@@ -908,6 +1184,7 @@ export async function getPendingPushChallenges(input) {
         challengeId: row.id,
         nonce: row.nonce,
         mode,
+        purpose: row.purpose === 'test' ? 'test' : 'login',
         options: mode === 'number_entry' ? [] : row.challenge_options,
         expiresAt: row.expires_at,
         userId: device.end_user_id,
@@ -945,6 +1222,7 @@ export async function respondToPushLogin({
   const valid =
     signatureBytes.length === 64 &&
     crypto.verify('sha256', signed, { key: publicKey, dsaEncoding: 'ieee-p1363' }, signatureBytes);
+  const challengePurpose = challenge.purpose === 'test' ? 'test' : 'login';
   if (!valid) {
     await auditRequest(req, {
       event: 'END_USER_PUSH_LOGIN_RESPONSE_FAILED',
@@ -952,7 +1230,7 @@ export async function respondToPushLogin({
       targetEmail: challenge.email,
       actorRole: 'end_user_device',
       outcome: 'failure',
-      metadata: { challengeId, deviceId, reason: 'invalid_signature' },
+      metadata: { challengeId, deviceId, purpose: challengePurpose, reason: 'invalid_signature' },
     });
     throw new EndUserError(401, 'Device proof is invalid', 'INVALID_DEVICE_PROOF');
   }
@@ -978,8 +1256,753 @@ export async function respondToPushLogin({
       deviceId,
       deviceName: challenge.device_name,
       verificationMode: challenge.verification_mode || 'number_choice',
+      purpose: challengePurpose,
       ...(numberMatched ? {} : { reason: 'number_mismatch' }),
     },
   });
-  return { challengeId, status: effectiveDecision, numberMatched };
+  return { challengeId, status: effectiveDecision, numberMatched, purpose: challengePurpose };
+}
+
+export async function regenerateRecoveryCodes({ tenantId, userId, req }) {
+  const codes = generateRecoveryCodes();
+  const codeHashes = codes.map((code) => hashRecoveryCode(code));
+  const batchId = crypto.randomUUID();
+
+  const result = await repo.replaceRecoveryCodes({
+    tenantId,
+    userId,
+    batchId,
+    codeHashes,
+  });
+
+  if (!result) {
+    throw new EndUserError(404, 'End user not found', 'END_USER_NOT_FOUND');
+  }
+  if (result.disabled) {
+    throw new EndUserError(
+      409,
+      'Enable this user before generating recovery codes',
+      'END_USER_DISABLED'
+    );
+  }
+
+  if (req) {
+    await auditRequest(req, {
+      event: 'END_USER_RECOVERY_CODES_GENERATED',
+      tenantId,
+      targetEmail: result.email,
+      actorRole: req.apiKey ? 'api_key' : req.member?.role || 'tenant_owner',
+      metadata: {
+        batchId: result.batchId,
+        count: codes.length,
+        revokedPreviousCount: result.revokedPreviousCount,
+      },
+    });
+  }
+
+  return {
+    codes,
+    remainingCount: codes.length,
+    batchId: result.batchId,
+    createdAt: result.createdAt instanceof Date ? result.createdAt.toISOString() : result.createdAt,
+  };
+}
+
+export async function getRecoveryCodesStatus({ tenantId, userId }) {
+  const user = await repo.findEndUser(tenantId, userId);
+  if (!user) {
+    throw new EndUserError(404, 'End user not found', 'END_USER_NOT_FOUND');
+  }
+  return repo.getRecoveryCodesStatus(tenantId, userId);
+}
+
+export async function verifyRecoveryCode({ tenantId, userId, code, req }) {
+  const normalized = normalizeRecoveryCode(code);
+  if (!isValidNormalizedRecoveryCode(normalized)) {
+    const user = await repo.findEndUser(tenantId, userId);
+    if (!user) {
+      throw new EndUserError(404, 'End user not found', 'END_USER_NOT_FOUND');
+    }
+    if (user.status !== 'active') {
+      throw new EndUserError(403, 'End user is disabled', 'END_USER_DISABLED');
+    }
+    if (req) {
+      await auditRequest(req, {
+        event: 'END_USER_RECOVERY_CODE_FAILED',
+        tenantId,
+        targetEmail: user.email,
+        actorRole: req.apiKey ? 'api_key' : undefined,
+        outcome: 'failure',
+        metadata: { reason: 'invalid_format' },
+      });
+    }
+    return { valid: false };
+  }
+
+  const codeHash = hashRecoveryCode(normalized);
+  const result = await repo.consumeRecoveryCode({
+    tenantId,
+    userId,
+    codeHash,
+  });
+
+  if (result.status === 'not_found') {
+    throw new EndUserError(404, 'End user not found', 'END_USER_NOT_FOUND');
+  }
+  if (result.status === 'disabled') {
+    throw new EndUserError(403, 'End user is disabled', 'END_USER_DISABLED');
+  }
+  if (result.status === 'mfa_disabled') {
+    throw new EndUserError(
+      404,
+      'Two-factor authentication is not enabled for this user',
+      'MFA_NOT_ENABLED'
+    );
+  }
+  if (result.status !== 'consumed') {
+    if (req) {
+      await auditRequest(req, {
+        event: 'END_USER_RECOVERY_CODE_FAILED',
+        tenantId,
+        targetEmail: result.email,
+        actorRole: req.apiKey ? 'api_key' : undefined,
+        outcome: 'failure',
+        metadata: { reason: 'invalid_or_used_code' },
+      });
+    }
+    return { valid: false };
+  }
+
+  if (req?.recoveryRateLimitKey) {
+    const clear = () => clearRateLimit(req.recoveryRateLimitKey);
+    if (!deferUntilCommit(clear)) await clear();
+  }
+
+  if (req) {
+    await auditRequest(req, {
+      event: 'END_USER_RECOVERY_CODE_USED',
+      tenantId,
+      targetEmail: result.email,
+      actorRole: req.apiKey ? 'api_key' : undefined,
+      metadata: {
+        batchId: result.batchId,
+        remainingCount: result.remainingCount,
+      },
+    });
+  }
+
+  return {
+    valid: true,
+    remainingCount: result.remainingCount,
+  };
+}
+
+const cleanTrustedDevice = (row) => ({
+  id: row.id,
+  deviceLabel: row.device_label || null,
+  ipAddress: row.ip_address || null,
+  userAgent: row.user_agent || null,
+  expiresAt: row.expires_at,
+  lastUsedAt: row.last_used_at,
+  revokedAt: row.revoked_at || null,
+  createdAt: row.created_at,
+});
+
+export async function listTrustedDevices({ tenantId, userId }) {
+  const user = await repo.findEndUser(tenantId, userId);
+  if (!user) {
+    throw new EndUserError(404, 'End user not found', 'END_USER_NOT_FOUND');
+  }
+  const rows = await repo.listTrustedDevices(tenantId, userId);
+  return {
+    trustedDevices: rows.map(cleanTrustedDevice),
+  };
+}
+
+export async function revokeTrustedDevice({ tenantId, userId, deviceId, req }) {
+  const revoked = await repo.revokeTrustedDevice(tenantId, userId, deviceId);
+  if (!revoked) {
+    throw new EndUserError(404, 'Trusted device not found', 'TRUSTED_DEVICE_NOT_FOUND');
+  }
+  if (req) {
+    await auditRequest(req, {
+      event: 'END_USER_TRUSTED_DEVICE_REVOKED',
+      tenantId,
+      actorRole: req.apiKey ? 'api_key' : req.member?.role || 'tenant_owner',
+      metadata: {
+        userId,
+        deviceId: revoked.id,
+        deviceLabel: revoked.device_label || null,
+        apiKeyId: req.apiKey?.id,
+      },
+    });
+  }
+  return { revoked: true, deviceId: revoked.id };
+}
+
+export async function issueTrustedDevice({ tenantId, userId, deviceLabel, req }) {
+  const client = getClientContext(req);
+  const label = sanitizeDeviceLabel(deviceLabel);
+  const deviceToken = generateTrustedDeviceToken();
+  const tokenHash = hashTrustedDeviceToken(deviceToken);
+  const id = crypto.randomUUID();
+
+  const result = await repo.issueTrustedDevice({
+    id,
+    tenantId,
+    userId,
+    tokenHash,
+    deviceLabel: label,
+    ipAddress: client.ipAddress,
+    userAgent: client.userAgent,
+  });
+
+  if (result.status === 'not_found') {
+    throw new EndUserError(404, 'End user not found', 'END_USER_NOT_FOUND');
+  }
+  if (result.status === 'user_disabled') {
+    throw new EndUserError(403, 'End user is disabled', 'END_USER_DISABLED');
+  }
+  if (result.status === 'mfa_disabled') {
+    throw new EndUserError(
+      409,
+      'Two-factor authentication must be enabled to trust a device',
+      'MFA_NOT_ENABLED'
+    );
+  }
+  if (result.status === 'policy_disabled') {
+    throw new EndUserError(
+      403,
+      'Trusted devices are disabled by workspace policy',
+      'TRUSTED_DEVICES_DISABLED'
+    );
+  }
+
+  if (req) {
+    await auditRequest(req, {
+      event: 'END_USER_TRUSTED_DEVICE_ISSUED',
+      tenantId,
+      targetEmail: result.email,
+      actorRole: req.apiKey ? 'api_key' : req.member?.role || 'tenant_owner',
+      metadata: {
+        userId,
+        deviceId: result.device.id,
+        deviceLabel: result.device.device_label || null,
+        expiresAt:
+          result.device.expires_at instanceof Date
+            ? result.device.expires_at.toISOString()
+            : result.device.expires_at,
+        evictedCount: result.evictedCount,
+        apiKeyId: req.apiKey?.id,
+      },
+    });
+  }
+
+  return {
+    id: result.device.id,
+    deviceToken,
+    deviceLabel: result.device.device_label || null,
+    expiresAt:
+      result.device.expires_at instanceof Date
+        ? result.device.expires_at.toISOString()
+        : result.device.expires_at,
+  };
+}
+
+export async function verifyTrustedDevice({ tenantId, userId, deviceToken, req }) {
+  if (typeof deviceToken !== 'string' || deviceToken.trim().length < 20 || deviceToken.length > 256) {
+    return { trusted: false, reason: 'invalid_token' };
+  }
+
+  const tokenHash = hashTrustedDeviceToken(deviceToken.trim());
+  const result = await repo.verifyAndTouchTrustedDevice({
+    tenantId,
+    userId,
+    tokenHash,
+  });
+
+  if (req) {
+    await auditRequest(req, {
+      event: result.trusted
+        ? 'END_USER_TRUSTED_DEVICE_VERIFIED'
+        : 'END_USER_TRUSTED_DEVICE_VERIFICATION_FAILED',
+      tenantId,
+      targetEmail: result.email || undefined,
+      actorRole: req.apiKey ? 'api_key' : req.member?.role || 'tenant_owner',
+      outcome: result.trusted ? 'success' : 'failure',
+      metadata: {
+        userId,
+        ...(result.trusted
+          ? { deviceId: result.deviceId, deviceLabel: result.deviceLabel }
+          : { reason: result.reason }),
+        apiKeyId: req.apiKey?.id,
+      },
+    });
+  }
+
+  if (!result.trusted) {
+    return { trusted: false, reason: result.reason };
+  }
+
+  return {
+    trusted: true,
+    deviceId: result.deviceId,
+    expiresAt:
+      result.expiresAt instanceof Date ? result.expiresAt.toISOString() : result.expiresAt,
+    deviceLabel: result.deviceLabel,
+  };
+}
+
+const cleanPasskey = (row) => ({
+  id: row.id,
+  credentialId: row.credential_id,
+  coseAlg: Number(row.cose_alg),
+  signCount: Number(row.sign_count),
+  transports: Array.isArray(row.transports) ? row.transports : [],
+  deviceLabel: row.device_label || null,
+  backupEligible: Boolean(row.backup_eligible),
+  backupState: Boolean(row.backup_state),
+  lastUsedAt: row.last_used_at || null,
+  createdAt: row.created_at,
+});
+
+function rethrowWebAuthn(error) {
+  if (error instanceof WebAuthnError) {
+    throw new EndUserError(error.status, error.message, error.code);
+  }
+  throw error;
+}
+
+export async function listPasskeys({ tenantId, userId }) {
+  const user = await repo.findEndUser(tenantId, userId);
+  if (!user) {
+    throw new EndUserError(404, 'End user not found', 'END_USER_NOT_FOUND');
+  }
+  const rows = await repo.listPasskeys(tenantId, userId);
+  return {
+    passkeys: rows.map(cleanPasskey),
+  };
+}
+
+export async function revokePasskey({ tenantId, userId, passkeyId, req }) {
+  const revoked = await repo.revokePasskey(tenantId, userId, passkeyId);
+  if (!revoked) {
+    throw new EndUserError(404, 'Passkey not found', 'PASSKEY_NOT_FOUND');
+  }
+  if (req) {
+    await auditRequest(req, {
+      event: 'END_USER_PASSKEY_REVOKED',
+      tenantId,
+      actorRole: req.apiKey ? 'api_key' : req.member?.role || 'tenant_owner',
+      metadata: {
+        userId,
+        passkeyId: revoked.id,
+        deviceLabel: revoked.device_label || null,
+        apiKeyId: req.apiKey?.id,
+      },
+    });
+  }
+  return { revoked: true, passkeyId: revoked.id };
+}
+
+export async function beginPasskeyRegistration({ tenantId, userId, rpId, origin, rpName, req }) {
+  let validated;
+  try {
+    validated = validateOriginAndRpId({ origin, rpId });
+  } catch (error) {
+    rethrowWebAuthn(error);
+  }
+
+  const user = await repo.findEndUser(tenantId, userId);
+  if (!user) {
+    throw new EndUserError(404, 'End user not found', 'END_USER_NOT_FOUND');
+  }
+  if (user.status !== 'active') {
+    throw new EndUserError(403, 'End user is disabled', 'END_USER_DISABLED');
+  }
+
+  const existing = await repo.listPasskeys(tenantId, userId);
+  const challenge = generateChallenge();
+  const challengeId = crypto.randomUUID();
+  const expiresAt = new Date(Date.now() + CHALLENGE_TTL_MS);
+
+  await repo.createWebAuthnChallenge({
+    id: challengeId,
+    tenantId,
+    userId,
+    purpose: 'register',
+    challenge,
+    rpId: validated.rpId,
+    expectedOrigin: validated.origin,
+    expiresAt,
+  });
+
+  if (req) {
+    await auditRequest(req, {
+      event: 'END_USER_PASSKEY_REGISTRATION_STARTED',
+      tenantId,
+      targetEmail: user.email,
+      actorRole: req.apiKey ? 'api_key' : req.member?.role || 'tenant_owner',
+      metadata: {
+        userId,
+        challengeId,
+        rpId: validated.rpId,
+        apiKeyId: req.apiKey?.id,
+      },
+    });
+  }
+
+  return {
+    challengeId,
+    expiresAt: expiresAt.toISOString(),
+    options: {
+      challenge,
+      rp: {
+        id: validated.rpId,
+        name: sanitizePasskeyLabel(rpName) || user.tenant_name || 'AuthGuard',
+      },
+      user: {
+        id: Buffer.from(user.id, 'utf8').toString('base64url'),
+        name: user.email,
+        displayName: user.email,
+      },
+      pubKeyCredParams: [
+        { type: 'public-key', alg: COSE_ALG_ES256 },
+        { type: 'public-key', alg: COSE_ALG_RS256 },
+      ],
+      timeout: CHALLENGE_TTL_MS,
+      attestation: 'none',
+      excludeCredentials: existing.map((item) => ({
+        type: 'public-key',
+        id: item.credential_id,
+        ...(Array.isArray(item.transports) && item.transports.length
+          ? { transports: item.transports }
+          : {}),
+      })),
+      authenticatorSelection: {
+        residentKey: 'preferred',
+        userVerification: 'preferred',
+      },
+    },
+  };
+}
+
+export async function verifyPasskeyRegistration({
+  tenantId,
+  userId,
+  challengeId,
+  response,
+  deviceLabel,
+  requireUserVerification = false,
+  req,
+}) {
+  const consumed = await repo.consumeWebAuthnChallenge({
+    tenantId,
+    userId,
+    challengeId,
+    purpose: 'register',
+  });
+  if (!consumed) {
+    throw new EndUserError(
+      410,
+      'WebAuthn registration challenge expired, invalid, or already used',
+      'WEBAUTHN_CHALLENGE_INVALID'
+    );
+  }
+
+  let verified;
+  try {
+    verified = verifyRegistrationResponse({
+      response,
+      expectedChallenge: consumed.challenge,
+      expectedOrigin: consumed.expected_origin,
+      rpId: consumed.rp_id,
+      requireUserVerification,
+    });
+  } catch (error) {
+    if (req) {
+      await auditRequest(req, {
+        event: 'END_USER_PASSKEY_FAILED',
+        tenantId,
+        actorRole: req.apiKey ? 'api_key' : req.member?.role || 'tenant_owner',
+        outcome: 'failure',
+        metadata: {
+          userId,
+          purpose: 'register',
+          reason: error.code || 'verification_failed',
+          apiKeyId: req.apiKey?.id,
+        },
+      });
+    }
+    rethrowWebAuthn(error);
+  }
+
+  const label = sanitizePasskeyLabel(deviceLabel);
+  let created;
+  try {
+    created = await repo.createPasskey({
+      id: crypto.randomUUID(),
+      tenantId,
+      userId,
+      credentialId: verified.credentialId,
+      publicKeySpki: verified.publicKeySpki,
+      coseAlg: verified.coseAlg,
+      signCount: verified.signCount,
+      transports: verified.transports,
+      deviceLabel: label,
+      aaguid: verified.aaguid,
+      backupEligible: verified.backupEligible,
+      backupState: verified.backupState,
+    });
+  } catch (error) {
+    if (error.code === '23505') {
+      throw new EndUserError(
+        409,
+        'This passkey credential is already registered in this tenant',
+        'PASSKEY_EXISTS'
+      );
+    }
+    throw error;
+  }
+
+  if (created.status === 'not_found') {
+    throw new EndUserError(404, 'End user not found', 'END_USER_NOT_FOUND');
+  }
+  if (created.status === 'user_disabled') {
+    throw new EndUserError(403, 'End user is disabled', 'END_USER_DISABLED');
+  }
+
+  if (req) {
+    await auditRequest(req, {
+      event: 'END_USER_PASSKEY_REGISTERED',
+      tenantId,
+      targetEmail: created.email,
+      actorRole: req.apiKey ? 'api_key' : req.member?.role || 'tenant_owner',
+      metadata: {
+        userId,
+        passkeyId: created.passkey.id,
+        coseAlg: created.passkey.cose_alg,
+        deviceLabel: created.passkey.device_label || null,
+        apiKeyId: req.apiKey?.id,
+      },
+    });
+  }
+
+  return {
+    registered: true,
+    passkey: cleanPasskey(created.passkey),
+  };
+}
+
+export async function beginPasskeyAuthentication({ tenantId, userId, rpId, origin, req }) {
+  let validated;
+  try {
+    validated = validateOriginAndRpId({ origin, rpId });
+  } catch (error) {
+    rethrowWebAuthn(error);
+  }
+
+  const user = await repo.findEndUser(tenantId, userId);
+  if (!user) {
+    throw new EndUserError(404, 'End user not found', 'END_USER_NOT_FOUND');
+  }
+  if (user.status !== 'active') {
+    throw new EndUserError(403, 'End user is disabled', 'END_USER_DISABLED');
+  }
+
+  const passkeys = await repo.listPasskeys(tenantId, userId);
+  if (!passkeys.length) {
+    throw new EndUserError(404, 'No active passkeys registered for this user', 'PASSKEY_NOT_FOUND');
+  }
+
+  const challenge = generateChallenge();
+  const challengeId = crypto.randomUUID();
+  const expiresAt = new Date(Date.now() + CHALLENGE_TTL_MS);
+
+  await repo.createWebAuthnChallenge({
+    id: challengeId,
+    tenantId,
+    userId,
+    purpose: 'authenticate',
+    challenge,
+    rpId: validated.rpId,
+    expectedOrigin: validated.origin,
+    expiresAt,
+  });
+
+  if (req) {
+    await auditRequest(req, {
+      event: 'END_USER_PASSKEY_AUTH_STARTED',
+      tenantId,
+      targetEmail: user.email,
+      actorRole: req.apiKey ? 'api_key' : req.member?.role || 'tenant_owner',
+      metadata: {
+        userId,
+        challengeId,
+        rpId: validated.rpId,
+        apiKeyId: req.apiKey?.id,
+      },
+    });
+  }
+
+  return {
+    challengeId,
+    expiresAt: expiresAt.toISOString(),
+    options: {
+      challenge,
+      rpId: validated.rpId,
+      timeout: CHALLENGE_TTL_MS,
+      userVerification: 'preferred',
+      allowCredentials: passkeys.map((item) => ({
+        type: 'public-key',
+        id: item.credential_id,
+        ...(Array.isArray(item.transports) && item.transports.length
+          ? { transports: item.transports }
+          : {}),
+      })),
+    },
+  };
+}
+
+export async function verifyPasskeyAuthentication({
+  tenantId,
+  userId,
+  challengeId,
+  response,
+  requireUserVerification = false,
+  req,
+}) {
+  const consumed = await repo.consumeWebAuthnChallenge({
+    tenantId,
+    userId,
+    challengeId,
+    purpose: 'authenticate',
+  });
+  if (!consumed) {
+    throw new EndUserError(
+      410,
+      'WebAuthn authentication challenge expired, invalid, or already used',
+      'WEBAUTHN_CHALLENGE_INVALID'
+    );
+  }
+
+  const user = await repo.findEndUser(tenantId, userId);
+  if (!user) {
+    throw new EndUserError(404, 'End user not found', 'END_USER_NOT_FOUND');
+  }
+  if (user.status !== 'active') {
+    throw new EndUserError(403, 'End user is disabled', 'END_USER_DISABLED');
+  }
+
+  let credentialId = null;
+  try {
+    const idStr = typeof response?.id === 'string' && response.id ? response.id : null;
+    const rawIdStr = typeof response?.rawId === 'string' && response.rawId ? response.rawId : null;
+    const normalizedId = idStr ? base64urlToBuffer(idStr, 'id').toString('base64url') : null;
+    const normalizedRawId = rawIdStr
+      ? base64urlToBuffer(rawIdStr, 'rawId').toString('base64url')
+      : null;
+
+    if (normalizedId && normalizedRawId && normalizedId !== normalizedRawId) {
+      throw new WebAuthnError(
+        'CREDENTIAL_ID_MISMATCH',
+        'Response id and rawId do not match'
+      );
+    }
+    credentialId = normalizedId || normalizedRawId;
+  } catch (error) {
+    rethrowWebAuthn(error);
+  }
+
+  if (!credentialId) {
+    throw new EndUserError(400, 'Authentication response must include credential id', 'INVALID_RESPONSE');
+  }
+
+  const credential = await repo.findActivePasskeyByCredentialId(tenantId, userId, credentialId);
+  if (!credential) {
+    if (req) {
+      await auditRequest(req, {
+        event: 'END_USER_PASSKEY_FAILED',
+        tenantId,
+        targetEmail: user.email,
+        actorRole: req.apiKey ? 'api_key' : req.member?.role || 'tenant_owner',
+        outcome: 'failure',
+        metadata: {
+          userId,
+          purpose: 'authenticate',
+          reason: 'passkey_not_found',
+          apiKeyId: req.apiKey?.id,
+        },
+      });
+    }
+    throw new EndUserError(404, 'Passkey credential not found or revoked', 'PASSKEY_NOT_FOUND');
+  }
+
+  let verified;
+  try {
+    verified = verifyAuthenticationResponse({
+      response,
+      credential,
+      expectedChallenge: consumed.challenge,
+      expectedOrigin: consumed.expected_origin,
+      rpId: consumed.rp_id,
+      requireUserVerification,
+    });
+  } catch (error) {
+    if (req) {
+      await auditRequest(req, {
+        event: 'END_USER_PASSKEY_FAILED',
+        tenantId,
+        targetEmail: user.email,
+        actorRole: req.apiKey ? 'api_key' : req.member?.role || 'tenant_owner',
+        outcome: 'failure',
+        metadata: {
+          userId,
+          passkeyId: credential.id,
+          purpose: 'authenticate',
+          reason: error.code || 'verification_failed',
+          apiKeyId: req.apiKey?.id,
+        },
+      });
+    }
+    rethrowWebAuthn(error);
+  }
+
+  const updated = await repo.recordPasskeyAuthentication({
+    tenantId,
+    userId,
+    passkeyId: credential.id,
+    newSignCount: verified.newSignCount,
+    backupEligible: verified.backupEligible,
+    backupState: verified.backupState,
+    email: user.email,
+  });
+  if (!updated) {
+    throw new EndUserError(404, 'Passkey credential not found or revoked', 'PASSKEY_NOT_FOUND');
+  }
+
+  if (req?.passkeyRateLimitKey) {
+    const clear = () => clearRateLimit(req.passkeyRateLimitKey);
+    if (!deferUntilCommit(clear)) await clear();
+  }
+
+  if (req) {
+    await auditRequest(req, {
+      event: 'END_USER_PASSKEY_VERIFIED',
+      tenantId,
+      targetEmail: user.email,
+      actorRole: req.apiKey ? 'api_key' : req.member?.role || 'tenant_owner',
+      metadata: {
+        userId,
+        passkeyId: updated.id,
+        signCount: Number(updated.sign_count),
+        apiKeyId: req.apiKey?.id,
+      },
+    });
+  }
+
+  return {
+    verified: true,
+    passkey: cleanPasskey(updated),
+  };
 }

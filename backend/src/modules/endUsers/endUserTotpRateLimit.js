@@ -25,6 +25,74 @@ export async function limitEndUserTotpAttempts(req, res, next) {
   }
 }
 
+export async function limitRecoveryCodeAttempts(req, res, next) {
+  try {
+    const subject = req.params.userId || 'unknown';
+    const key = makeRateLimitKey(
+      `end-user-recovery\0${req.tenant?.id || 'public'}\0${subject}\0${getClientIp(req) || 'unknown'}`
+    );
+    const count = Number(await consumeAttempt(key, 300));
+    req.recoveryRateLimitKey = key;
+
+    if (count > 10) {
+      return APIResponse.error(res, {
+        statusCode: 429,
+        code: 'RECOVERY_CODE_RATE_LIMITED',
+        message: 'Too many recovery code attempts. Try again in a few minutes.',
+      });
+    }
+
+    return next();
+  } catch (error) {
+    return next(error);
+  }
+}
+
+export async function limitTrustedDeviceVerifyAttempts(req, res, next) {
+  try {
+    const subject = req.params.userId || 'unknown';
+    const key = makeRateLimitKey(
+      `end-user-trusted-device\0${req.tenant?.id || 'public'}\0${subject}\0${getClientIp(req) || 'unknown'}`
+    );
+    const count = Number(await consumeAttempt(key, 300));
+
+    if (count > 30) {
+      return APIResponse.error(res, {
+        statusCode: 429,
+        code: 'TRUSTED_DEVICE_RATE_LIMITED',
+        message: 'Too many trusted device verification attempts. Try again in a few minutes.',
+      });
+    }
+
+    return next();
+  } catch (error) {
+    return next(error);
+  }
+}
+
+export async function limitPasskeyVerifyAttempts(req, res, next) {
+  try {
+    const subject = req.params.userId || 'unknown';
+    const key = makeRateLimitKey(
+      `end-user-passkey\0${req.tenant?.id || 'public'}\0${subject}\0${getClientIp(req) || 'unknown'}`
+    );
+    const count = Number(await consumeAttempt(key, 300));
+    req.passkeyRateLimitKey = key;
+
+    if (count > 20) {
+      return APIResponse.error(res, {
+        statusCode: 429,
+        code: 'PASSKEY_RATE_LIMITED',
+        message: 'Too many passkey verification attempts. Try again in a few minutes.',
+      });
+    }
+
+    return next();
+  } catch (error) {
+    return next(error);
+  }
+}
+
 export async function limitPushLoginResponses(req, res, next) {
   try {
     const subject = req.body?.challenge_id || 'unknown';

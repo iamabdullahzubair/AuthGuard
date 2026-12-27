@@ -84,6 +84,11 @@ export async function runIdempotent(req, res, next) {
     // Integration controllers return APIResponse JSON. Buffer it until COMMIT succeeds.
     const buffered = {
       statusCode: 200,
+      headers: {},
+      set(name, value) {
+        this.headers[name] = value;
+        return this;
+      },
       status(code) {
         this.statusCode = code;
         return this;
@@ -92,15 +97,17 @@ export async function runIdempotent(req, res, next) {
         return {
           status: this.statusCode,
           code: payload.error?.code,
+          headers: { ...this.headers },
           body: JSON.stringify(payload),
         };
       },
     };
     const response = await next(buffered);
     if (!response?.body) throw new Error('Missing integration response');
+    const commitOn429 = new Set(['ENROLLMENT_ATTEMPTS_EXCEEDED', 'PUSH_MFA_COOLDOWN']);
     if (
       response.status >= 500 ||
-      (response.status === 429 && response.code !== 'ENROLLMENT_ATTEMPTS_EXCEEDED')
+      (response.status === 429 && !commitOn429.has(response.code))
     ) {
       const { error, message } = JSON.parse(response.body);
       throw Object.assign(new Error(message), { status: response.status, code: error?.code });
@@ -133,6 +140,11 @@ export async function runIdempotent(req, res, next) {
       .status(record.response_status)
       .type('application/json')
       .send(decryptResponse(record));
+  }
+  if (reply.headers) {
+    for (const [headerName, headerValue] of Object.entries(reply.headers)) {
+      if (headerValue !== undefined) res.set(headerName, String(headerValue));
+    }
   }
   return res.status(reply.status).type('application/json').send(reply.body);
 }

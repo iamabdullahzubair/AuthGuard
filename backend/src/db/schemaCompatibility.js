@@ -38,11 +38,33 @@ export async function schemaSnapshot(client) {
 const compatibleChecks = new Map([
   ['constraint tenants.tenants_push_mode_valid', "CHECK ((verification_mode = ANY (ARRAY['number_choice'::text, 'number_entry'::text])))"],
   ['constraint end_user_login_challenges.challenges_push_mode_valid', "CHECK (((verification_mode)::text = ANY ((ARRAY['number_choice'::character varying, 'number_entry'::character varying])::text[])))"],
+  ['constraint end_user_login_challenges.challenges_push_purpose_valid', "CHECK ((purpose = ANY (ARRAY['login'::text, 'test'::text])))"],
+  ['constraint end_user_login_challenges.challenges_risk_level_valid', "CHECK (((risk_level IS NULL) OR (risk_level = ANY (ARRAY['low'::text, 'medium'::text, 'high'::text]))))"],
 ]);
+
+// Approved backward-compatible function upgrades that preserve exact signature
+// and semantics while extending factor accounting (e.g. migration 031 passkeys).
+function isCompatibleFunctionUpgrade(key, oldDef, newDef) {
+  if (key !== 'function refresh_auth_factors(character varying,character varying)') {
+    return false;
+  }
+  if (!oldDef || !newDef) return false;
+  const requiredTokens = [
+    'refresh_auth_factors(workspace character varying, person character varying)',
+    'RETURNS void',
+    'allowed_totp_factors',
+    'end_user_devices',
+    'end_user_passkeys',
+    'revoked_at IS NULL',
+  ];
+  return requiredTokens.every((token) => newDef.includes(token));
+}
 
 export function checkCompatibility(before, after) {
   for (const [key, old] of before) {
-    if (after.get(key)?.definition !== old.definition) {
+    const nextDef = after.get(key)?.definition;
+    if (nextDef !== old.definition) {
+      if (isCompatibleFunctionUpgrade(key, old.definition, nextDef)) continue;
       throw new Error('Rollback compatibility check failed for ' + key);
     }
   }

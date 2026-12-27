@@ -81,7 +81,9 @@ class _PushApprovalSheetState extends State<PushApprovalSheet> {
           return;
         }
         final ok = await _localAuth.authenticate(
-          localizedReason: 'Confirm your identity to approve this sign-in',
+          localizedReason: widget.challenge.isTest
+              ? 'No actual sign-in will occur. Confirm to approve this test push.'
+              : 'Confirm your identity to approve this sign-in',
         );
         if (!ok) {
           if (!mounted) return;
@@ -119,14 +121,29 @@ class _PushApprovalSheetState extends State<PushApprovalSheet> {
     }
   }
 
+  Color? _parseBrandColor(String? hex) {
+    final safe = PairedAccount.sanitizeHexColor(hex);
+    if (safe == null) return null;
+    final value = int.tryParse(safe.substring(1), radix: 16);
+    if (value == null) return null;
+    return Color(0xFF000000 | value);
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isTest = widget.challenge.isTest;
+    final brandColor = _parseBrandColor(widget.account.primaryColor);
+    final accentColor = brandColor ?? theme.colorScheme.primary;
     final expired = _secondsLeft == 0;
     final digits = _numberController.text;
     final number = int.tryParse(digits);
     final valid =
         digits.length == 2 && number != null && number >= 10 && number <= 99;
+    final isDark = theme.brightness == Brightness.dark;
+    final testBadgeBg = Colors.amber.withValues(alpha: isDark ? 0.18 : 0.14);
+    final testBadgeBorder = Colors.amber.withValues(alpha: isDark ? 0.45 : 0.55);
+    final testBadgeFg = isDark ? Colors.amber.shade200 : Colors.amber.shade900;
 
     return SingleChildScrollView(
       padding: EdgeInsets.only(
@@ -144,12 +161,12 @@ class _PushApprovalSheetState extends State<PushApprovalSheet> {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: theme.colorScheme.primary.withValues(alpha: 0.15),
+                  color: accentColor.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(
                   Icons.verified_user_rounded,
-                  color: theme.colorScheme.primary,
+                  color: accentColor,
                 ),
               ),
               const SizedBox(width: 12),
@@ -157,14 +174,43 @@ class _PushApprovalSheetState extends State<PushApprovalSheet> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'Review sign-in',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          isTest ? 'Test verification' : 'Review sign-in',
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        if (isTest)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: testBadgeBg,
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(color: testBadgeBorder),
+                            ),
+                            child: Text(
+                              'TEST PUSH',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: testBadgeFg,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.4,
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                     Text(
-                      '${widget.account.issuer} · ${widget.account.account}',
+                      widget.account.displaySlug != null
+                          ? '${widget.account.displayIssuer} (@${widget.account.displaySlug}) · ${widget.account.account}'
+                          : '${widget.account.displayIssuer} · ${widget.account.account}',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
@@ -198,7 +244,7 @@ class _PushApprovalSheetState extends State<PushApprovalSheet> {
             value: (_secondsLeft / 60).clamp(0.0, 1.0),
             color: _secondsLeft < 10
                 ? theme.colorScheme.error
-                : theme.colorScheme.primary,
+                : accentColor,
           ),
           const SizedBox(height: 18),
           if (widget.challenge.hasContext) ...[
@@ -207,15 +253,30 @@ class _PushApprovalSheetState extends State<PushApprovalSheet> {
           ],
           Text(
             expired
-                ? 'Request expired. Start a new sign-in to try again.'
+                ? isTest
+                      ? 'Test request expired. Send another test push to try again.'
+                      : 'Request expired. Start a new sign-in to try again.'
                 : widget.challenge.isNumberEntry
-                ? 'Type the 2-digit number shown on the sign-in screen to approve.'
+                ? isTest
+                      ? 'Type the 2-digit number shown on the test prompt.'
+                      : 'Type the 2-digit number shown on the sign-in screen to approve.'
+                : isTest
+                ? 'Choose the matching number to verify push delivery.'
                 : 'Choose the matching number only if you started this sign-in.',
             style: theme.textTheme.bodyMedium,
           ),
+          if (isTest && !expired) ...[
+            const SizedBox(height: 6),
+            Text(
+              'No actual sign-in will occur',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
           const SizedBox(height: 14),
           if (widget.challenge.isNumberEntry) ...[
-            if (!expired)
+            if (!expired && !isTest)
               const Text(
                 'Only approve if you started this sign-in. A wrong number denies the request.',
               ),
@@ -300,7 +361,7 @@ class _PushApprovalSheetState extends State<PushApprovalSheet> {
                       _submit(decision: 'approved', chosenNumber: number);
                     },
               icon: const Icon(Icons.check_rounded),
-              label: const Text('Approve Sign-In'),
+              label: Text(isTest ? 'Approve Test' : 'Approve Sign-In'),
               style: FilledButton.styleFrom(
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 shape: RoundedRectangleBorder(
@@ -363,7 +424,7 @@ class _PushApprovalSheetState extends State<PushApprovalSheet> {
                           : 0,
                     ),
               icon: const Icon(Icons.close_rounded),
-              label: const Text('Deny Sign-In'),
+              label: Text(isTest ? 'Deny Test' : 'Deny Sign-In'),
               style: OutlinedButton.styleFrom(
                 foregroundColor: theme.colorScheme.error,
                 padding: const EdgeInsets.symmetric(vertical: 14),

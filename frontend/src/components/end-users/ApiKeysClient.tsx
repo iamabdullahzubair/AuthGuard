@@ -7,10 +7,12 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Modal } from '@/components/ui/Modal';
 import { SelectField } from '@/components/ui/SelectField';
 import {
+  AlertTriangle,
   Check,
   CircleAlert,
   Code2,
   Copy,
+  Globe,
   KeyRound,
   Plus,
   Search,
@@ -32,13 +34,58 @@ type ApiKey = {
   scopes: string[];
   expires_at: string | null;
   is_expired: boolean;
+  ip_allowlist?: string[];
+  ipAllowlist?: string[];
+  expiryStatus?: 'never' | 'active' | 'expiring_soon' | 'expired';
+  daysUntilExpiry?: number | null;
+  expiry_warning_sent_at?: string | null;
 };
+
+const EXPIRY_WARNING_DAYS = 7;
+
+function parseIpAllowlistInput(raw: string): string[] {
+  return raw
+    .split(/[\n,]+/)
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+}
+
+function getKeyAllowlist(key: ApiKey): string[] {
+  return key.ipAllowlist ?? key.ip_allowlist ?? [];
+}
+
+function getKeyExpiryMeta(key: ApiKey, nowMs: number | null) {
+  if (!key.expires_at) {
+    return { status: 'never' as const, daysRemaining: null as number | null };
+  }
+  if (nowMs === null) {
+    if (key.expiryStatus) {
+      return { status: key.expiryStatus, daysRemaining: key.daysUntilExpiry ?? null };
+    }
+    return {
+      status: key.is_expired ? ('expired' as const) : ('active' as const),
+      daysRemaining: key.daysUntilExpiry ?? null,
+    };
+  }
+  const msRemaining = new Date(key.expires_at).getTime() - nowMs;
+  if (msRemaining <= 0) {
+    return { status: 'expired' as const, daysRemaining: 0 };
+  }
+  const daysRemaining = Math.ceil(msRemaining / (24 * 60 * 60 * 1000));
+  if (daysRemaining <= EXPIRY_WARNING_DAYS) {
+    return { status: 'expiring_soon' as const, daysRemaining };
+  }
+  return { status: 'active' as const, daysRemaining };
+}
 
 const apiScopes = [
   ['users:read', 'Look up user and enrollment status'],
   ['users:write', 'Create users and start enrollment'],
   ['users:manage', 'Disable, delete, reset factors, revoke devices'],
   ['mfa:verify', 'Verify enrollment and TOTP codes'],
+  ['recovery:verify', 'Verify one-time recovery (backup) codes'],
+  ['trusted_devices:manage', 'Issue, verify, and revoke trusted ("Remember me") devices'],
+  ['passkeys:manage', 'Register and authenticate WebAuthn passkeys'],
   ['push:request', 'Create and poll push login challenges'],
 ] as const;
 const recommendedScopes = ['users:read', 'users:write', 'mfa:verify'];
@@ -56,6 +103,9 @@ export function ApiKeysClient({
   const [environment, setEnvironment] = useState<'live' | 'test'>('live');
   const [scopes, setScopes] = useState<string[]>(recommendedScopes);
   const [expiresInDays, setExpiresInDays] = useState('365');
+  const [ipAllowlistInput, setIpAllowlistInput] = useState('');
+  const [editAllowlistTarget, setEditAllowlistTarget] = useState<ApiKey | null>(null);
+  const [editAllowlistInput, setEditAllowlistInput] = useState('');
   const [newKey, setNewKey] = useState<(ApiKey & { secret: string }) | null>(null);
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -81,6 +131,11 @@ export function ApiKeysClient({
       ? key.is_expired
       : Boolean(key.expires_at && new Date(key.expires_at).getTime() <= clientNow);
   const isUsable = (key: ApiKey) => key.is_active && !key.revoked_at && !isExpired(key);
+  const expiringSoonKeys = keys
+    .filter((key) => isUsable(key))
+    .map((key) => ({ key, meta: getKeyExpiryMeta(key, clientNow) }))
+    .filter(({ meta }) => meta.status === 'expiring_soon')
+    .sort((a, b) => (a.meta.daysRemaining ?? 99) - (b.meta.daysRemaining ?? 99));
   const filteredKeys = keys.filter((key) => {
     const matchesSearch = `${key.name} ${key.key_prefix}`
       .toLowerCase()
@@ -107,6 +162,7 @@ export function ApiKeysClient({
           environment: form.get('environment'),
           scopes,
           expiresInDays: Number(expiresInDays),
+          ipAllowlist: parseIpAllowlistInput(ipAllowlistInput),
         }),
       });
       setKeys((v) => [data.apiKey, ...v]);
@@ -115,6 +171,7 @@ export function ApiKeysClient({
       setEnvironment('live');
       setScopes(recommendedScopes);
       setExpiresInDays('365');
+      setIpAllowlistInput('');
       setNotice({
         kind: 'success',
         text: 'API key created. Copy the secret now; it is only displayed once.',
@@ -123,6 +180,41 @@ export function ApiKeysClient({
       setNotice({
         kind: 'error',
         text: e instanceof Error ? e.message : 'Could not create API key.',
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveAllowlist(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editAllowlistTarget) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const ipAllowlist = parseIpAllowlistInput(editAllowlistInput);
+      const data = await apiRequest<{ key: ApiKey }>(
+        `api-keys/${encodeURIComponent(editAllowlistTarget.id)}`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ ipAllowlist }),
+        }
+      );
+      setKeys((current) =>
+        current.map((key) => (key.id === editAllowlistTarget.id ? data.key : key))
+      );
+      setEditAllowlistTarget(null);
+      setEditAllowlistInput('');
+      setNotice({
+        kind: 'success',
+        text: ipAllowlist.length
+          ? `IP allowlist updated (${ipAllowlist.length} ${ipAllowlist.length === 1 ? 'entry' : 'entries'}).`
+          : 'IP allowlist cleared. This key can now be used from any IP address.',
+      });
+    } catch (e) {
+      setNotice({
+        kind: 'error',
+        text: e instanceof Error ? e.message : 'Could not update IP allowlist.',
       });
     } finally {
       setBusy(false);
@@ -240,6 +332,35 @@ export function ApiKeysClient({
         </div>
       )}
 
+      {expiringSoonKeys.length > 0 && (
+        <section
+          role="alert"
+          className="rounded-2xl border border-[#f2d0a7] bg-[#fff7ed] p-4"
+        >
+          <div className="flex gap-3">
+            <AlertTriangle size={17} className="mt-0.5 shrink-0 text-[#b45309]" />
+            <div className="min-w-0">
+              <h2 className="text-[12px] font-semibold text-[#92400e]">
+                {expiringSoonKeys.length === 1
+                  ? '1 API key is expiring soon'
+                  : `${expiringSoonKeys.length} API keys are expiring soon`}
+              </h2>
+              <p className="mt-1 text-[11px] leading-5 text-[#9a5b13]">
+                Rotate expiring keys before they stop working:{' '}
+                {expiringSoonKeys.map(({ key, meta }, index) => (
+                  <span key={key.id}>
+                    {index > 0 ? ', ' : ''}
+                    <strong className="font-semibold text-[#78350f]">{key.name}</strong> (
+                    {meta.daysRemaining === 1 ? '1 day' : `${meta.daysRemaining} days`} remaining)
+                  </span>
+                ))}
+                .
+              </p>
+            </div>
+          </div>
+        </section>
+      )}
+
       <section className="rounded-2xl border border-[#f0e5c6] bg-[#fffbf1] p-4">
         <div className="flex gap-3">
           <ShieldAlert size={17} className="mt-0.5 shrink-0 text-[#9a782d]" />
@@ -338,6 +459,7 @@ export function ApiKeysClient({
                   <th className="px-4 py-3">Environment</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3">Permissions</th>
+                  <th className="px-4 py-3">IP allowlist</th>
                   <th className="px-4 py-3">Expires</th>
                   <th className="px-4 py-3">Last used</th>
                   <th className="px-4 py-3">Created</th>
@@ -345,7 +467,10 @@ export function ApiKeysClient({
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {filteredKeys.map((k) => (
+                {filteredKeys.map((k) => {
+                  const expiryMeta = getKeyExpiryMeta(k, clientNow);
+                  const allowlist = getKeyAllowlist(k);
+                  return (
                   <tr key={k.id}>
                     <td className="px-5 py-3.5">
                       <div className="text-[12px] font-semibold text-ink">{k.name}</div>
@@ -359,16 +484,36 @@ export function ApiKeysClient({
                       </span>
                     </td>
                     <td className="px-4 py-3.5">
-                      <span
-                        className={`status-pill ${isUsable(k) ? 'bg-wash text-iris' : 'bg-[#fff1e9] text-[#a45b39]'}`}
-                      >
-                        {isUsable(k) ? 'Active' : isExpired(k) ? 'Expired' : 'Revoked'}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`status-pill ${
+                            isUsable(k)
+                              ? 'bg-wash text-iris'
+                              : 'bg-[#fff1e9] text-[#a45b39]'
+                          }`}
+                        >
+                          {isUsable(k) ? 'Active' : isExpired(k) ? 'Expired' : 'Revoked'}
+                        </span>
+                        {isUsable(k) && expiryMeta.status === 'expiring_soon' && (
+                          <span className="status-pill bg-[#fff3e0] text-[#b45309]">
+                            Expiring soon
+                          </span>
+                        )}
+                      </div>
                       {k.revoked_at && (
                         <div className="mt-1 text-[10px] text-[#9a8a7d]">
                           Revoked <ClientDateTime value={k.revoked_at} />
                         </div>
                       )}
+                      {isUsable(k) &&
+                        expiryMeta.status === 'expiring_soon' &&
+                        expiryMeta.daysRemaining !== null && (
+                          <div className="mt-1 text-[10px] text-[#b45309]">
+                            {expiryMeta.daysRemaining === 1
+                              ? 'Expires in 1 day'
+                              : `Expires in ${expiryMeta.daysRemaining} days`}
+                          </div>
+                        )}
                     </td>
                     <td className="max-w-[210px] px-4 py-3.5">
                       <div className="flex flex-wrap gap-1">
@@ -381,6 +526,25 @@ export function ApiKeysClient({
                           </span>
                         ))}
                       </div>
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <span
+                        title={
+                          allowlist.length > 0
+                            ? allowlist.join(', ')
+                            : 'Allowed from any IP address'
+                        }
+                        className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[10px] font-medium ${
+                          allowlist.length > 0
+                            ? 'bg-[#eef6f0] text-iris'
+                            : 'bg-[#f1f5f2] text-[#607268]'
+                        }`}
+                      >
+                        <Globe size={11} />
+                        {allowlist.length > 0
+                          ? `${allowlist.length} ${allowlist.length === 1 ? 'IP/CIDR' : 'IPs/CIDRs'}`
+                          : 'Any IP'}
+                      </span>
                     </td>
                     <td className="px-4 py-3.5 text-[11px] text-muted">
                       {k.expires_at ? <ClientDateTime value={k.expires_at} /> : 'No expiry'}
@@ -398,17 +562,31 @@ export function ApiKeysClient({
                     <td className="px-4 py-3.5 text-right">
                       <div className="flex justify-end gap-1">
                         {isUsable(k) && (
-                          <button
-                            onClick={() => {
-                              setNotice(null);
-                              setRotateTarget(k);
-                            }}
-                            aria-label={`Rotate ${k.name}`}
-                            title="Rotate key"
-                            className="rounded-lg p-2 text-[#668273] hover:bg-[#eef6f0] hover:text-iris"
-                          >
-                            <RotateCw size={14} />
-                          </button>
+                          <>
+                            <button
+                              onClick={() => {
+                                setNotice(null);
+                                setEditAllowlistTarget(k);
+                                setEditAllowlistInput(allowlist.join('\n'));
+                              }}
+                              aria-label={`Edit IP allowlist for ${k.name}`}
+                              title="Edit IP allowlist"
+                              className="rounded-lg p-2 text-[#668273] hover:bg-[#eef6f0] hover:text-iris"
+                            >
+                              <Globe size={14} />
+                            </button>
+                            <button
+                              onClick={() => {
+                                setNotice(null);
+                                setRotateTarget(k);
+                              }}
+                              aria-label={`Rotate ${k.name}`}
+                              title="Rotate key"
+                              className="rounded-lg p-2 text-[#668273] hover:bg-[#eef6f0] hover:text-iris"
+                            >
+                              <RotateCw size={14} />
+                            </button>
+                          </>
                         )}
                         <button
                           onClick={() => {
@@ -428,7 +606,8 @@ export function ApiKeysClient({
                       </div>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -559,6 +738,23 @@ export function ApiKeysClient({
                 ))}
               </div>
             </div>
+            <div>
+              <label htmlFor="key-ip-allowlist" className="label">
+                IP / CIDR allowlist <span className="font-normal text-muted">(optional)</span>
+              </label>
+              <textarea
+                id="key-ip-allowlist"
+                value={ipAllowlistInput}
+                onChange={(event) => setIpAllowlistInput(event.target.value)}
+                rows={3}
+                placeholder={'203.0.113.10\n10.0.0.0/24\n2001:db8::/32'}
+                className="field mt-1 w-full py-2 font-mono text-[11px]"
+              />
+              <p className="mt-1 text-[10px] leading-4 text-muted">
+                Comma or newline separated IPv4/IPv6 addresses or CIDR ranges (max 50). Leave
+                empty to allow requests from any IP address.
+              </p>
+            </div>
             <div className="flex justify-end gap-2 border-t border-line pt-4">
               <button
                 type="button"
@@ -572,6 +768,56 @@ export function ApiKeysClient({
                 disabled={busy || !scopes.length}
               >
                 {busy ? 'Creating…' : 'Create key'}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {editAllowlistTarget && (
+        <Modal
+          open
+          size="md"
+          zIndexClass="z-[65]"
+          icon={<Globe size={18} />}
+          title="Edit IP allowlist"
+          subtitle={`${editAllowlistTarget.name} · restrict key usage by source IP`}
+          onClose={() => {
+            setEditAllowlistTarget(null);
+            setEditAllowlistInput('');
+          }}
+        >
+          <form onSubmit={saveAllowlist} className="space-y-4">
+            <div>
+              <label htmlFor="edit-ip-allowlist" className="label">
+                Allowed IP addresses / CIDR ranges
+              </label>
+              <textarea
+                id="edit-ip-allowlist"
+                value={editAllowlistInput}
+                onChange={(event) => setEditAllowlistInput(event.target.value)}
+                rows={5}
+                placeholder={'203.0.113.10\n10.0.0.0/24\n2001:db8::/32'}
+                className="field mt-1 w-full py-2 font-mono text-[11px]"
+              />
+              <p className="mt-1.5 text-[10px] leading-4 text-muted">
+                Comma or newline separated (max 50 entries). Leave empty to allow requests from
+                any IP address.
+              </p>
+            </div>
+            <div className="flex justify-end gap-2 border-t border-line pt-4">
+              <button
+                type="button"
+                className="btn-secondary h-9 px-4 text-[12px]"
+                onClick={() => {
+                  setEditAllowlistTarget(null);
+                  setEditAllowlistInput('');
+                }}
+              >
+                Cancel
+              </button>
+              <button className="btn-primary h-9 px-4 text-[12px]" disabled={busy}>
+                {busy ? 'Saving…' : 'Save allowlist'}
               </button>
             </div>
           </form>
@@ -623,6 +869,15 @@ export function ApiKeysClient({
                   ]}
                 />
               </div>
+              <p className="rounded-xl border border-line bg-mist px-3 py-2.5 text-[11px] leading-4 text-muted">
+                The replacement key preserves this key&apos;s IP allowlist
+                {(() => {
+                  const list = getKeyAllowlist(rotateTarget);
+                  return list.length > 0
+                    ? ` (${list.length} ${list.length === 1 ? 'entry' : 'entries'}).`
+                    : ' (currently allowed from any IP).';
+                })()}
+              </p>
               <div className="flex justify-end gap-2 border-t border-line pt-4">
                 <button
                   className="btn-secondary h-9 px-4 text-[12px]"

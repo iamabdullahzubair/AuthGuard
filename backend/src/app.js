@@ -63,6 +63,10 @@ app.use((error, _req, res, _next) => {
     console.error('[v2 unhandled error]', error);
   }
 
+  if (Number.isInteger(error.retryAfterSeconds) && error.retryAfterSeconds > 0) {
+    res.set('Retry-After', String(error.retryAfterSeconds));
+  }
+
   APIResponse.error(res, {
     statusCode: status,
     code: error.code || (status === 500 ? 'INTERNAL_SERVER_ERROR' : 'REQUEST_FAILED'),

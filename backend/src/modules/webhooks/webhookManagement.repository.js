@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { pool } from '../../db/pool.js';
+import { sanitizeResponseSnippet } from './webhookDeliveryUtils.js';
 
 export async function listWebhookEndpoints(tenantId) {
   const result = await pool.query(
@@ -116,12 +117,17 @@ export async function deleteWebhook(tenantId, webhookId) {
   return Boolean(result.rowCount);
 }
 
-export async function createTestDelivery({ tenantId, webhookId, data }) {
+export async function createTestDelivery({ tenantId, webhookId, data, immediate = false }) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     const hook = await client.query(
-      `SELECT id FROM tenant_webhooks WHERE tenant_id = $1 AND id = $2 AND is_active = true FOR UPDATE`,
+      `SELECT id, url, secret_ciphertext, secret_iv, secret_tag,
+              custom_headers_ciphertext, custom_headers_iv, custom_headers_tag,
+              custom_query_ciphertext, custom_query_iv, custom_query_tag
+         FROM tenant_webhooks
+        WHERE tenant_id = $1 AND id = $2 AND is_active = true
+        FOR UPDATE`,
       [tenantId, webhookId]
     );
     if (!hook.rowCount) {
@@ -135,13 +141,21 @@ export async function createTestDelivery({ tenantId, webhookId, data }) {
        VALUES ($1, $2, 'webhook.test', $3::jsonb, 'completed', NOW())`,
       [outboxId, tenantId, JSON.stringify({ data })]
     );
-    await client.query(
-      `INSERT INTO webhook_delivery_jobs (id, outbox_id, webhook_id)
-       VALUES ($1, $2, $3)`,
-      [jobId, outboxId, webhookId]
-    );
+    if (immediate) {
+      await client.query(
+        `INSERT INTO webhook_delivery_jobs (id, outbox_id, webhook_id, status, attempts, locked_until)
+         VALUES ($1, $2, $3, 'processing', 1, NOW() + INTERVAL '60 seconds')`,
+        [jobId, outboxId, webhookId]
+      );
+    } else {
+      await client.query(
+        `INSERT INTO webhook_delivery_jobs (id, outbox_id, webhook_id)
+         VALUES ($1, $2, $3)`,
+        [jobId, outboxId, webhookId]
+      );
+    }
     await client.query('COMMIT');
-    return { id: jobId, outboxId };
+    return { id: jobId, outboxId, webhook: hook.rows[0] };
   } catch (error) {
     await client.query('ROLLBACK');
     throw error;
@@ -150,7 +164,57 @@ export async function createTestDelivery({ tenantId, webhookId, data }) {
   }
 }
 
-export async function listWebhookDeliveries(tenantId, { webhookId, status, limit, offset }) {
+export async function recordImmediateDeliveryResult({
+  jobId,
+  outboxId,
+  webhookId,
+  response,
+  error = null,
+}) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const deliveryId = crypto.randomUUID();
+    await client.query(
+      `INSERT INTO tenant_webhook_deliveries
+         (id, outbox_id, webhook_id, job_id, attempt, response_status, response_body, duration_ms, error_code, success)
+       VALUES ($1, $2, $3, $4, 1, $5, $6, $7, $8, $9)
+       ON CONFLICT (outbox_id, webhook_id, attempt) DO NOTHING`,
+      [
+        deliveryId,
+        outboxId,
+        webhookId,
+        jobId,
+        response?.status ?? null,
+        sanitizeResponseSnippet(response?.body, 4096),
+        response?.durationMs ?? null,
+        error ? String(error.message).slice(0, 100) : null,
+        !error,
+      ]
+    );
+    await client.query(
+      `UPDATE webhook_delivery_jobs
+          SET status = $2,
+              locked_until = NULL,
+              last_error = $3,
+              updated_at = NOW()
+        WHERE id = $1`,
+      [jobId, error ? 'dead' : 'completed', error ? String(error.message).slice(0, 500) : null]
+    );
+    await client.query('COMMIT');
+    return deliveryId;
+  } catch (dbError) {
+    await client.query('ROLLBACK');
+    throw dbError;
+  } finally {
+    client.release();
+  }
+}
+
+export async function listWebhookDeliveries(
+  tenantId,
+  { webhookId, event, status, from, to, limit, offset }
+) {
   const where = ['event.tenant_id = $1'];
   const params = [tenantId];
   const add = (value) => {
@@ -158,19 +222,24 @@ export async function listWebhookDeliveries(tenantId, { webhookId, status, limit
     return `$${params.length}`;
   };
   if (webhookId) where.push(`job.webhook_id = ${add(webhookId)}`);
-  if (status === 'success') where.push('latest.success = true');
+  if (event) where.push(`event.event = ${add(event)}`);
+  if (status === 'success' || status === 'delivered') where.push('latest.success = true');
+  if (status === 'dead') where.push(`job.status = 'dead'`);
+  if (status === 'retrying') where.push(`job.status = 'retrying'`);
   if (status === 'failed')
     where.push(`(job.status = 'dead' OR (latest.success = false AND job.status = 'completed'))`);
   if (status === 'pending')
-    where.push(`job.status IN ('pending', 'publishing', 'queued', 'processing', 'retrying')`);
+    where.push(`job.status IN ('pending', 'publishing', 'queued', 'processing')`);
   if (status === 'skipped') where.push(`latest.id IS NULL AND job.status = 'completed'`);
+  if (from) where.push(`COALESCE(latest.created_at, job.created_at) >= ${add(from)}`);
+  if (to) where.push(`COALESCE(latest.created_at, job.created_at) <= ${add(to)}`);
   const whereSql = where.join(' AND ');
   const count = await pool.query(
     `SELECT COUNT(*)::int AS total
        FROM webhook_delivery_jobs job
        JOIN webhook_outbox event ON event.id = job.outbox_id
        LEFT JOIN LATERAL (
-         SELECT d.id, d.success FROM tenant_webhook_deliveries d
+         SELECT d.id, d.success, d.created_at FROM tenant_webhook_deliveries d
           WHERE d.job_id = job.id ORDER BY d.attempt DESC LIMIT 1
        ) latest ON true
       WHERE ${whereSql}`,
@@ -178,8 +247,12 @@ export async function listWebhookDeliveries(tenantId, { webhookId, status, limit
   );
   const listParams = [...params, limit, offset];
   const result = await pool.query(
-    `SELECT job.id AS job_id, job.status AS job_status, job.created_at AS queued_at,
+    `SELECT job.id AS job_id, job.outbox_id, job.status AS job_status,
+            job.attempts AS job_attempts, job.available_at AS next_retry_at,
+            job.last_error AS job_last_error, job.created_at AS queued_at,
             event.event, hook.id AS webhook_id, hook.url,
+            hook.custom_headers_ciphertext, hook.custom_headers_iv, hook.custom_headers_tag,
+            hook.custom_query_ciphertext, hook.custom_query_iv, hook.custom_query_tag,
             latest.id AS delivery_id, latest.attempt, latest.response_status,
             latest.response_body, latest.duration_ms, latest.error_code,
             latest.success, latest.created_at AS attempted_at
@@ -205,16 +278,20 @@ export async function retryWebhookDelivery({ tenantId, deliveryId }) {
   try {
     await client.query('BEGIN');
     const target = await client.query(
-      `SELECT d.outbox_id, d.webhook_id,
+      `SELECT job.id AS job_id, job.outbox_id, job.webhook_id, job.status AS job_status,
               (SELECT latest.success FROM tenant_webhook_deliveries latest
-                WHERE latest.outbox_id = d.outbox_id AND latest.webhook_id = d.webhook_id
+                WHERE latest.outbox_id = job.outbox_id AND latest.webhook_id = job.webhook_id
                 ORDER BY latest.attempt DESC LIMIT 1) AS latest_success,
               hook.is_active
-         FROM tenant_webhook_deliveries d
-         JOIN webhook_outbox event ON event.id = d.outbox_id
-         JOIN tenant_webhooks hook ON hook.id = d.webhook_id
-        WHERE d.id = $1 AND event.tenant_id = $2
-        ORDER BY d.attempt DESC LIMIT 1 FOR UPDATE OF event`,
+         FROM webhook_delivery_jobs job
+         JOIN webhook_outbox event ON event.id = job.outbox_id
+         JOIN tenant_webhooks hook ON hook.id = job.webhook_id
+         LEFT JOIN tenant_webhook_deliveries d ON d.job_id = job.id AND d.id = $1
+        WHERE event.tenant_id = $2
+          AND (job.id = $1 OR d.id = $1)
+        ORDER BY d.attempt DESC NULLS LAST
+        LIMIT 1
+        FOR UPDATE OF event`,
       [deliveryId, tenantId]
     );
     if (!target.rowCount) {
@@ -222,7 +299,8 @@ export async function retryWebhookDelivery({ tenantId, deliveryId }) {
       return { kind: 'not_found' };
     }
     const row = target.rows[0];
-    if (row.latest_success !== false || !row.is_active) {
+    const isFailedOrDead = row.job_status === 'dead' || row.latest_success === false;
+    if (!isFailedOrDead || !row.is_active) {
       await client.query('ROLLBACK');
       return { kind: 'not_retryable' };
     }
@@ -244,7 +322,7 @@ export async function retryWebhookDelivery({ tenantId, deliveryId }) {
       [id, row.outbox_id, row.webhook_id]
     );
     await client.query('COMMIT');
-    return { kind: 'created', id };
+    return { kind: 'created', id, outboxId: row.outbox_id, webhookId: row.webhook_id };
   } catch (error) {
     await client.query('ROLLBACK');
     throw error;

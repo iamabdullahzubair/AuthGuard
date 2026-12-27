@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { env } from '../../config/env.js';
 import { APIResponse } from '../../common/APIResponse.js';
+import { endUserContextSchema } from './adaptiveRiskPolicy.js';
 import * as service from './endUsers.service.js';
 
 export class EndUserRequestError extends Error {
@@ -226,6 +227,18 @@ export const endUsersController = {
     );
   },
 
+  async clearPushCooldown(req, res) {
+    return APIResponse.success(
+      res,
+      await service.clearPushCooldown({
+        tenantId: req.tenant.id,
+        userId: req.params.userId,
+        req,
+      }),
+      { message: 'Push login cooldown cleared' }
+    );
+  },
+
   async integrationCreate(req, res) {
     const input = parse(userSchema, req.body);
     return APIResponse.success(
@@ -318,7 +331,308 @@ export const endUsersController = {
     );
   },
 
+  async regenerateRecoveryCodes(req, res) {
+    return APIResponse.success(
+      res,
+      await service.regenerateRecoveryCodes({
+        tenantId: req.tenant.id,
+        userId: req.params.userId,
+        req,
+      }),
+      {
+        statusCode: 201,
+        message: 'Recovery codes generated. Save them now; they are shown only once.',
+      }
+    );
+  },
+
+  async recoveryCodesStatus(req, res) {
+    return APIResponse.success(
+      res,
+      await service.getRecoveryCodesStatus({
+        tenantId: req.tenant.id,
+        userId: req.params.userId,
+      })
+    );
+  },
+
+  async integrationVerifyRecoveryCode(req, res) {
+    const { code } = parse(
+      z.object({ code: z.string().trim().min(1).max(64) }),
+      req.body
+    );
+    return APIResponse.success(
+      res,
+      await service.verifyRecoveryCode({
+        tenantId: req.tenant.id,
+        userId: req.params.userId,
+        code,
+        req,
+      })
+    );
+  },
+
+  async trustedDevices(req, res) {
+    const { userId } = parse(z.object({ userId: z.string().uuid() }), req.params);
+    return APIResponse.success(
+      res,
+      await service.listTrustedDevices({
+        tenantId: req.tenant.id,
+        userId,
+      })
+    );
+  },
+
+  async revokeTrustedDevice(req, res) {
+    const { userId, deviceId } = parse(
+      z.object({ userId: z.string().uuid(), deviceId: z.string().uuid() }),
+      req.params
+    );
+    return APIResponse.success(
+      res,
+      await service.revokeTrustedDevice({
+        tenantId: req.tenant.id,
+        userId,
+        deviceId,
+        req,
+      }),
+      { message: 'Trusted device revoked' }
+    );
+  },
+
+  async integrationIssueTrustedDevice(req, res) {
+    const { userId } = parse(z.object({ userId: z.string().uuid() }), req.params);
+    const input = parse(
+      z
+        .object({
+          deviceLabel: z.string().trim().min(1).max(120).optional(),
+        })
+        .strict(),
+      req.body ?? {}
+    );
+    return APIResponse.success(
+      res,
+      await service.issueTrustedDevice({
+        tenantId: req.tenant.id,
+        userId,
+        deviceLabel: input.deviceLabel,
+        req,
+      }),
+      {
+        statusCode: 201,
+        message: 'Trusted device issued. Store this token securely; it is shown only once.',
+      }
+    );
+  },
+
+  async integrationVerifyTrustedDevice(req, res) {
+    const { userId } = parse(z.object({ userId: z.string().uuid() }), req.params);
+    const input = parse(
+      z
+        .object({
+          deviceToken: z.string().min(1).max(256),
+        })
+        .strict(),
+      req.body ?? {}
+    );
+    return APIResponse.success(
+      res,
+      await service.verifyTrustedDevice({
+        tenantId: req.tenant.id,
+        userId,
+        deviceToken: input.deviceToken,
+        req,
+      })
+    );
+  },
+
+  async passkeys(req, res) {
+    const { userId } = parse(z.object({ userId: z.string().uuid() }), req.params);
+    return APIResponse.success(
+      res,
+      await service.listPasskeys({
+        tenantId: req.tenant.id,
+        userId,
+      })
+    );
+  },
+
+  async revokePasskey(req, res) {
+    const { userId, passkeyId } = parse(
+      z.object({ userId: z.string().uuid(), passkeyId: z.string().uuid() }),
+      req.params
+    );
+    return APIResponse.success(
+      res,
+      await service.revokePasskey({
+        tenantId: req.tenant.id,
+        userId,
+        passkeyId,
+        req,
+      }),
+      { message: 'Passkey revoked' }
+    );
+  },
+
+  async integrationPasskeyRegisterOptions(req, res) {
+    const { userId } = parse(z.object({ userId: z.string().uuid() }), req.params);
+    const input = parse(
+      z
+        .object({
+          rpId: z.string().trim().min(1).max(253),
+          origin: z.string().trim().min(1).max(255),
+          rpName: z.string().trim().min(1).max(120).optional(),
+        })
+        .strict(),
+      req.body ?? {}
+    );
+    return APIResponse.success(
+      res,
+      await service.beginPasskeyRegistration({
+        tenantId: req.tenant.id,
+        userId,
+        rpId: input.rpId,
+        origin: input.origin,
+        rpName: input.rpName,
+        req,
+      }),
+      { statusCode: 201 }
+    );
+  },
+
+  async integrationPasskeyRegisterVerify(req, res) {
+    const { userId } = parse(z.object({ userId: z.string().uuid() }), req.params);
+    const input = parse(
+      z
+        .object({
+          challengeId: z.string().uuid(),
+          response: z.record(z.string(), z.unknown()),
+          deviceLabel: z.string().trim().min(1).max(120).optional(),
+          requireUserVerification: z.boolean().optional(),
+        })
+        .strict(),
+      req.body ?? {}
+    );
+    try {
+      const data = await service.verifyPasskeyRegistration({
+        tenantId: req.tenant.id,
+        userId,
+        challengeId: input.challengeId,
+        response: input.response,
+        deviceLabel: input.deviceLabel,
+        requireUserVerification: input.requireUserVerification,
+        req,
+      });
+      return APIResponse.success(res, data, { statusCode: 201, message: 'Passkey registered' });
+    } catch (error) {
+      // Commit single-use challenge consumption and failure audit log on expected 4xx rejections.
+      if (!(error instanceof service.EndUserError) || error.status < 400 || error.status >= 500) {
+        throw error;
+      }
+      return APIResponse.error(res, {
+        statusCode: error.status,
+        code: error.code,
+        message: error.message,
+      });
+    }
+  },
+
+  async integrationPasskeyAuthOptions(req, res) {
+    const { userId } = parse(z.object({ userId: z.string().uuid() }), req.params);
+    const input = parse(
+      z
+        .object({
+          rpId: z.string().trim().min(1).max(253),
+          origin: z.string().trim().min(1).max(255),
+        })
+        .strict(),
+      req.body ?? {}
+    );
+    return APIResponse.success(
+      res,
+      await service.beginPasskeyAuthentication({
+        tenantId: req.tenant.id,
+        userId,
+        rpId: input.rpId,
+        origin: input.origin,
+        req,
+      }),
+      { statusCode: 201 }
+    );
+  },
+
+  async integrationPasskeyAuthVerify(req, res) {
+    const { userId } = parse(z.object({ userId: z.string().uuid() }), req.params);
+    const input = parse(
+      z
+        .object({
+          challengeId: z.string().uuid(),
+          response: z.record(z.string(), z.unknown()),
+          requireUserVerification: z.boolean().optional(),
+        })
+        .strict(),
+      req.body ?? {}
+    );
+    try {
+      const data = await service.verifyPasskeyAuthentication({
+        tenantId: req.tenant.id,
+        userId,
+        challengeId: input.challengeId,
+        response: input.response,
+        requireUserVerification: input.requireUserVerification,
+        req,
+      });
+      return APIResponse.success(res, data);
+    } catch (error) {
+      // Commit single-use challenge consumption and failure audit log on expected 4xx rejections.
+      if (!(error instanceof service.EndUserError) || error.status < 400 || error.status >= 500) {
+        throw error;
+      }
+      return APIResponse.error(res, {
+        statusCode: error.status,
+        code: error.code,
+        message: error.message,
+      });
+    }
+  },
+
   async createPushLoginChallenge(req, res) {
+    const input = parse(
+      z
+        .object({
+          verificationMode: z.enum(['number_choice', 'number_entry']).optional(),
+          endUserContext: endUserContextSchema.optional(),
+        })
+        .strict(),
+      req.body ?? {}
+    );
+    try {
+      return APIResponse.success(
+        res,
+        await service.createPushLoginChallenge({
+          tenantId: req.tenant.id,
+          userId: req.params.userId,
+          verificationMode: input.verificationMode,
+          endUserContext: input.endUserContext,
+          purpose: 'login',
+          req,
+        }),
+        { statusCode: 201, message: 'Push login request sent' }
+      );
+    } catch (error) {
+      if (error.code !== 'PUSH_MFA_COOLDOWN') throw error;
+      if (Number.isFinite(error.retryAfterSeconds) && error.retryAfterSeconds > 0) {
+        res.set('Retry-After', String(Math.max(1, Math.ceil(error.retryAfterSeconds))));
+      }
+      return APIResponse.error(res, {
+        statusCode: 429,
+        code: error.code,
+        message: error.message,
+      });
+    }
+  },
+
+  async createTestPushChallenge(req, res) {
     const input = parse(
       z
         .object({
@@ -327,16 +641,29 @@ export const endUsersController = {
         .strict(),
       req.body ?? {}
     );
-    return APIResponse.success(
-      res,
-      await service.createPushLoginChallenge({
-        tenantId: req.tenant.id,
-        userId: req.params.userId,
-        verificationMode: input.verificationMode,
-        req,
-      }),
-      { statusCode: 201, message: 'Push login request sent' }
-    );
+    try {
+      return APIResponse.success(
+        res,
+        await service.createPushLoginChallenge({
+          tenantId: req.tenant.id,
+          userId: req.params.userId,
+          verificationMode: input.verificationMode,
+          purpose: 'test',
+          req,
+        }),
+        { statusCode: 201, message: 'Test push request sent' }
+      );
+    } catch (error) {
+      if (error.code !== 'PUSH_MFA_COOLDOWN') throw error;
+      if (Number.isFinite(error.retryAfterSeconds) && error.retryAfterSeconds > 0) {
+        res.set('Retry-After', String(Math.max(1, Math.ceil(error.retryAfterSeconds))));
+      }
+      return APIResponse.error(res, {
+        statusCode: 429,
+        code: error.code,
+        message: error.message,
+      });
+    }
   },
 
   async pollPushLoginChallenge(req, res) {

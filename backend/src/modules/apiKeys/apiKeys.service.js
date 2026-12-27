@@ -1,6 +1,11 @@
 import crypto from 'node:crypto';
 import { auditRequest } from '../audit/audit.service.js';
 import { DEFAULT_API_KEY_SCOPES } from './apiKeyScopes.js';
+import {
+  DEFAULT_EXPIRY_WARNING_DAYS,
+  getApiKeyExpiryStatus,
+  validateIpAllowlist,
+} from './ipAllowlist.js';
 import * as repo from './apiKeys.repository.js';
 
 export class ApiKeyError extends Error {
@@ -18,14 +23,40 @@ function expirationFromDays(days) {
   return new Date(Date.now() + days * 24 * 60 * 60 * 1000);
 }
 
+function normalizeAllowlistOrThrow(entries) {
+  try {
+    return validateIpAllowlist(entries);
+  } catch (error) {
+    throw new ApiKeyError(400, error.message, 'INVALID_IP_ALLOWLIST');
+  }
+}
+
+function decorateApiKey(key, now = new Date()) {
+  const { status, daysRemaining } = getApiKeyExpiryStatus(
+    key.expires_at,
+    now,
+    DEFAULT_EXPIRY_WARNING_DAYS
+  );
+  const allowlist = Array.isArray(key.ip_allowlist) ? key.ip_allowlist : [];
+  return {
+    ...key,
+    ip_allowlist: allowlist,
+    ipAllowlist: allowlist,
+    expiryStatus: status,
+    daysUntilExpiry: daysRemaining,
+  };
+}
+
 export async function createApiKey({
   tenantId,
   name,
   environment = 'live',
   scopes = DEFAULT_API_KEY_SCOPES,
   expiresInDays = 365,
+  ipAllowlist = [],
   req,
 }) {
+  const normalizedAllowlist = normalizeAllowlistOrThrow(ipAllowlist);
   const secret = createSecret(environment);
   const prefix = secret.slice(0, 16);
   const expiresAt = expirationFromDays(expiresInDays);
@@ -36,6 +67,7 @@ export async function createApiKey({
     environment,
     scopes,
     expiresAt,
+    ipAllowlist: normalizedAllowlist,
     hash: crypto.createHash('sha256').update(secret).digest('hex'),
   });
 
@@ -49,10 +81,11 @@ export async function createApiKey({
       environment,
       scopes,
       expiresAt,
+      ipAllowlistCount: normalizedAllowlist.length,
     },
   });
 
-  return { apiKey: { ...key, secret } };
+  return { apiKey: { ...decorateApiKey(key), secret } };
 }
 
 export async function rotateApiKey({
@@ -99,11 +132,75 @@ export async function rotateApiKey({
       expiresAt: result.oldKey.expires_at,
     },
   });
-  return { apiKey: { ...result.newKey, secret }, previousKey: result.oldKey };
+  const now = new Date();
+  return {
+    apiKey: { ...decorateApiKey(result.newKey, now), secret },
+    previousKey: decorateApiKey(result.oldKey, now),
+  };
 }
 
 export async function listApiKeys(tenantId, filters) {
-  return repo.listApiKeys(tenantId, filters);
+  const result = await repo.listApiKeys(tenantId, filters);
+  const now = new Date();
+  return {
+    keys: result.keys.map((key) => decorateApiKey(key, now)),
+    total: result.total,
+  };
+}
+
+export async function updateApiKey({ tenantId, keyId, ipAllowlist, expiresInDays, req }) {
+  const normalizedAllowlist =
+    ipAllowlist !== undefined ? normalizeAllowlistOrThrow(ipAllowlist) : undefined;
+  const expiresAt = expiresInDays !== undefined ? expirationFromDays(expiresInDays) : undefined;
+
+  const key = await repo.updateApiKey({
+    tenantId,
+    keyId,
+    ipAllowlist: normalizedAllowlist,
+    expiresAt,
+  });
+  if (!key) {
+    throw new ApiKeyError(404, 'Active API key not found', 'API_KEY_NOT_FOUND');
+  }
+
+  await auditRequest(req, {
+    event: 'TENANT_API_KEY_UPDATED',
+    tenantId,
+    metadata: {
+      apiKeyId: key.id,
+      name: key.name,
+      ...(normalizedAllowlist !== undefined
+        ? { ipAllowlistCount: normalizedAllowlist.length, ipAllowlist: normalizedAllowlist }
+        : {}),
+      ...(expiresAt !== undefined ? { expiresAt } : {}),
+    },
+  });
+
+  return { key: decorateApiKey(key) };
+}
+
+export async function notifyExpiringApiKeys({
+  tenantId,
+  warningDays = DEFAULT_EXPIRY_WARNING_DAYS,
+  req,
+}) {
+  const claimed = await repo.claimExpiringApiKeys({ tenantId, warningDays });
+  const now = new Date();
+  const keys = claimed.map((key) => decorateApiKey(key, now));
+
+  if (req && keys.length > 0) {
+    await auditRequest(req, {
+      event: 'TENANT_API_KEY_EXPIRY_REMINDERS_SENT',
+      tenantId,
+      metadata: {
+        warningDays,
+        notifiedCount: keys.length,
+        apiKeyIds: keys.map((key) => key.id),
+      },
+    });
+  }
+
+  return { notifiedCount: keys.length, keys };
 }
 
 export async function revokeApiKey({ tenantId, keyId, req }) {
@@ -122,7 +219,7 @@ export async function revokeApiKey({ tenantId, keyId, req }) {
     },
   });
 
-  return { key };
+  return { key: decorateApiKey(key) };
 }
 
 export async function deleteRevokedApiKey({ tenantId, keyId, req }) {

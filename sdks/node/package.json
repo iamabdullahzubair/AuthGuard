@@ -1,0 +1,26 @@
+{
+  "name": "@authguard/node",
+  "version": "1.0.0",
+  "description": "Zero-dependency Node.js SDK for the AuthGuard MFA integration API and webhooks.",
+  "type": "module",
+  "main": "./src/index.js",
+  "types": "./src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "import": "./src/index.js"
+    }
+  },
+  "files": [
+    "src/",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test tests/client.test.js",
+    "check": "node --check src/index.js"
+  },
+  "license": "MIT"
+}
