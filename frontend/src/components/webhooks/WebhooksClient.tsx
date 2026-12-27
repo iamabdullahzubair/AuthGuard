@@ -19,6 +19,7 @@ import {
 import { apiRequest } from '@/lib/api';
 import { ClientDateTime } from '@/components/ClientDateTime';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { SelectField } from '@/components/ui/SelectField';
 
 type Endpoint = {
   id: string;
@@ -696,57 +697,55 @@ export function WebhooksClient({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 border-b border-[#e9efeb] bg-mist px-5 py-3">
-          <select
-            aria-label="Filter by status"
-            className="field h-8 text-[11px]"
-            value={filterStatus}
-            onChange={(e) => {
-              const value = e.target.value;
-              setFilterStatus(value);
-              void fetchDeliveries({ status: value, offset: 0 });
-            }}
-          >
-            <option value="">All statuses</option>
-            {statusFilterOptions.map((item) => (
-              <option key={item} value={item}>
-                {item}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Filter by event"
-            className="field h-8 text-[11px]"
-            value={filterEvent}
-            onChange={(e) => {
-              const value = e.target.value;
-              setFilterEvent(value);
-              void fetchDeliveries({ event: value, offset: 0 });
-            }}
-          >
-            <option value="">All events</option>
-            {eventFilterOptions.map((item) => (
-              <option key={item} value={item}>
-                {item}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Filter by endpoint"
-            className="field h-8 max-w-[260px] text-[11px]"
-            value={filterWebhookId}
-            onChange={(e) => {
-              const value = e.target.value;
-              setFilterWebhookId(value);
-              void fetchDeliveries({ webhookId: value, offset: 0 });
-            }}
-          >
-            <option value="">All endpoints</option>
-            {hooks.map((hook) => (
-              <option key={hook.id} value={hook.id}>
-                {hook.url}
-              </option>
-            ))}
-          </select>
+          <div className="min-w-[155px]">
+            <SelectField
+              ariaLabel="Filter by status"
+              className="h-9"
+              value={filterStatus}
+              onChange={(value) => {
+                setFilterStatus(value);
+                void fetchDeliveries({ status: value, offset: 0 });
+              }}
+              options={[
+                { value: '', label: 'All statuses' },
+                ...statusFilterOptions.map((item) => ({ value: item, label: item })),
+              ]}
+            />
+          </div>
+          <div className="min-w-[185px]">
+            <SelectField
+              ariaLabel="Filter by event"
+              className="h-9"
+              searchable
+              searchPlaceholder="Filter events..."
+              value={filterEvent}
+              onChange={(value) => {
+                setFilterEvent(value);
+                void fetchDeliveries({ event: value, offset: 0 });
+              }}
+              options={[
+                { value: '', label: 'All events' },
+                ...eventFilterOptions.map((item) => ({ value: item, label: item })),
+              ]}
+            />
+          </div>
+          <div className="min-w-[185px] max-w-[260px]">
+            <SelectField
+              ariaLabel="Filter by endpoint"
+              className="h-9"
+              searchable={hooks.length > 5}
+              searchPlaceholder="Filter endpoints..."
+              value={filterWebhookId}
+              onChange={(value) => {
+                setFilterWebhookId(value);
+                void fetchDeliveries({ webhookId: value, offset: 0 });
+              }}
+              options={[
+                { value: '', label: 'All endpoints' },
+                ...hooks.map((hook) => ({ value: hook.id, label: hook.url })),
+              ]}
+            />
+          </div>
           {(filterStatus || filterEvent || filterWebhookId) && (
             <button
               type="button"
