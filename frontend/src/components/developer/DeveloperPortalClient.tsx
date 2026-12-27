@@ -11,6 +11,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { SelectField } from '@/components/ui/SelectField';
+import { SdkDocsSection } from '@/components/developer/SdkDocsSection';
 
 type Operation = {
   id: string;
@@ -648,6 +649,8 @@ export function DeveloperPortalClient() {
           </div>
         </section>
       </div>
+
+      <SdkDocsSection />
 
       <section className="card p-5">
         <h2 className="text-[12px] font-semibold text-ink">Server-side quick start</h2>
